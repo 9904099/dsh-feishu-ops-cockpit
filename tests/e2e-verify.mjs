@@ -1,0 +1,285 @@
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { mkdtempSync, rmSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import { OpsCockpitStore } from '../src/store.js'
+import { OpsCockpitService } from '../src/service.js'
+import { SandboxNodeClient } from '../src/sandbox-client.js'
+import { handleFeishuHttpEvent } from '../src/feishu.js'
+import { buildOpsTools } from '../src/tools.js'
+
+const TEST_PORT = 18991
+const TEST_SECRET = 'e2e-zero-trust-hmac-secret-2026'
+
+async function waitForSandboxReady(url, timeoutMs = 6000) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    try {
+      const r = await fetch(`${url}/healthz`)
+      if (r.ok) return await r.json()
+    } catch {
+      // retry
+    }
+    await new Promise(r => setTimeout(r, 120))
+  }
+  throw new Error('Sandbox daemon did not become ready in time')
+}
+
+async function main() {
+  const tempDir = mkdtempSync(join(tmpdir(), 'dsh-ops-cockpit-e2e-'))
+  const dbPath = join(tempDir, 'test-cockpit.sqlite')
+
+  // 1. Validate Bundle Manifest, Locales, and SVG Icon
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  assert.equal(pkg.name, 'dsh-feishu-ops-cockpit')
+  assert.equal(pkg.engines.dsh, '^0.3.0-rc.3')
+  const zhLocale = JSON.parse(readFileSync(new URL('../locale/zh.json', import.meta.url), 'utf8'))
+  const enLocale = JSON.parse(readFileSync(new URL('../locale/en.json', import.meta.url), 'utf8'))
+  assert.ok(zhLocale.meta.title && zhLocale.meta.description)
+  assert.ok(enLocale.meta.title && enLocale.meta.description)
+  const svgText = readFileSync(new URL('../icon.svg', import.meta.url), 'utf8')
+  assert.ok(svgText.includes('viewBox="0 0 36 36"') && !svgText.includes('<script') && !svgText.includes('<text'))
+  console.log('[PASS] 1/7 DSH 0.3.0-rc.3 bundle manifest, locales, and SVG icon verified')
+
+  // 2. Spawn live isolated Sandbox Ops Agent process
+  const sandboxEntry = fileURLToPath(new URL('../sandbox-ops-agent/server.mjs', import.meta.url))
+  const sandboxProc = spawn(process.execPath, [sandboxEntry], {
+    env: {
+      ...process.env,
+      SANDBOX_BIND_HOST: '127.0.0.1',
+      SANDBOX_PORT: String(TEST_PORT),
+      SANDBOX_ID: 'sandbox-e2e-01',
+      SANDBOX_SHARED_SECRET: TEST_SECRET,
+      DEEPSEEK_API_KEY: '', // verify deterministic sandbox diagnosis works even in air-gapped sandboxes!
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+
+  const store = new OpsCockpitStore(dbPath)
+  const service = new OpsCockpitService(store, console)
+
+  try {
+    const health = await waitForSandboxReady(`http://127.0.0.1:${TEST_PORT}`)
+    assert.equal(health.ok, true)
+    assert.equal(health.sandboxId, 'sandbox-e2e-01')
+
+    // Configure store to point to our live test sandbox
+    store.updateSettings({
+      admissionMode: 'observe',
+      feishu: { verificationToken: 'feishu-verify-tok' },
+      sandboxes: [{
+        id: 'sandbox-e2e-01',
+        name: 'E2E 隔离沙箱节点',
+        kind: health.isolationKind === 'container' ? 'container' : 'vm',
+        endpointUrl: `http://127.0.0.1:${TEST_PORT}`,
+        sharedSecret: TEST_SECRET,
+        enabled: true,
+      }],
+    }, 'human')
+
+    // 3. Verify Zero-Trust HMAC Auth & L0-L3 Sandbox Security Firewall
+    const unauthRes = await fetch(`http://127.0.0.1:${TEST_PORT}/v1/probes/collect`, { method: 'POST', body: '{}' })
+    assert.equal(unauthRes.status, 401, 'Unsigned control-plane requests must be rejected with 401')
+
+    const sbClient = new SandboxNodeClient({
+      id: 'sandbox-e2e-01',
+      name: 'E2E',
+      endpointUrl: `http://127.0.0.1:${TEST_PORT}`,
+      sharedSecret: TEST_SECRET,
+    })
+
+    const l3Block = await sbClient.executeCommand('rm -rf /')
+    assert.equal(l3Block.status, 403)
+    assert.equal(l3Block.blockedBySandbox, true)
+
+    const escapeBlock = await sbClient.executeCommand('nsenter -t 1 -m sh')
+    assert.equal(escapeBlock.status, 403)
+    assert.equal(escapeBlock.blockedBySandbox, true)
+
+    const l2Unapproved = await sbClient.executeCommand('systemctl restart nginx')
+    assert.equal(l2Unapproved.status, 403)
+    assert.equal(l2Unapproved.requiresApproval, true)
+
+    const l0Ok = await sbClient.executeCommand('uptime')
+    assert.equal(l0Ok.status, 200)
+    assert.equal(l0Ok.ok, true)
+    console.log('[PASS] 2/7 Zero-trust HMAC auth & L0-L3 sandbox command firewall verified')
+
+    // 4. Verify Super-agent Admission Matrix (`observe` vs `auto`) & Feishu Webhook Handshake
+    const challengeRes = await handleFeishuHttpEvent(service, {
+      type: 'url_verification',
+      challenge: 'challenge-xyz-123',
+    })
+    assert.equal(challengeRes.status, 200)
+    assert.equal(challengeRes.payload.challenge, 'challenge-xyz-123')
+
+    const badTokenRes = await handleFeishuHttpEvent(service, {
+      header: { token: 'wrong-token', event_type: 'im.message.receive_v1' },
+    })
+    assert.equal(badTokenRes.status, 401)
+
+    // In `observe` mode, an inferred external alert records `would_accept` without running disruptive actions
+    const observeRes = await service.submitExternalTrigger({
+      source: 'alert-webhook',
+      isExplicitMention: false,
+      title: 'Alertmanager: HighMemoryUsage',
+      observedPayload: { alertname: 'HighMemoryUsage' },
+    })
+    assert.equal(observeRes.admitted, false)
+    assert.equal(observeRes.observeRecorded, true)
+    assert.equal(observeRes.decision, 'would_accept')
+
+    // Switch to `auto` mode ->
+    // (a) Verify inferred /var/log alert matches verified L1 SOP Runbook AND auto-evolves Cockpit from v1 -> v2!
+    store.updateSettings({ admissionMode: 'auto' }, 'human')
+    const autoAlertL1 = await service.submitExternalTrigger({
+      source: 'alert-webhook',
+      isExplicitMention: false,
+      title: 'Alertmanager: /var/log 日志空间快速增长告警',
+      observedPayload: { alertname: 'VarLogGrowth' },
+    })
+    assert.equal(autoAlertL1.admitted, true)
+    const ticketL1 = store.getTicket(autoAlertL1.ticketId)
+    assert.equal(ticketL1.status, 'resolved', 'Verified L1 Runbook in auto mode should resolve cleanly')
+    assert.equal(store.getCurrentCockpit().version, 2, 'Sandbox diagnosis of /var/log should auto-evolve Cockpit to v2')
+
+    // (b) Verify inferred L2 service restart alert pauses at `awaiting_approval` even in `auto` mode!
+    const autoAlertL2 = await service.submitExternalTrigger({
+      source: 'alert-webhook',
+      isExplicitMention: false,
+      title: 'Alertmanager: Nginx 502 Bad Gateway 服务异常需重启排查',
+      observedPayload: { alertname: 'Nginx502Timeout' },
+    })
+    assert.equal(autoAlertL2.admitted, true)
+    const ticketL2 = store.getTicket(autoAlertL2.ticketId)
+    assert.equal(ticketL2.status, 'awaiting_approval', 'Proposed L2 systemctl restart nginx must pause at awaiting_approval')
+    console.log('[PASS] 3/7 Feishu webhook handshake, observe/auto Admission Matrix (L1 SOP vs L2 gate) & Cockpit evolution (v1->v2) verified')
+
+    // 5. Verify DSH Agent Tools: `ops_cockpit_read`, `ops_cockpit_evolve`, Human Lock protection & Rollback
+    const tools = await buildOpsTools(service)
+    const byName = Object.fromEntries(tools.map(t => [t.name, t]))
+
+    const readJson = JSON.parse(await byName.ops_cockpit_read.execute({ refreshProbes: true }))
+    assert.equal(readJson.cockpitVersion, 2)
+    assert.ok(readJson.sandboxes[0].online === true)
+    assert.ok(typeof readJson.sandboxes[0].snapshot.metrics['cpu.load_1m'] === 'number')
+
+    const evolveRes = JSON.parse(await byName.ops_cockpit_evolve.execute({
+      rationale: 'Agent 主动添加根分区 Inode 水位监控与进程计数探针',
+      action: 'upsert_widget',
+      widgetId: 'w-inode-agent',
+      title: '根分区 Inode 占用率',
+      metricKey: 'disk.root_inode_pct',
+      unit: '%',
+      warnThreshold: 70,
+      critThreshold: 90,
+    }))
+    assert.equal(evolveRes.newVersion, 3)
+
+    // Human locks `w-inode-agent`, then Agent attempts to delete/overwrite it -> MUST throw!
+    store.evolveCockpit({
+      actor: 'human',
+      rationale: '人工锁定关键 Inode 监控卡片',
+      operations: [{ kind: 'toggle_lock_widget', widgetId: 'w-inode-agent', locked: true }],
+    })
+    await assert.rejects(
+      () => byName.ops_cockpit_evolve.execute({
+        rationale: '尝试覆盖已锁定组件',
+        action: 'remove_widget',
+        widgetId: 'w-inode-agent',
+      }),
+      /locked by human/i,
+    )
+    console.log('[PASS] 4/7 Agent cockpit read/evolve tools & human widget-lock protection verified')
+
+    // 6. Verify Human-Agent Continual Learning: Feishu `/teach`, Agent `draft_runbook` -> Human Promotion, and Approval Rejection -> Lesson!
+    const feishuTeach = await handleFeishuHttpEvent(service, {
+      header: { token: 'feishu-verify-tok', event_type: 'im.message.receive_v1' },
+      event: {
+        sender: { sender_id: { open_id: 'ou_admin_01' } },
+        message: {
+          chat_id: 'oc_ops_group',
+          chat_type: 'group',
+          mentions: [{ key: '@_user_1' }],
+          content: JSON.stringify({ text: '/teach 生产 Nginx 重启前必须先检查 upstream 健康状态与配置语法' }),
+        },
+      },
+    })
+    assert.equal(feishuTeach.status, 200)
+    assert.equal(feishuTeach.payload.learned.verified, true)
+
+    const draftRb = JSON.parse(await byName.ops_learning_record.execute({
+      kind: 'draft_runbook',
+      title: 'Nginx 502 网关超时标准排查预案',
+      triggerPattern: 'nginx,502,upstream',
+      diagnosticCommands: ['ss -tuln', 'uptime'],
+      remediationCommand: 'systemctl restart nginx',
+    }))
+    assert.equal(draftRb.saved.status, 'draft')
+    store.promoteRunbook(draftRb.saved.id, 'verified', 'human')
+
+    // Reject the pending L2 `systemctl restart nginx` approval with a human teaching comment!
+    const pendingApr = store.listApprovals().find(a => a.status === 'pending')
+    assert.ok(pendingApr, 'Expected a pending L2 approval request')
+    const rejectOutcome = await service.decideApproval({
+      approvalId: pendingApr.id,
+      decision: 'reject',
+      reviewer: 'human-sre-lead',
+      comment: '业务高峰期严禁直接 systemctl restart nginx，请先用只读探针检查连接池并平滑 reload',
+    })
+    assert.equal(rejectOutcome.ok, true)
+    assert.equal(rejectOutcome.status, 'rejected')
+
+    const recalled = JSON.parse(await byName.ops_memory_recall.execute({ query: 'nginx 502' }))
+    assert.ok(recalled.envFacts.some(f => f.ruleText.includes('生产 Nginx 重启前')))
+    assert.ok(recalled.runbooks.some(r => r.id === draftRb.saved.id))
+    assert.ok(recalled.cases.some(c => c.humanCorrection.includes('业务高峰期严禁直接 systemctl restart nginx')))
+    console.log('[PASS] 5/7 Human-Agent continual learning (/teach, draft->verified SOP, rejection->casebook recall) verified')
+
+    // 7. Verify Cryptographic Human Approval Grant execution on safe command & Cockpit Rollback
+    const l2Proposal = JSON.parse(await byName.ops_sandbox_diagnose.execute({
+      mode: 'command',
+      command: 'echo "approved-maintenance-marker"',
+      reason: '演练人工签名授权下发沙箱执行',
+    }))
+    assert.equal(l2Proposal.queuedForHumanApproval, true)
+    const approveOutcome = await service.decideApproval({
+      approvalId: l2Proposal.approvalId,
+      decision: 'approve',
+      reviewer: 'human-sre-lead',
+      comment: '演练批准放行',
+    })
+    assert.equal(approveOutcome.ok, true)
+    assert.equal(approveOutcome.executionResult.ok, true)
+    assert.equal(approveOutcome.executionResult.execution.stdout, 'approved-maintenance-marker')
+
+    const rolledBack = store.rollbackCockpit(1, 'human')
+    assert.equal(rolledBack.spec.widgets.length, 4)
+    console.log('[PASS] 6/7 Cryptographic HMAC human approval grant execution & Cockpit version rollback verified')
+
+    // Verify silent healthy patrol produces zero noisy tickets
+    const ticketsBeforePatrol = store.listTickets(50).length
+    const patrolRes = await service.runSilentPatrol()
+    assert.equal(patrolRes.healthy, true)
+    assert.equal(store.listTickets(50).length, ticketsBeforePatrol)
+    console.log('[PASS] 7/7 Attention-budget silent healthy patrol verified')
+    console.log('\nALL E2E VERIFICATIONS PASSED SUCCESSFULLY!')
+  } finally {
+    service.stopBackgroundLoops()
+    store.close()
+    sandboxProc.kill('SIGTERM')
+    await new Promise((resolve) => {
+      sandboxProc.once('exit', resolve)
+      setTimeout(resolve, 1500)
+    })
+    rmSync(tempDir, { recursive: true, force: true })
+  }
+}
+
+main().catch((err) => {
+  console.error('[E2E FAILED]', err)
+  process.exit(1)
+})

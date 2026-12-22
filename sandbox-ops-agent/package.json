@@ -1,0 +1,14 @@
+{
+  "name": "@ops-cockpit/sandbox-ops-agent",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Independent sandboxed Ops Agent runtime deployable inside an isolated Container or VM",
+  "type": "module",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

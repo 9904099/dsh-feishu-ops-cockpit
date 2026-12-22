@@ -1,0 +1,979 @@
+import { DatabaseSync } from 'node:sqlite'
+import { mkdirSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { homedir } from 'node:os'
+import { randomUUID } from 'node:crypto'
+
+const DEFAULT_SETTINGS = {
+  admissionMode: 'observe', // 'off' | 'observe' | 'auto'
+  policyVersion: 1,
+  patrolEnabled: true,
+  patrolIntervalSec: 180,
+  feishu: {
+    mode: 'long_connection', // 'long_connection' | 'webhook_callback' | 'custom_bot_only'
+    appId: '',
+    appSecret: '',
+    verificationToken: '',
+    customWebhookUrl: '',
+    customWebhookSecret: '',
+    defaultChatId: '',
+    allowedOpenIds: [],
+    allowedChatIds: [],
+  },
+  alertWebhookSecret: 'ops-alert-demo-secret',
+  sandboxes: [
+    {
+      id: 'sandbox-primary',
+      name: '主运维沙箱节点 (Container/VM)',
+      kind: 'container',
+      endpointUrl: 'http://127.0.0.1:18790',
+      sharedSecret: 'dsh-ops-sandbox-default-change-me',
+      enabled: true,
+      tags: ['prod-observer', 'linux'],
+    },
+  ],
+}
+
+const INITIAL_COCKPIT_SPEC = {
+  title: '主动运维态势驾驶舱',
+  subtitle: '由运维 Agent 自主定义、态势感知并随故障复盘持续进化',
+  widgets: [
+    {
+      id: 'w-cpu-load',
+      kind: 'metric',
+      title: 'CPU 1m 负载率',
+      metricKey: 'cpu.load_pct',
+      unit: '%',
+      warnThreshold: 75,
+      critThreshold: 90,
+      description: '单核归一化 1 分钟平均负载百分比',
+      lockedByHuman: false,
+      definedBy: 'system-seed',
+    },
+    {
+      id: 'w-mem-pct',
+      kind: 'metric',
+      title: '沙箱内存占用率',
+      metricKey: 'mem.used_pct',
+      unit: '%',
+      warnThreshold: 80,
+      critThreshold: 92,
+      description: '自动识别容器 cgroup memory.max 或 VM 物理内存上限',
+      lockedByHuman: false,
+      definedBy: 'system-seed',
+    },
+    {
+      id: 'w-disk-root',
+      kind: 'metric',
+      title: '根分区磁盘使用率',
+      metricKey: 'disk.root_used_pct',
+      unit: '%',
+      warnThreshold: 80,
+      critThreshold: 90,
+      description: '根挂载点空间水位监控',
+      lockedByHuman: false,
+      definedBy: 'system-seed',
+    },
+    {
+      id: 'w-net-listen',
+      kind: 'metric',
+      title: '活跃监听端口数',
+      metricKey: 'net.listening_sockets',
+      unit: '个',
+      warnThreshold: 60,
+      critThreshold: 120,
+      description: 'TCP/UDP 监听 Socket 总数，异常暴涨常提示异常端口暴露',
+      lockedByHuman: false,
+      definedBy: 'system-seed',
+    },
+  ],
+  probes: [
+    {
+      id: 'probe.tmp_files',
+      name: '/tmp 顶层条目计数探针',
+      command: 'du -sh /tmp',
+      extractor: 'line_count',
+      definedBy: 'system-seed',
+    },
+  ],
+  quickActions: [
+    {
+      id: 'qa-full-patrol',
+      label: '执行全量静默健康巡检',
+      prompt: '对所有启用的沙箱节点执行一次主动健康巡检，仅在异常时预警。',
+    },
+    {
+      id: 'qa-disk-triage',
+      label: '磁盘与日志空间根因排查',
+      prompt: '排查根分区与 /tmp、/var/log 空间占用情况，并根据排障结论评估是否需要进化驾驶舱监控指标。',
+    },
+  ],
+}
+
+export function resolveDefaultDbPath() {
+  const base = process.env.DSH_HOME || join(homedir(), '.dsh')
+  return join(base, 'storages', 'feishu-ops-cockpit.sqlite')
+}
+
+/**
+ * Single-Writer SQLite Engine implementing:
+ * - Transactional Outbox (`effects` table committed atomically with `tickets` & `approvals`)
+ * - Versioned Self-Evolving Cockpit store (`cockpit_revisions`) with human locks & 1-click rollback
+ * - Human-Agent Continual Learning (`env_facts`, `learning_cases`, `runbooks`)
+ * - Immutable Security Audit Ledger (`audit_logs`)
+ */
+export class OpsCockpitStore {
+  constructor(dbPath = resolveDefaultDbPath()) {
+    this.dbPath = dbPath
+    if (dbPath !== ':memory:') {
+      mkdirSync(dirname(dbPath), { recursive: true })
+    }
+    this.db = new DatabaseSync(dbPath)
+    this.db.exec('PRAGMA journal_mode = WAL;')
+    this.db.exec('PRAGMA synchronous = NORMAL;')
+    this.latestSnapshots = new Map()
+    this._initSchema()
+    this._seedDefaults()
+  }
+
+  _initSchema() {
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS kv_store (
+        key TEXT PRIMARY KEY,
+        value_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS cockpit_revisions (
+        version INTEGER PRIMARY KEY,
+        actor TEXT NOT NULL,
+        rationale TEXT NOT NULL,
+        spec_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS tickets (
+        id TEXT PRIMARY KEY,
+        source TEXT NOT NULL,
+        request_strength TEXT NOT NULL,
+        admission_mode TEXT NOT NULL,
+        status TEXT NOT NULL,
+        sandbox_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        sender_id TEXT,
+        chat_id TEXT,
+        mandate_json TEXT NOT NULL,
+        observed_payload_json TEXT,
+        diagnosis_json TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS effects (
+        id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        status TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        last_error TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS approvals (
+        id TEXT PRIMARY KEY,
+        ticket_id TEXT,
+        sandbox_id TEXT NOT NULL,
+        command TEXT NOT NULL,
+        risk_tier TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        status TEXT NOT NULL,
+        reviewer TEXT,
+        review_comment TEXT,
+        execution_result_json TEXT,
+        created_at TEXT NOT NULL,
+        decided_at TEXT
+      );
+
+      CREATE TABLE IF NOT EXISTS env_facts (
+        id TEXT PRIMARY KEY,
+        category TEXT NOT NULL,
+        rule_text TEXT NOT NULL,
+        taught_by TEXT NOT NULL,
+        verified INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS learning_cases (
+        id TEXT PRIMARY KEY,
+        symptom TEXT NOT NULL,
+        root_cause TEXT NOT NULL,
+        human_correction TEXT NOT NULL,
+        source TEXT NOT NULL,
+        hit_count INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS runbooks (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        trigger_pattern TEXT NOT NULL,
+        diagnostic_commands_json TEXT NOT NULL,
+        remediation_command TEXT,
+        status TEXT NOT NULL,
+        author TEXT NOT NULL,
+        success_count INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS audit_logs (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        category TEXT NOT NULL,
+        actor TEXT NOT NULL,
+        action TEXT NOT NULL,
+        detail_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+    `)
+  }
+
+  _inTransaction(fn) {
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      const result = fn()
+      this.db.exec('COMMIT')
+      return result
+    } catch (err) {
+      try { this.db.exec('ROLLBACK') } catch { /* ignore */ }
+      throw err
+    }
+  }
+
+  _seedDefaults() {
+    const now = new Date().toISOString()
+    const existingSettings = this.db.prepare('SELECT value_json FROM kv_store WHERE key = ?').get('settings')
+    if (!existingSettings) {
+      this.db.prepare('INSERT INTO kv_store (key, value_json, updated_at) VALUES (?, ?, ?)').run(
+        'settings',
+        JSON.stringify(DEFAULT_SETTINGS),
+        now,
+      )
+    }
+
+    const latestCockpit = this.db.prepare('SELECT MAX(version) AS v FROM cockpit_revisions').get()
+    if (!latestCockpit || latestCockpit.v === null) {
+      this.db.prepare(
+        'INSERT INTO cockpit_revisions (version, actor, rationale, spec_json, created_at) VALUES (?, ?, ?, ?, ?)',
+      ).run(
+        1,
+        'system',
+        '初始化默认运维驾驶舱基线视图（CPU、内存、根磁盘、监听端口与 /tmp 探针）',
+        JSON.stringify(INITIAL_COCKPIT_SPEC),
+        now,
+      )
+    }
+
+    const factCount = this.db.prepare('SELECT COUNT(*) AS c FROM env_facts').get()
+    if (!factCount || factCount.c === 0) {
+      this.db.prepare(
+        'INSERT INTO env_facts (id, category, rule_text, taught_by, verified, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      ).run(
+        'fact-seed-01',
+        'ops-iron-rule',
+        '高危变更前必须先采集 L0 只读快照留存证据；严禁未经人工审批直接重启生产主库或删除业务日志。',
+        'system-seed',
+        1,
+        now,
+      )
+      this.db.prepare(
+        'INSERT INTO runbooks (id, title, trigger_pattern, diagnostic_commands_json, remediation_command, status, author, success_count, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      ).run(
+        'rb-disk-pressure',
+        '磁盘高水位与临时目录快速排查 SOP',
+        'disk,磁盘,空间,inode,tmp,日志',
+        JSON.stringify(['df -h', 'du -sh /tmp']),
+        'find /tmp -maxdepth 1 -name "ops-cockpit-cache-*" -mtime +7 -delete',
+        'verified',
+        'system-seed',
+        1,
+        now,
+        now,
+      )
+    }
+  }
+
+  appendAudit(category, actor, action, detail) {
+    this.db.prepare(
+      'INSERT INTO audit_logs (category, actor, action, detail_json, created_at) VALUES (?, ?, ?, ?, ?)',
+    ).run(category, actor, action, JSON.stringify(detail ?? {}), new Date().toISOString())
+  }
+
+  getSettings({ maskSecrets = false } = {}) {
+    const row = this.db.prepare('SELECT value_json FROM kv_store WHERE key = ?').get('settings')
+    const parsed = row ? JSON.parse(row.value_json) : structuredClone(DEFAULT_SETTINGS)
+    if (!maskSecrets) return parsed
+    return {
+      ...parsed,
+      alertWebhookSecret: parsed.alertWebhookSecret ? '••••••••' : '',
+      feishu: {
+        ...parsed.feishu,
+        appSecret: parsed.feishu?.appSecret ? '••••••••' : '',
+        customWebhookSecret: parsed.feishu?.customWebhookSecret ? '••••••••' : '',
+      },
+      sandboxes: (parsed.sandboxes ?? []).map(s => ({
+        ...s,
+        sharedSecret: s.sharedSecret ? '••••••••' : '',
+      })),
+    }
+  }
+
+  updateSettings(patch, actor = 'human') {
+    return this._inTransaction(() => {
+      const current = this.getSettings({ maskSecrets: false })
+      const nextPolicyVersion = (patch.admissionMode && patch.admissionMode !== current.admissionMode)
+        ? (current.policyVersion || 1) + 1
+        : (current.policyVersion || 1)
+
+      const mergedFeishu = { ...current.feishu, ...(patch.feishu ?? {}) }
+      if (mergedFeishu.appSecret === '••••••••') mergedFeishu.appSecret = current.feishu.appSecret
+      if (mergedFeishu.customWebhookSecret === '••••••••') {
+        mergedFeishu.customWebhookSecret = current.feishu.customWebhookSecret
+      }
+
+      let sandboxes = current.sandboxes
+      if (Array.isArray(patch.sandboxes)) {
+        const oldById = new Map(current.sandboxes.map(s => [s.id, s]))
+        sandboxes = patch.sandboxes.map((s) => {
+          const prev = oldById.get(s.id)
+          return {
+            ...s,
+            sharedSecret: s.sharedSecret === '••••••••' && prev ? prev.sharedSecret : s.sharedSecret,
+          }
+        })
+      }
+
+      const next = {
+        ...current,
+        ...patch,
+        policyVersion: nextPolicyVersion,
+        alertWebhookSecret: patch.alertWebhookSecret === '••••••••'
+          ? current.alertWebhookSecret
+          : (patch.alertWebhookSecret ?? current.alertWebhookSecret),
+        feishu: mergedFeishu,
+        sandboxes,
+      }
+      this.db.prepare('INSERT OR REPLACE INTO kv_store (key, value_json, updated_at) VALUES (?, ?, ?)').run(
+        'settings',
+        JSON.stringify(next),
+        new Date().toISOString(),
+      )
+      this.appendAudit('config', actor, 'settings_updated', {
+        admissionMode: next.admissionMode,
+        policyVersion: next.policyVersion,
+        sandboxCount: next.sandboxes.length,
+        feishuMode: next.feishu.mode,
+      })
+      return this.getSettings({ maskSecrets: true })
+    })
+  }
+
+  // ── Self-Evolving Cockpit Store ────────────────────────────────────────────
+
+  getCurrentCockpit() {
+    const row = this.db.prepare(
+      'SELECT version, actor, rationale, spec_json, created_at FROM cockpit_revisions ORDER BY version DESC LIMIT 1',
+    ).get()
+    return {
+      version: row.version,
+      actor: row.actor,
+      rationale: row.rationale,
+      createdAt: row.created_at,
+      spec: JSON.parse(row.spec_json),
+    }
+  }
+
+  listCockpitHistory(limit = 20) {
+    return this.db.prepare(
+      'SELECT version, actor, rationale, created_at FROM cockpit_revisions ORDER BY version DESC LIMIT ?',
+    ).all(limit)
+  }
+
+  evolveCockpit({ actor = 'agent', rationale, operations = [] }) {
+    if (!rationale || typeof rationale !== 'string' || !rationale.trim()) {
+      throw new Error('Cockpit evolution requires a non-empty rationale.')
+    }
+    if (!Array.isArray(operations) || operations.length === 0) {
+      throw new Error('Cockpit evolution requires at least one operation.')
+    }
+
+    return this._inTransaction(() => {
+      const current = this.getCurrentCockpit()
+      const spec = structuredClone(current.spec)
+      spec.widgets = Array.isArray(spec.widgets) ? spec.widgets : []
+      spec.probes = Array.isArray(spec.probes) ? spec.probes : []
+      spec.quickActions = Array.isArray(spec.quickActions) ? spec.quickActions : []
+
+      for (const op of operations) {
+        if (op.kind === 'set_header') {
+          if (op.title) spec.title = String(op.title).slice(0, 80)
+          if (op.subtitle) spec.subtitle = String(op.subtitle).slice(0, 160)
+        } else if (op.kind === 'upsert_widget') {
+          const w = op.widget
+          if (!w || !w.id || !w.title || !w.metricKey) {
+            throw new Error('upsert_widget requires widget.id, widget.title, and widget.metricKey')
+          }
+          const idx = spec.widgets.findIndex(item => item.id === w.id)
+          if (idx >= 0 && spec.widgets[idx].lockedByHuman && actor === 'agent') {
+            throw new Error(`Widget "${w.id}" is locked by human operator and cannot be overwritten by agent.`)
+          }
+          const normalized = {
+            id: String(w.id),
+            kind: w.kind || 'metric',
+            title: String(w.title),
+            metricKey: String(w.metricKey),
+            unit: w.unit ?? '',
+            warnThreshold: typeof w.warnThreshold === 'number' ? w.warnThreshold : null,
+            critThreshold: typeof w.critThreshold === 'number' ? w.critThreshold : null,
+            description: String(w.description ?? ''),
+            lockedByHuman: idx >= 0 ? Boolean(spec.widgets[idx].lockedByHuman) : false,
+            definedBy: actor,
+          }
+          if (idx >= 0) spec.widgets[idx] = normalized
+          else spec.widgets.push(normalized)
+        } else if (op.kind === 'remove_widget') {
+          const existing = spec.widgets.find(item => item.id === op.widgetId)
+          if (existing?.lockedByHuman && actor === 'agent') {
+            throw new Error(`Widget "${op.widgetId}" is locked by human operator and cannot be removed by agent.`)
+          }
+          spec.widgets = spec.widgets.filter(item => item.id !== op.widgetId)
+        } else if (op.kind === 'toggle_lock_widget') {
+          if (actor !== 'human') {
+            throw new Error('Only human operators may lock or unlock cockpit widgets.')
+          }
+          const target = spec.widgets.find(item => item.id === op.widgetId)
+          if (!target) throw new Error(`Widget "${op.widgetId}" not found.`)
+          target.lockedByHuman = Boolean(op.locked)
+        } else if (op.kind === 'upsert_probe') {
+          const p = op.probe
+          if (!p || !p.id || !p.command) throw new Error('upsert_probe requires probe.id and probe.command')
+          const idx = spec.probes.findIndex(item => item.id === p.id)
+          const normalized = {
+            id: String(p.id),
+            name: String(p.name || p.id),
+            command: String(p.command).trim(),
+            extractor: p.extractor || 'first_number',
+            definedBy: actor,
+          }
+          if (idx >= 0) spec.probes[idx] = normalized
+          else spec.probes.push(normalized)
+        } else if (op.kind === 'remove_probe') {
+          spec.probes = spec.probes.filter(item => item.id !== op.probeId)
+        } else if (op.kind === 'upsert_quick_action') {
+          const qa = op.quickAction
+          if (!qa || !qa.id || !qa.label || !qa.prompt) {
+            throw new Error('upsert_quick_action requires id, label, and prompt')
+          }
+          const idx = spec.quickActions.findIndex(item => item.id === qa.id)
+          if (idx >= 0) spec.quickActions[idx] = { ...qa }
+          else spec.quickActions.push({ ...qa })
+        } else {
+          throw new Error(`Unsupported cockpit operation kind: ${String(op.kind)}`)
+        }
+      }
+
+      const nextVersion = current.version + 1
+      const now = new Date().toISOString()
+      this.db.prepare(
+        'INSERT INTO cockpit_revisions (version, actor, rationale, spec_json, created_at) VALUES (?, ?, ?, ?, ?)',
+      ).run(nextVersion, actor, rationale.trim(), JSON.stringify(spec), now)
+
+      this.appendAudit('cockpit', actor, 'cockpit_evolved', {
+        fromVersion: current.version,
+        toVersion: nextVersion,
+        rationale: rationale.trim(),
+        operationCount: operations.length,
+      })
+
+      return this.getCurrentCockpit()
+    })
+  }
+
+  rollbackCockpit(targetVersion, actor = 'human') {
+    if (actor !== 'human') throw new Error('Rollback to an earlier cockpit revision is restricted to human operators.')
+    return this._inTransaction(() => {
+      const target = this.db.prepare(
+        'SELECT version, spec_json FROM cockpit_revisions WHERE version = ?',
+      ).get(Number(targetVersion))
+      if (!target) throw new Error(`Cockpit revision v${targetVersion} does not exist.`)
+      const current = this.getCurrentCockpit()
+      const nextVersion = current.version + 1
+      const rationale = `人工回滚驾驶舱配置至历史版本 v${target.version}`
+      this.db.prepare(
+        'INSERT INTO cockpit_revisions (version, actor, rationale, spec_json, created_at) VALUES (?, ?, ?, ?, ?)',
+      ).run(nextVersion, actor, rationale, target.spec_json, new Date().toISOString())
+      this.appendAudit('cockpit', actor, 'cockpit_rolled_back', {
+        fromVersion: current.version,
+        restoredVersion: target.version,
+        newHeadVersion: nextVersion,
+      })
+      return this.getCurrentCockpit()
+    })
+  }
+
+  // ── Super-agent Admission Matrix, Tickets & Transactional Outbox ───────────
+
+  admitTrigger({
+    source,
+    senderId = '',
+    chatId = '',
+    isExplicitMention = false,
+    sandboxId = '',
+    title,
+    observedPayload,
+  }) {
+    return this._inTransaction(() => {
+      const settings = this.getSettings({ maskSecrets: false })
+      const mode = settings.admissionMode || 'observe'
+      const requestStrength = isExplicitMention ? 'explicit' : 'inferred'
+      const now = new Date().toISOString()
+
+      // Whitelist check if configured for Feishu triggers
+      if (source === 'feishu') {
+        const allowedUsers = settings.feishu?.allowedOpenIds ?? []
+        const allowedChats = settings.feishu?.allowedChatIds ?? []
+        if (allowedUsers.length > 0 && senderId && !allowedUsers.includes(senderId)) {
+          this.appendAudit('admission', senderId, 'denied_sender_not_whitelisted', { source, chatId, title })
+          return { admitted: false, decision: 'denied_whitelist', reason: 'Sender is not in allowedOpenIds.' }
+        }
+        if (allowedChats.length > 0 && chatId && !allowedChats.includes(chatId)) {
+          this.appendAudit('admission', chatId, 'denied_chat_not_whitelisted', { source, senderId, title })
+          return { admitted: false, decision: 'denied_chat_whitelist', reason: 'Chat is not in allowedChatIds.' }
+        }
+      }
+
+      const targetSandbox = settings.sandboxes.find(s => s.enabled && (!sandboxId || s.id === sandboxId))
+        || settings.sandboxes[0]
+      if (!targetSandbox) {
+        return { admitted: false, decision: 'no_sandbox', reason: 'No enabled sandbox node configured.' }
+      }
+
+      if (requestStrength === 'inferred' && mode === 'off') {
+        this.appendAudit('admission', source, 'ignored_inferred_mode_off', { title })
+        return { admitted: false, decision: 'ignored_mode_off', reason: 'Inferred triggers are disabled in off mode.' }
+      }
+
+      const ticketId = `tkt-${randomUUID().slice(0, 8)}`
+      const mandate = {
+        mandateId: `mnd-${randomUUID().slice(0, 8)}`,
+        policyVersion: settings.policyVersion || 1,
+        requestStrength,
+        admissionMode: mode,
+        allowedAutoTier: mode === 'auto' ? 'L1_WITH_VERIFIED_RUNBOOK' : 'L0_READONLY',
+        issuedAt: now,
+        expiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+      }
+
+      // In `observe` mode, inferred events record "would_accept" in Cockpit without running disruptive actions or spamming Feishu!
+      if (requestStrength === 'inferred' && mode === 'observe') {
+        this.db.prepare(`
+          INSERT INTO tickets (
+            id, source, request_strength, admission_mode, status, sandbox_id, title,
+            sender_id, chat_id, mandate_json, observed_payload_json, diagnosis_json, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(
+          ticketId,
+          source,
+          requestStrength,
+          mode,
+          'observed_would_accept',
+          targetSandbox.id,
+          String(title).slice(0, 200),
+          senderId,
+          chatId,
+          JSON.stringify(mandate),
+          JSON.stringify(observedPayload ?? {}),
+          JSON.stringify({ note: '处于 observe 观察模式：已记录主动触发候选（would accept），未执行沙箱排障与群打扰。' }),
+          now,
+          now,
+        )
+        this.appendAudit('admission', source, 'observe_would_accept', { ticketId, title })
+        return { admitted: false, observeRecorded: true, decision: 'would_accept', ticketId, mandate }
+      }
+
+      // Admitted! Atomically write Ticket AND Effects row in the exact same SQLite transaction
+      this.db.prepare(`
+        INSERT INTO tickets (
+          id, source, request_strength, admission_mode, status, sandbox_id, title,
+          sender_id, chat_id, mandate_json, observed_payload_json, diagnosis_json, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        ticketId,
+        source,
+        requestStrength,
+        mode,
+        'queued',
+        targetSandbox.id,
+        String(title).slice(0, 200),
+        senderId,
+        chatId,
+        JSON.stringify(mandate),
+        JSON.stringify(observedPayload ?? {}),
+        null,
+        now,
+        now,
+      )
+
+      const effectId = `eff-${randomUUID().slice(0, 8)}`
+      this.db.prepare(`
+        INSERT INTO effects (id, kind, payload_json, status, attempts, created_at, updated_at)
+        VALUES (?, ?, ?, 'pending', 0, ?, ?)
+      `).run(
+        effectId,
+        'dispatch_sandbox_diagnosis',
+        JSON.stringify({ ticketId, sandboxId: targetSandbox.id }),
+        now,
+        now,
+      )
+
+      this.appendAudit('admission', source, 'ticket_admitted', { ticketId, effectId, requestStrength, mode })
+      return { admitted: true, decision: 'accepted', ticketId, effectId, sandboxId: targetSandbox.id, mandate }
+    })
+  }
+
+  claimPendingEffects(limit = 5) {
+    return this._inTransaction(() => {
+      const rows = this.db.prepare(
+        `SELECT id, kind, payload_json, attempts FROM effects WHERE status = 'pending' ORDER BY created_at ASC LIMIT ?`,
+      ).all(limit)
+      const now = new Date().toISOString()
+      for (const r of rows) {
+        this.db.prepare(
+          `UPDATE effects SET status = 'running', attempts = attempts + 1, updated_at = ? WHERE id = ?`,
+        ).run(now, r.id)
+      }
+      return rows.map(r => ({
+        id: r.id,
+        kind: r.kind,
+        attempts: r.attempts + 1,
+        payload: JSON.parse(r.payload_json),
+      }))
+    })
+  }
+
+  completeEffect(id, error = null) {
+    const now = new Date().toISOString()
+    if (!error) {
+      this.db.prepare(`UPDATE effects SET status = 'done', updated_at = ? WHERE id = ?`).run(now, id)
+    } else {
+      this.db.prepare(`UPDATE effects SET status = 'failed', last_error = ?, updated_at = ? WHERE id = ?`).run(
+        String(error).slice(0, 500),
+        now,
+        id,
+      )
+    }
+  }
+
+  updateTicketDiagnosis(ticketId, status, diagnosis) {
+    const now = new Date().toISOString()
+    this.db.prepare(
+      `UPDATE tickets SET status = ?, diagnosis_json = ?, updated_at = ? WHERE id = ?`,
+    ).run(status, JSON.stringify(diagnosis ?? {}), now, ticketId)
+  }
+
+  getTicket(ticketId) {
+    const r = this.db.prepare('SELECT * FROM tickets WHERE id = ?').get(ticketId)
+    if (!r) return null
+    return {
+      id: r.id,
+      source: r.source,
+      requestStrength: r.request_strength,
+      admissionMode: r.admission_mode,
+      status: r.status,
+      sandboxId: r.sandbox_id,
+      title: r.title,
+      senderId: r.sender_id,
+      chatId: r.chat_id,
+      mandate: JSON.parse(r.mandate_json),
+      observedPayload: r.observed_payload_json ? JSON.parse(r.observed_payload_json) : null,
+      diagnosis: r.diagnosis_json ? JSON.parse(r.diagnosis_json) : null,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    }
+  }
+
+  listTickets(limit = 25) {
+    return this.db.prepare('SELECT * FROM tickets ORDER BY created_at DESC LIMIT ?').all(limit).map(r => ({
+      id: r.id,
+      source: r.source,
+      requestStrength: r.request_strength,
+      admissionMode: r.admission_mode,
+      status: r.status,
+      sandboxId: r.sandbox_id,
+      title: r.title,
+      chatId: r.chat_id,
+      diagnosis: r.diagnosis_json ? JSON.parse(r.diagnosis_json) : null,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    }))
+  }
+
+  // ── High-Risk Command Approval Queue ───────────────────────────────────────
+
+  createApprovalRequest({ ticketId = null, sandboxId, command, riskTier, reason }) {
+    return this._inTransaction(() => {
+      const id = `apr-${randomUUID().slice(0, 8)}`
+      const now = new Date().toISOString()
+      this.db.prepare(`
+        INSERT INTO approvals (id, ticket_id, sandbox_id, command, risk_tier, reason, status, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)
+      `).run(id, ticketId, sandboxId, command.trim(), riskTier, reason, now)
+      if (ticketId) {
+        this.db.prepare(`UPDATE tickets SET status = 'awaiting_approval', updated_at = ? WHERE id = ?`).run(now, ticketId)
+      }
+      this.appendAudit('security', 'agent', 'approval_requested', { approvalId: id, ticketId, sandboxId, command, riskTier })
+      return this.getApproval(id)
+    })
+  }
+
+  getApproval(id) {
+    const r = this.db.prepare('SELECT * FROM approvals WHERE id = ?').get(id)
+    if (!r) return null
+    return {
+      id: r.id,
+      ticketId: r.ticket_id,
+      sandboxId: r.sandbox_id,
+      command: r.command,
+      riskTier: r.risk_tier,
+      reason: r.reason,
+      status: r.status,
+      reviewer: r.reviewer,
+      reviewComment: r.review_comment,
+      executionResult: r.execution_result_json ? JSON.parse(r.execution_result_json) : null,
+      createdAt: r.created_at,
+      decidedAt: r.decided_at,
+    }
+  }
+
+  listApprovals(limit = 30) {
+    return this.db.prepare('SELECT * FROM approvals ORDER BY created_at DESC LIMIT ?').all(limit).map(r => ({
+      id: r.id,
+      ticketId: r.ticket_id,
+      sandboxId: r.sandbox_id,
+      command: r.command,
+      riskTier: r.risk_tier,
+      reason: r.reason,
+      status: r.status,
+      reviewer: r.reviewer,
+      reviewComment: r.review_comment,
+      executionResult: r.execution_result_json ? JSON.parse(r.execution_result_json) : null,
+      createdAt: r.created_at,
+      decidedAt: r.decided_at,
+    }))
+  }
+
+  settleApprovalRecord({ approvalId, status, reviewer, reviewComment, executionResult }) {
+    return this._inTransaction(() => {
+      const now = new Date().toISOString()
+      this.db.prepare(`
+        UPDATE approvals
+        SET status = ?, reviewer = ?, review_comment = ?, execution_result_json = ?, decided_at = ?
+        WHERE id = ?
+      `).run(
+        status,
+        reviewer,
+        reviewComment || '',
+        executionResult ? JSON.stringify(executionResult) : null,
+        now,
+        approvalId,
+      )
+      const apr = this.getApproval(approvalId)
+      if (apr?.ticketId) {
+        const nextTicketStatus = status === 'approved' ? 'resolved' : 'rejected_by_human'
+        this.db.prepare(`UPDATE tickets SET status = ?, updated_at = ? WHERE id = ?`).run(nextTicketStatus, now, apr.ticketId)
+      }
+      // If human rejected with a comment, automatically distill it into a Case Lesson!
+      if (status === 'rejected' && reviewComment && reviewComment.trim().length >= 3) {
+        this.recordLearning({
+          kind: 'case_lesson',
+          symptom: `拦截高危动作提案: ${apr?.command ?? ''}`,
+          rootCause: apr?.reason || 'Agent 提议的高危命令被人工驳回',
+          humanCorrection: reviewComment.trim(),
+          author: reviewer || 'human-reviewer',
+        })
+      }
+      this.appendAudit('security', reviewer || 'human', `approval_${status}`, {
+        approvalId,
+        command: apr?.command,
+        reviewComment,
+      })
+      return apr
+    })
+  }
+
+  // ── Human-Agent Interactive Learning & Growth Engine ───────────────────────
+
+  recordLearning({
+    kind,
+    category = 'ops-rule',
+    ruleText = '',
+    symptom = '',
+    rootCause = '',
+    humanCorrection = '',
+    title = '',
+    triggerPattern = '',
+    diagnosticCommands = [],
+    remediationCommand = '',
+    author = 'human',
+  }) {
+    const now = new Date().toISOString()
+    if (kind === 'env_fact') {
+      if (!ruleText.trim()) throw new Error('env_fact requires ruleText')
+      const id = `fact-${randomUUID().slice(0, 8)}`
+      const verified = author === 'human' || author.startsWith('feishu:') ? 1 : 0
+      this.db.prepare(
+        'INSERT INTO env_facts (id, category, rule_text, taught_by, verified, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      ).run(id, category, ruleText.trim(), author, verified, now)
+      this.appendAudit('learning', author, 'env_fact_recorded', { id, verified, ruleText })
+      return { kind, id, verified: Boolean(verified) }
+    }
+
+    if (kind === 'case_lesson') {
+      if (!symptom.trim() || !humanCorrection.trim()) {
+        throw new Error('case_lesson requires symptom and humanCorrection')
+      }
+      const id = `case-${randomUUID().slice(0, 8)}`
+      this.db.prepare(
+        'INSERT INTO learning_cases (id, symptom, root_cause, human_correction, source, hit_count, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)',
+      ).run(id, symptom.trim(), rootCause.trim(), humanCorrection.trim(), author, now)
+      this.appendAudit('learning', author, 'case_lesson_recorded', { id, symptom })
+      return { kind, id }
+    }
+
+    if (kind === 'draft_runbook') {
+      if (!title.trim() || !triggerPattern.trim()) {
+        throw new Error('draft_runbook requires title and triggerPattern')
+      }
+      const id = `rb-${randomUUID().slice(0, 8)}`
+      const status = author === 'human' ? 'verified' : 'draft'
+      this.db.prepare(`
+        INSERT INTO runbooks (
+          id, title, trigger_pattern, diagnostic_commands_json, remediation_command,
+          status, author, success_count, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+      `).run(
+        id,
+        title.trim(),
+        triggerPattern.trim(),
+        JSON.stringify(Array.isArray(diagnosticCommands) ? diagnosticCommands : []),
+        remediationCommand ? String(remediationCommand).trim() : null,
+        status,
+        author,
+        now,
+        now,
+      )
+      this.appendAudit('learning', author, 'runbook_created', { id, title, status })
+      return { kind, id, status }
+    }
+
+    throw new Error(`Unknown learning kind: ${String(kind)}`)
+  }
+
+  promoteRunbook(runbookId, status = 'verified', actor = 'human') {
+    if (actor !== 'human') throw new Error('Only human operators can promote a Runbook to verified.')
+    const now = new Date().toISOString()
+    this.db.prepare('UPDATE runbooks SET status = ?, updated_at = ? WHERE id = ?').run(status, now, runbookId)
+    this.appendAudit('learning', actor, 'runbook_status_changed', { runbookId, status })
+    return this.listLearningState()
+  }
+
+  verifyEnvFact(factId, verified = true, actor = 'human') {
+    if (actor !== 'human') throw new Error('Only human operators can verify environment facts.')
+    this.db.prepare('UPDATE env_facts SET verified = ? WHERE id = ?').run(verified ? 1 : 0, factId)
+    this.appendAudit('learning', actor, 'env_fact_verified', { factId, verified })
+    return this.listLearningState()
+  }
+
+  recallMemory(query = '') {
+    const q = String(query ?? '').toLowerCase().trim()
+    const tokens = q.split(/[\s,;|]+/).filter(t => t.length >= 2)
+
+    const envFacts = this.db.prepare(
+      'SELECT id, category, rule_text AS ruleText, taught_by AS taughtBy, verified, created_at AS createdAt FROM env_facts WHERE verified = 1 ORDER BY created_at DESC LIMIT 20',
+    ).all()
+
+    const allCases = this.db.prepare(
+      'SELECT id, symptom, root_cause AS rootCause, human_correction AS humanCorrection, source, hit_count AS hitCount, created_at AS createdAt FROM learning_cases ORDER BY created_at DESC LIMIT 40',
+    ).all()
+
+    const allRunbooks = this.db.prepare(
+      `SELECT id, title, trigger_pattern AS triggerPattern, diagnostic_commands_json, remediation_command AS remediationCommand, status, author, success_count AS successCount
+       FROM runbooks WHERE status = 'verified' ORDER BY updated_at DESC LIMIT 30`,
+    ).all().map(r => ({
+      ...r,
+      diagnosticCommands: JSON.parse(r.diagnostic_commands_json),
+    }))
+
+    if (tokens.length === 0) {
+      return { envFacts, cases: allCases.slice(0, 8), runbooks: allRunbooks.slice(0, 8) }
+    }
+
+    const scoreText = (text) => {
+      const lower = String(text ?? '').toLowerCase()
+      return tokens.reduce((acc, tk) => acc + (lower.includes(tk) ? 1 : 0), 0)
+    }
+
+    const matchedCases = allCases
+      .map(c => ({ ...c, _score: scoreText(`${c.symptom} ${c.rootCause} ${c.humanCorrection}`) }))
+      .filter(c => c._score > 0)
+      .sort((a, b) => b._score - a._score)
+      .slice(0, 6)
+
+    for (const c of matchedCases) {
+      this.db.prepare('UPDATE learning_cases SET hit_count = hit_count + 1 WHERE id = ?').run(c.id)
+    }
+
+    const matchedRunbooks = allRunbooks
+      .map(r => ({ ...r, _score: scoreText(`${r.title} ${r.triggerPattern}`) }))
+      .filter(r => r._score > 0)
+      .sort((a, b) => b._score - a._score)
+      .slice(0, 5)
+
+    return {
+      envFacts,
+      cases: matchedCases.length > 0 ? matchedCases : allCases.slice(0, 3),
+      runbooks: matchedRunbooks.length > 0 ? matchedRunbooks : allRunbooks.slice(0, 3),
+    }
+  }
+
+  listLearningState() {
+    return {
+      envFacts: this.db.prepare(
+        'SELECT id, category, rule_text AS ruleText, taught_by AS taughtBy, verified, created_at AS createdAt FROM env_facts ORDER BY created_at DESC LIMIT 50',
+      ).all().map(f => ({ ...f, verified: Boolean(f.verified) })),
+      cases: this.db.prepare(
+        'SELECT id, symptom, root_cause AS rootCause, human_correction AS humanCorrection, source, hit_count AS hitCount, created_at AS createdAt FROM learning_cases ORDER BY created_at DESC LIMIT 50',
+      ).all(),
+      runbooks: this.db.prepare(
+        'SELECT id, title, trigger_pattern AS triggerPattern, diagnostic_commands_json, remediation_command AS remediationCommand, status, author, success_count AS successCount, updated_at AS updatedAt FROM runbooks ORDER BY updated_at DESC LIMIT 50',
+      ).all().map(r => ({ ...r, diagnosticCommands: JSON.parse(r.diagnostic_commands_json) })),
+    }
+  }
+
+  listAuditLogs(limit = 40) {
+    return this.db.prepare(
+      'SELECT seq, category, actor, action, detail_json, created_at AS createdAt FROM audit_logs ORDER BY seq DESC LIMIT ?',
+    ).all(limit).map(r => ({
+      seq: r.seq,
+      category: r.category,
+      actor: r.actor,
+      action: r.action,
+      detail: JSON.parse(r.detail_json),
+      createdAt: r.createdAt,
+    }))
+  }
+
+  close() {
+    this.db.close()
+  }
+}

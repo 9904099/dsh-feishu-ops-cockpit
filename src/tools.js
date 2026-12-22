@@ -1,0 +1,373 @@
+/**
+ * Model-facing tools and dynamic system-prompt memory injection for DSH Agents.
+ *
+ * Allows any Agent inside DSH to:
+ * 1. Read & use the live Ops Cockpit (`ops_cockpit_read`)
+ * 2. Define & evolve Cockpit widgets, thresholds, and custom L0 sandbox probes (`ops_cockpit_evolve`)
+ * 3. Diagnose isolated VM/Container sandboxes safely (`ops_sandbox_diagnose`)
+ * 4. Recall & record human-taught Ops lessons, iron-rules, and SOP Runbooks (`ops_memory_recall`, `ops_learning_record`)
+ * 5. Send structured reports to Feishu (`ops_feishu_notify`)
+ */
+
+async function loadDefineTool() {
+  try {
+    const mod = await import('@deepseek-ai/dsh-tools')
+    if (typeof mod.defineTool === 'function') return mod.defineTool
+  } catch {
+    // Fallback for standalone unit test harnesses outside DSH installation
+  }
+  return def => def
+}
+
+export async function buildOpsTools(service) {
+  const defineTool = await loadDefineTool()
+
+  const cockpitReadTool = defineTool({
+    name: 'ops_cockpit_read',
+    description: 'Read the current Ops Cockpit layout specification, live telemetry snapshots from isolated Container/VM sandboxes, active threshold breaches, and evolution history.',
+    parameters: {
+      refreshProbes: {
+        type: 'boolean',
+        description: 'Collect fresh telemetry from all enabled sandboxes before reading (defaults to true).',
+      },
+    },
+    output: {
+      schema: { type: 'string' },
+      render: (_args, value) => [{ type: 'text', text: value }],
+    },
+    async execute(args) {
+      const overview = await service.getDashboardOverview({
+        refreshProbes: args.refreshProbes !== false,
+      })
+      return JSON.stringify({
+        cockpitVersion: overview.cockpit.version,
+        cockpitSpec: overview.cockpit.spec,
+        recentRevisions: overview.cockpitHistory.slice(0, 5),
+        sandboxes: overview.sandboxStates,
+        pendingApprovalsCount: overview.pendingApprovalsCount,
+        admissionMode: overview.settings.admissionMode,
+      }, null, 2)
+    },
+  })
+
+  const cockpitEvolveTool = defineTool({
+    name: 'ops_cockpit_evolve',
+    description: 'Define, update, or evolve the Ops Cockpit layout: add/modify metric widgets, bind custom L0 read-only sandbox probes, adjust alert thresholds, or add quick actions. Widgets locked by humans cannot be overwritten.',
+    parameters: {
+      rationale: {
+        type: 'string',
+        required: true,
+        description: 'Concise engineering explanation of why the cockpit is being evolved (recorded in revision history).',
+      },
+      action: {
+        type: 'string',
+        required: true,
+        description: 'Operation kind: "upsert_widget", "remove_widget", "upsert_probe", "remove_probe", "upsert_quick_action", or "set_header".',
+      },
+      widgetId: {
+        type: 'string',
+        description: 'Unique widget identifier (required for upsert_widget and remove_widget).',
+      },
+      title: {
+        type: 'string',
+        description: 'Display title for the widget, probe, or cockpit header.',
+      },
+      subtitle: {
+        type: 'string',
+        description: 'Cockpit subtitle when action is "set_header", or widget description.',
+      },
+      metricKey: {
+        type: 'string',
+        description: 'Built-in metric key (e.g. "disk.root_inode_pct", "cpu.load_pct", "mem.used_pct") or custom probe ID (e.g. "probe.nginx_conns").',
+      },
+      unit: {
+        type: 'string',
+        description: 'Measurement unit shown beside the value (e.g. "%", "MB", "个", "lines").',
+      },
+      warnThreshold: {
+        type: 'number',
+        description: 'Warning threshold number for proactive patrol.',
+      },
+      critThreshold: {
+        type: 'number',
+        description: 'Critical threshold number for proactive patrol.',
+      },
+      probeCommand: {
+        type: 'string',
+        description: 'L0 read-only shell command when action is "upsert_probe" (validated strictly against sandbox L0 guard).',
+      },
+      extractor: {
+        type: 'string',
+        description: 'Value extractor for upsert_probe: "first_number" or "line_count".',
+      },
+      quickActionPrompt: {
+        type: 'string',
+        description: 'Prompt text when action is "upsert_quick_action".',
+      },
+    },
+    output: {
+      schema: { type: 'string' },
+      render: (_args, value) => [{ type: 'text', text: value }],
+    },
+    async execute(args) {
+      const ops = []
+      if (args.action === 'set_header') {
+        ops.push({ kind: 'set_header', title: args.title, subtitle: args.subtitle })
+      } else if (args.action === 'upsert_widget') {
+        if (args.probeCommand && args.metricKey) {
+          ops.push({
+            kind: 'upsert_probe',
+            probe: {
+              id: args.metricKey,
+              name: args.title || args.metricKey,
+              command: args.probeCommand,
+              extractor: args.extractor || 'first_number',
+            },
+          })
+        }
+        ops.push({
+          kind: 'upsert_widget',
+          widget: {
+            id: args.widgetId,
+            kind: 'metric',
+            title: args.title,
+            metricKey: args.metricKey,
+            unit: args.unit || '',
+            warnThreshold: args.warnThreshold,
+            critThreshold: args.critThreshold,
+            description: args.subtitle || args.rationale,
+          },
+        })
+      } else if (args.action === 'remove_widget') {
+        ops.push({ kind: 'remove_widget', widgetId: args.widgetId })
+      } else if (args.action === 'upsert_probe') {
+        ops.push({
+          kind: 'upsert_probe',
+          probe: {
+            id: args.metricKey || args.widgetId,
+            name: args.title || args.metricKey,
+            command: args.probeCommand,
+            extractor: args.extractor || 'first_number',
+          },
+        })
+      } else if (args.action === 'remove_probe') {
+        ops.push({ kind: 'remove_probe', probeId: args.metricKey || args.widgetId })
+      } else if (args.action === 'upsert_quick_action') {
+        ops.push({
+          kind: 'upsert_quick_action',
+          quickAction: {
+            id: args.widgetId || `qa-${Date.now()}`,
+            label: args.title,
+            prompt: args.quickActionPrompt,
+          },
+        })
+      } else {
+        throw new Error(`Unsupported action "${args.action}"`)
+      }
+
+      const updated = service.store.evolveCockpit({
+        actor: 'agent',
+        rationale: args.rationale,
+        operations: ops,
+      })
+      return JSON.stringify({
+        ok: true,
+        newVersion: updated.version,
+        rationale: updated.rationale,
+        widgetCount: updated.spec.widgets.length,
+        probeCount: updated.spec.probes.length,
+      }, null, 2)
+    },
+  })
+
+  const sandboxDiagnoseTool = defineTool({
+    name: 'ops_sandbox_diagnose',
+    description: 'Execute a diagnostic command or trigger an autonomous diagnosis run on an isolated Container/VM sandbox. L0 read-only commands execute immediately; L1/L2 mutating commands are gated behind human approval; L3 destructive commands are blocked.',
+    parameters: {
+      mode: {
+        type: 'string',
+        required: true,
+        description: '"command" to run or propose a specific command, or "autonomous" to ask the sandbox agent to run a full multi-probe diagnosis.',
+      },
+      sandboxId: {
+        type: 'string',
+        description: 'Target sandbox ID (defaults to the primary enabled sandbox).',
+      },
+      command: {
+        type: 'string',
+        description: 'Shell command when mode is "command".',
+      },
+      reason: {
+        type: 'string',
+        description: 'Why this command or diagnosis is needed (shown to human reviewers if L2 approval is required).',
+      },
+    },
+    output: {
+      schema: { type: 'string' },
+      render: (_args, value) => [{ type: 'text', text: value }],
+    },
+    async execute(args) {
+      if (args.mode === 'command') {
+        if (!args.command) throw new Error('command is required when mode="command"')
+        const res = await service.runOrProposeSandboxCommand({
+          sandboxId: args.sandboxId || '',
+          command: args.command,
+          reason: args.reason || '',
+          actor: 'dsh-agent',
+        })
+        return JSON.stringify(res, null, 2)
+      }
+      if (args.mode === 'autonomous') {
+        const admission = await service.submitExternalTrigger({
+          source: 'dsh-chat',
+          isExplicitMention: true,
+          sandboxId: args.sandboxId || '',
+          title: args.reason || 'DSH 会话发起沙箱自主排障',
+          observedPayload: { requestedBy: 'dsh-agent' },
+        })
+        const ticket = admission.ticketId ? service.store.getTicket(admission.ticketId) : null
+        return JSON.stringify({ admission, ticket }, null, 2)
+      }
+      throw new Error(`Unsupported mode "${args.mode}"`)
+    },
+  })
+
+  const memoryRecallTool = defineTool({
+    name: 'ops_memory_recall',
+    description: 'Search human-taught Ops iron-rules, past incident corrections, and verified SOP Runbooks before diagnosing an issue.',
+    parameters: {
+      query: {
+        type: 'string',
+        required: true,
+        description: 'Symptom keywords, service names, or alert summary to match against past lessons.',
+      },
+    },
+    output: {
+      schema: { type: 'string' },
+      render: (_args, value) => [{ type: 'text', text: value }],
+    },
+    async execute(args) {
+      const recalled = service.store.recallMemory(args.query)
+      return JSON.stringify(recalled, null, 2)
+    },
+  })
+
+  const learningRecordTool = defineTool({
+    name: 'ops_learning_record',
+    description: 'Record human corrections, environment constraints, or distilled SOP Runbooks during interactive DSH troubleshooting so the Ops Agent continually improves.',
+    parameters: {
+      kind: {
+        type: 'string',
+        required: true,
+        description: '"env_fact" (environment constraint/iron-rule), "case_lesson" (symptom + human correction), or "draft_runbook" (reusable diagnostic & remediation SOP draft for human verification).',
+      },
+      ruleText: {
+        type: 'string',
+        description: 'Constraint or topology fact when kind="env_fact".',
+      },
+      symptom: {
+        type: 'string',
+        description: 'Incident symptom when kind="case_lesson".',
+      },
+      rootCause: {
+        type: 'string',
+        description: 'Verified root cause when kind="case_lesson".',
+      },
+      humanCorrection: {
+        type: 'string',
+        description: 'What the human corrected or taught when kind="case_lesson".',
+      },
+      title: {
+        type: 'string',
+        description: 'SOP Runbook title when kind="draft_runbook".',
+      },
+      triggerPattern: {
+        type: 'string',
+        description: 'Comma-separated trigger keywords when kind="draft_runbook".',
+      },
+      diagnosticCommands: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Read-only L0 diagnostic commands for the draft Runbook.',
+      },
+      remediationCommand: {
+        type: 'string',
+        description: 'Optional remediation command for the draft Runbook.',
+      },
+    },
+    output: {
+      schema: { type: 'string' },
+      render: (_args, value) => [{ type: 'text', text: value }],
+    },
+    async execute(args) {
+      const saved = service.store.recordLearning({
+        kind: args.kind,
+        category: 'agent-distilled',
+        ruleText: args.ruleText || '',
+        symptom: args.symptom || '',
+        rootCause: args.rootCause || '',
+        humanCorrection: args.humanCorrection || '',
+        title: args.title || '',
+        triggerPattern: args.triggerPattern || '',
+        diagnosticCommands: args.diagnosticCommands || [],
+        remediationCommand: args.remediationCommand || '',
+        author: 'dsh-agent',
+      })
+      return JSON.stringify({
+        ok: true,
+        saved,
+        note: args.kind === 'draft_runbook'
+          ? 'SOP Runbook saved as draft; human operator can promote it to verified in the Ops Cockpit Learning tab.'
+          : 'Lesson persisted into Ops continual learning memory.',
+      }, null, 2)
+    },
+  })
+
+  const feishuNotifyTool = defineTool({
+    name: 'ops_feishu_notify',
+    description: 'Send a concise proactive Ops card report or human decision request to the configured Feishu group.',
+    parameters: {
+      title: {
+        type: 'string',
+        required: true,
+        description: 'Card header title.',
+      },
+      severity: {
+        type: 'string',
+        description: '"info", "warning", or "critical" (controls card color).',
+      },
+      markdownBody: {
+        type: 'string',
+        required: true,
+        description: 'Concise Feishu markdown summary respecting human attention budget.',
+      },
+      chatId: {
+        type: 'string',
+        description: 'Optional override Feishu chat_id.',
+      },
+    },
+    output: {
+      schema: { type: 'string' },
+      render: (_args, value) => [{ type: 'text', text: value }],
+    },
+    async execute(args) {
+      const template = args.severity === 'critical' ? 'red' : (args.severity === 'warning' ? 'orange' : 'blue')
+      const res = await service.notifyFeishu({
+        headerTitle: args.title,
+        template,
+        chatId: args.chatId || '',
+        lines: [args.markdownBody],
+      })
+      return JSON.stringify(res, null, 2)
+    },
+  })
+
+  return [
+    cockpitReadTool,
+    cockpitEvolveTool,
+    sandboxDiagnoseTool,
+    memoryRecallTool,
+    learningRecordTool,
+    feishuNotifyTool,
+  ]
+}

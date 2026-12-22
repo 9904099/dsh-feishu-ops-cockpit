@@ -1,0 +1,51 @@
+{
+  "name": "dsh-feishu-ops-cockpit",
+  "version": "1.0.0",
+  "license": "MIT",
+  "description": "Proactive Feishu Ops Super-agent plugin for DeepSeek Harness with isolated VM/Container sandbox execution, self-evolving Ops Cockpit, 5-layer security gate, and human-agent continual learning.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/9904099/dsh-feishu-ops-cockpit.git"
+  },
+  "type": "module",
+  "icon": "./icon.svg",
+  "engines": {
+    "dsh": "^0.3.0-rc.3",
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "test": "node ./tests/e2e-verify.mjs"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
+    }
+  }
+}

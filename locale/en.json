@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Feishu proactive ops cockpit",
+    "description": "Connects isolated container/VM sandbox Ops Agents and resides in Feishu. Open Ops cockpit from the left sidebar to configure sandboxes and Feishu access, monitor the Agent-defined self-evolving cockpit, approve high-risk commands, and curate human-agent SOP lessons. External alerts and patrols trigger sandbox probes and optional model calls; disabling stops background patrols, webhooks, and the sidebar page."
+  }
+}

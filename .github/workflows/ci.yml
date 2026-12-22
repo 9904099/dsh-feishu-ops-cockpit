@@ -1,0 +1,24 @@
+name: E2E Verification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Syntax Check
+        run: |
+          for f in index.js client.js src/*.js sandbox-ops-agent/server.mjs sandbox-ops-agent/src/*.mjs tests/e2e-verify.mjs; do
+            node --check "$f"
+          done
+          bash -n install-sandbox-agent.sh
+          bash -n sandbox-ops-agent/deploy-vm-systemd.sh
+      - name: Run 7-Stage Live Sandbox E2E Suite
+        run: npm test

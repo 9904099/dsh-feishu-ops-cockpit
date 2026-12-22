@@ -1,0 +1,24 @@
+services:
+  sandbox-ops-agent:
+    build: .
+    container_name: dsh-sandbox-ops-agent
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:18790:18790"
+    environment:
+      SANDBOX_BIND_HOST: "0.0.0.0"
+      SANDBOX_PORT: "18790"
+      SANDBOX_ID: "container-sandbox-01"
+      SANDBOX_SHARED_SECRET: "${SANDBOX_SHARED_SECRET:-replace-with-strong-hmac-secret}"
+      DEEPSEEK_API_KEY: "${DEEPSEEK_API_KEY:-}"
+    # Multi-layer Container Sandbox Hardening (DSec-inspired least privilege)
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 256m
+    cpus: 0.50

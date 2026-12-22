@@ -1,0 +1,3 @@
+- insert:
+    - id: feishu-ops-cockpit
+      name: dsh-feishu-ops-cockpit
