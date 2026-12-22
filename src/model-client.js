@@ -4,6 +4,8 @@
  * Uses the host `ctx.llm` service (default provider/model from
  * `agentDefaultModel.currentSelection()`) without creating a chat Session, so
  * all token usage belongs to the cockpit and is recorded in its own ledger.
+ * Preserves `finish.replayState` for multi-turn reasoning models and forwards
+ * optional `sessionId` for upstream Prompt KV Cache routing stickiness.
  */
 
 function createChunkAssembler() {
@@ -11,6 +13,7 @@ function createChunkAssembler() {
   const order = []
   let usage
   let finish
+  let replayState
 
   function ensure(index, blockType) {
     let p = partials.get(index)
@@ -52,6 +55,7 @@ function createChunkAssembler() {
           return
         case 'finish':
           finish = chunk.reason
+          if (chunk.replayState !== undefined) replayState = chunk.replayState
           return
         default:
           return
@@ -59,6 +63,7 @@ function createChunkAssembler() {
     },
     get usage() { return usage },
     get finish() { return finish || { kind: 'stop' } },
+    get replayState() { return replayState },
     blocks() {
       const out = []
       for (const index of order) {
@@ -86,10 +91,20 @@ function finishError(finish) {
 
 /**
  * Stream one model call to completion and assemble its content blocks.
- * @param {object} input - llm service, route selection, system prompt, messages, optional tools.
- * @returns {Promise<{blocks: object[], usage: object|undefined, finish: object}>}
+ * @param {object} input - llm service, route selection, system prompt, messages, optional tools & sessionId.
+ * @returns {Promise<{blocks: object[], usage: object|undefined, finish: object, replayState: unknown}>}
  */
-export async function callModel({ llm, selection, system, messages, tools, maxTokens = 1200, timeoutMs = 45000, onUsage }) {
+export async function callModel({
+  llm,
+  selection,
+  system,
+  messages,
+  tools,
+  sessionId,
+  maxTokens = 1200,
+  timeoutMs = 45000,
+  onUsage,
+}) {
   if (!llm || typeof llm.stream !== 'function') throw new Error('DSH llm service is unavailable')
   if (!selection?.provider || !selection?.model) throw new Error('No default model selection is available')
   const controller = new AbortController()
@@ -104,6 +119,7 @@ export async function callModel({ llm, selection, system, messages, tools, maxTo
   if (selection.reasoningEffort) options.reasoningEffort = selection.reasoningEffort
   if (system) options.system = system
   if (Array.isArray(tools) && tools.length > 0) options.tools = tools
+  if (typeof sessionId === 'string' && sessionId) options.sessionId = sessionId
 
   const assembler = createChunkAssembler()
   const startedAt = Date.now()
@@ -117,7 +133,12 @@ export async function callModel({ llm, selection, system, messages, tools, maxTo
     try { onUsage?.(assembler.usage, { durationMs: Date.now() - startedAt, finish: assembler.finish }) } catch { /* ledger best effort */ }
   }
   if (err) throw err
-  return { blocks: assembler.blocks(), usage: assembler.usage, finish: assembler.finish }
+  return {
+    blocks: assembler.blocks(),
+    usage: assembler.usage,
+    finish: assembler.finish,
+    replayState: assembler.replayState,
+  }
 }
 
 /**

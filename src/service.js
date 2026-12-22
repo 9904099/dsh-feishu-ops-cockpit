@@ -1,5 +1,13 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { SandboxNodeClient, createApprovalGrantToken } from './sandbox-client.js'
-import { buildFeishuInteractiveCard, sendFeishuCard } from './feishu.js'
+import {
+  buildDiagnosisProgressCard,
+  buildDiagnosisResultCard,
+  buildFeishuInteractiveCard,
+  sendFeishuCard,
+  updateFeishuCard,
+} from './feishu.js'
 import { ModelOpsEmployee } from './model-ops.js'
 
 /**
@@ -62,20 +70,23 @@ export class OpsCockpitService {
     return found ? new SandboxNodeClient(found) : null
   }
 
-  async notifyFeishu({ headerTitle, template = 'blue', lines = [], actions = [], chatId = '' }) {
-    const settings = this.store.getSettings({ maskSecrets: false })
+  _isChatAllowed(settings, chatId = '') {
     const allowedChatIds = settings.feishu?.allowedChatIds ?? []
     const targetChat = chatId || settings.feishu?.defaultChatId || ''
     if (allowedChatIds.length > 0 && targetChat && !allowedChatIds.includes(targetChat)) {
-      this.store.appendAudit('security', 'system', 'card_chat_blocked', { headerTitle, chatId: targetChat })
+      return { allowed: false, targetChat }
+    }
+    return { allowed: true, targetChat }
+  }
+
+  async notifyFeishuCard(card, chatId = '') {
+    const settings = this.store.getSettings({ maskSecrets: false })
+    const headerTitle = card?.header?.title?.content || 'Ops Card'
+    const check = this._isChatAllowed(settings, chatId)
+    if (!check.allowed) {
+      this.store.appendAudit('security', 'system', 'card_chat_blocked', { headerTitle, chatId: check.targetChat })
       return { delivered: false, error: 'Target chatId is not in allowedChatIds' }
     }
-    const card = buildFeishuInteractiveCard({
-      headerTitle,
-      template,
-      markdownLines: lines,
-      actions,
-    })
     try {
       const res = await sendFeishuCard(settings.feishu, card, chatId)
       this.store.appendAudit('feishu', 'system', 'card_dispatched', { headerTitle, ...res })
@@ -86,6 +97,66 @@ export class OpsCockpitService {
         error: String(err?.message ?? err),
       })
       return { delivered: false, error: String(err?.message ?? err) }
+    }
+  }
+
+  async updateFeishuProgressCard(messageId, card) {
+    if (!messageId) return { updated: false }
+    const settings = this.store.getSettings({ maskSecrets: false })
+    try {
+      return await updateFeishuCard(settings.feishu, messageId, card)
+    } catch (err) {
+      this.logger.warn?.(`[feishu-ops-cockpit] card in-place patch failed: ${String(err?.message ?? err)}`)
+      return { updated: false, error: String(err?.message ?? err) }
+    }
+  }
+
+  async notifyFeishu({
+    headerTitle,
+    subtitle = '',
+    template = 'blue',
+    fields = [],
+    sections = [],
+    lines = [],
+    actions = [],
+    footnotes = [],
+    chatId = '',
+  }) {
+    const card = buildFeishuInteractiveCard({
+      headerTitle,
+      subtitle,
+      template,
+      fields,
+      sections,
+      markdownLines: lines,
+      actions,
+      footnotes,
+    })
+    return this.notifyFeishuCard(card, chatId)
+  }
+
+  _persistEvidenceBundle(ticketId, report) {
+    if (!this.store.dbPath || this.store.dbPath === ':memory:') return null
+    try {
+      const dir = join(dirname(this.store.dbPath), 'ops-evidence')
+      mkdirSync(dir, { recursive: true })
+      const filePath = join(dir, `${ticketId}.json`)
+      writeFileSync(filePath, JSON.stringify({
+        ticketId,
+        archivedAt: new Date().toISOString(),
+        engineMode: report.engineMode,
+        model: report.model || null,
+        severity: report.severity,
+        summary: report.summary,
+        rootCause: report.rootCause,
+        executedSteps: report.executedSteps || [],
+        toolTrace: report.toolTrace || [],
+        snapshotMetrics: report.snapshot?.metrics || null,
+      }, null, 2), 'utf8')
+      return filePath
+    } catch (err) {
+      this.logger.warn?.(`[feishu-ops-cockpit] failed to persist evidence file: ${String(err?.message ?? err)}`)
+      return null
     }
   }
 
@@ -193,7 +264,6 @@ export class OpsCockpitService {
     }
 
     if (breaches.length === 0) {
-      // Attention Budget: zero human interruption when everything is green!
       this.store.appendAudit('patrol', 'watchdog', 'silent_patrol_healthy', {
         checkedSandboxes: states.length,
         cockpitVersion: cockpit.version,
@@ -258,15 +328,62 @@ export class OpsCockpitService {
       return
     }
 
+    const startedAt = Date.now()
     this.store.updateTicketDiagnosis(ticketId, 'running', { stage: 'diagnosing' })
     const cockpit = this.store.getCurrentCockpit()
     const memoryContext = this.store.recallMemory(ticket.title)
+    const rawSettings = this.store.getSettings({ maskSecrets: false })
+
+    // Send an immediate in-place progress card when Feishu App IM credentials & chatId are active
+    let progressMessageId = ''
+    let lastPatchAt = 0
+    const canStreamFeishuProgress = Boolean(
+      rawSettings.feishu?.appId
+      && rawSettings.feishu?.appSecret
+      && (ticket.chatId || rawSettings.feishu?.defaultChatId),
+    )
+
+    if (canStreamFeishuProgress && this.modelOps.available) {
+      const initRes = await this.notifyFeishuCard(
+        buildDiagnosisProgressCard({
+          ticket,
+          sandboxName: client.name,
+          step: 1,
+          maxSteps: 8,
+          latestAction: '已接单，正在连接隔离沙箱准备只读取证...',
+        }),
+        ticket.chatId || '',
+      )
+      if (initRes?.delivered && initRes.messageId) {
+        progressMessageId = initRes.messageId
+        lastPatchAt = Date.now()
+      }
+    }
 
     // 1) Model-driven virtual Ops employee (uses DSH host llm; usage recorded in cockpit ledger)
     let report = null
     if (this.modelOps.available) {
       try {
-        report = await this.modelOps.diagnose({ ticket, client, cockpitSpec: cockpit.spec, memoryContext })
+        report = await this.modelOps.diagnose({
+          ticket,
+          client,
+          cockpitSpec: cockpit.spec,
+          memoryContext,
+          onProgress: async (progress) => {
+            if (!progressMessageId) return
+            const now = Date.now()
+            if (now - lastPatchAt < 1200) return
+            lastPatchAt = now
+            await this.updateFeishuProgressCard(
+              progressMessageId,
+              buildDiagnosisProgressCard({
+                ticket,
+                sandboxName: client.name,
+                ...progress,
+              }),
+            )
+          },
+        })
         this.store.appendAudit('diagnosis', 'model-ops', 'model_diagnosis_completed', {
           ticketId,
           engineMode: report.engineMode,
@@ -302,6 +419,7 @@ export class OpsCockpitService {
       }
       report = diagRes.report
     }
+
     if (report.snapshot) {
       this.store.latestSnapshots.set(client.id, {
         id: client.id,
@@ -313,7 +431,10 @@ export class OpsCockpitService {
       })
     }
 
-    // 1. Self-Evolving Cockpit: If the Sandbox Agent discovered a monitoring blind spot, evolve the Cockpit!
+    // 3) Persist complete L0 stdout/stderr & toolTrace evidence bundle to disk
+    const evidenceFile = this._persistEvidenceBundle(ticketId, report)
+
+    // 4) Self-Evolving Cockpit: If the Ops Agent discovered a monitoring blind spot, evolve the Cockpit!
     let evolvedVersion = null
     if (report.cockpitEvolution && report.cockpitEvolution.widgetId && report.cockpitEvolution.rationale) {
       const evo = report.cockpitEvolution
@@ -354,7 +475,7 @@ export class OpsCockpitService {
       }
     }
 
-    // 2. Security Gate: If remediation action is proposed, check Mandate & Risk Tier
+    // 5) Security Gate: If remediation action is proposed, check Mandate & Risk Tier
     let approvalRecord = null
     let autoExecutedResult = null
     if (report.proposedAction && report.proposedAction.command) {
@@ -385,58 +506,41 @@ export class OpsCockpitService {
       }
     }
 
+    const durationMs = Date.now() - startedAt
+    const ticketUsage = this.store.getTicketTokenUsage(ticketId)
     const finalStatus = approvalRecord ? 'awaiting_approval' : 'resolved'
     this.store.updateTicketDiagnosis(ticketId, finalStatus, {
       ...report,
       evolvedCockpitVersion: evolvedVersion,
       approvalId: approvalRecord?.id ?? null,
       autoExecutedResult,
+      evidenceFile,
+      durationMs,
     })
 
-    // 3. Report concise summary (or approval card) back to Feishu!
-    const cardLines = [
-      `**工单**：\`${ticketId}\` | **沙箱**：\`${client.name} (${report.snapshot?.runtime?.isolationKind || client.kind})\``,
-      `**根因结论**：${report.rootCause}`,
-    ]
-    if (evolvedVersion) {
-      cardLines.push(`**驾驶舱自进化**：已自动升级至 \`v${evolvedVersion}\`（${report.cockpitEvolution.rationale}）`)
-    }
-    if (autoExecutedResult?.ok) {
-      cardLines.push(`**已按授权 SOP 自动处置**：\`${report.proposedAction.command}\``)
-    }
-
-    const actions = []
-    let template = report.severity === 'critical' ? 'red' : (report.severity === 'warning' ? 'orange' : 'blue')
-    if (approvalRecord) {
-      template = 'orange'
-      cardLines.push(
-        `---`,
-        `**⚠️ 待人工审批高危指令 (\`${approvalRecord.riskTier}\`)**：`,
-        `\`${approvalRecord.command}\``,
-        `> 原因：${approvalRecord.reason}`,
-        `> 可点击下方按钮、在 DSH 驾驶舱审批，或在群内回复 \`/approve ${approvalRecord.id}\` / \`/reject ${approvalRecord.id} 纠偏原因\``,
-      )
-      actions.push(
-        {
-          label: '批准在沙箱执行',
-          type: 'primary',
-          value: { opsAction: 'decide_approval', approvalId: approvalRecord.id, decision: 'approve' },
-        },
-        {
-          label: '驳回',
-          type: 'danger',
-          value: { opsAction: 'decide_approval', approvalId: approvalRecord.id, decision: 'reject' },
-        },
-      )
-    }
-
-    await this.notifyFeishu({
-      headerTitle: approvalRecord ? `[待审批] 飞书主动运维报告 (${ticketId})` : `飞书主动运维排障报告 (${ticketId})`,
-      template,
-      chatId: ticket.chatId || '',
-      lines: cardLines,
-      actions,
+    // 6) Upgrade the in-flight Feishu progress card in place (or post a fresh structured card)
+    const latestCockpitVersion = evolvedVersion || cockpit.version
+    const finalCard = buildDiagnosisResultCard({
+      ticket,
+      client,
+      report,
+      evolvedVersion,
+      autoExecutedResult,
+      approvalRecord,
+      ticketUsage,
+      cockpitVersion: latestCockpitVersion,
+      admissionMode: rawSettings.admissionMode || 'observe',
+      durationMs,
     })
+
+    if (progressMessageId) {
+      const patched = await this.updateFeishuProgressCard(progressMessageId, finalCard)
+      if (patched?.updated) {
+        this.store.appendAudit('feishu', 'system', 'card_patched_final', { ticketId, messageId: progressMessageId })
+        return
+      }
+    }
+    await this.notifyFeishuCard(finalCard, ticket.chatId || '')
   }
 
   /**
@@ -462,12 +566,22 @@ export class OpsCockpitService {
         executionResult: null,
       })
       await this.notifyFeishu({
-        headerTitle: `高危指令已驳回 (${approvalId})`,
+        headerTitle: '✖ 高危运维指令已驳回',
+        subtitle: `${approvalId} · 未执行`,
         template: 'grey',
-        lines: [
-          `**命令**：\`${record.command}\` | **审核人**：\`${reviewer}\``,
-          comment ? `**纠偏意见（已自动写入 Agent 学习案例库）**：${comment}` : '**结果**：已取消沙箱执行。',
+        fields: [
+          { label: '审批单号', value: `\`${approvalId}\`` },
+          { label: '审核人', value: `\`${reviewer}\`` },
+          { label: '目标沙箱', value: `\`${record.sandboxId}\`` },
+          { label: '风险分级', value: `\`${record.riskTier}\`` },
         ],
+        sections: [
+          `**已拦截指令**\n\`\`\`bash\n${record.command}\n\`\`\``,
+          comment
+            ? `**🧠 人类纠偏指导（已自动沉淀至排障案例库）**\n${comment}`
+            : '**结果**：人工驳回，未向沙箱下发执行。',
+        ],
+        footnotes: ['驳回记录已写入安全审计账本'],
       })
       return { ok: true, status: 'rejected', message: '已驳回该命令，纠偏意见已同步沉淀至学习库。' }
     }
@@ -492,14 +606,25 @@ export class OpsCockpitService {
       executionResult: execRes,
     })
 
+    const exitCode = execRes.execution?.exitCode ?? (execRes.ok ? 0 : 1)
+    const execDur = execRes.execution?.durationMs ? `${execRes.execution.durationMs}ms` : '—'
     await this.notifyFeishu({
-      headerTitle: `审批指令已在沙箱执行 (${approvalId})`,
+      headerTitle: execRes.ok ? '✅ 审批指令已在隔离沙箱执行完成' : '❌ 审批指令沙箱执行异常',
+      subtitle: `${approvalId} · exit=${exitCode}`,
       template: execRes.ok ? 'green' : 'red',
-      lines: [
-        `**命令**：\`${record.command}\` | **审核人**：\`${reviewer}\``,
-        `**执行状态**：${execRes.ok ? '成功' : '失败'}`,
-        execRes.execution?.stdout ? `\`\`\`\n${execRes.execution.stdout.slice(0, 600)}\n\`\`\`` : '',
+      fields: [
+        { label: '审批单号', value: `\`${approvalId}\`` },
+        { label: '签名审核人', value: `\`${reviewer}\`` },
+        { label: '执行沙箱', value: `\`${client.name}\`` },
+        { label: '退出码 / 耗时', value: `\`exit=${exitCode}\` · \`${execDur}\`` },
+      ],
+      sections: [
+        `**执行指令**\n\`\`\`bash\n${record.command}\n\`\`\``,
+        execRes.execution?.stdout
+          ? `**标准输出回显**\n\`\`\`text\n${execRes.execution.stdout.slice(0, 700)}\n\`\`\``
+          : (execRes.execution?.stderr ? `**错误输出**\n\`\`\`text\n${execRes.execution.stderr.slice(0, 500)}\n\`\`\`` : ''),
       ].filter(Boolean),
+      footnotes: ['HMAC 一次性授权令牌已核销并记入不可篡改审计账本'],
     })
 
     return {
@@ -551,7 +676,7 @@ export class OpsCockpitService {
       }
     }
 
-    // L1 / L2 -> Route to Human Approval Gate & notify Feishu!
+    // L1 / L2 -> Route to Human Approval Gate & notify Feishu with structured card!
     const approval = this.store.createApprovalRequest({
       ticketId,
       sandboxId: client.id,
@@ -561,26 +686,32 @@ export class OpsCockpitService {
     })
 
     await this.notifyFeishu({
-      headerTitle: `[需人工审批] DSH Agent 申请执行 ${risk.tier} 指令`,
+      headerTitle: '🛡️ 待人工审批 · Agent 申请执行受控/高危指令',
+      subtitle: `${approval.id} · ${approval.riskTier}`,
       template: 'orange',
-      lines: [
-        `**审批单号**：\`${approval.id}\` | **目标沙箱**：\`${client.name}\``,
-        `**申请指令**：\`${approval.command}\``,
-        `**申请理由**：${approval.reason}`,
-        `> 请在 DSH「运维驾驶舱 → 安全审批」点击批准，或在飞书回复 \`/approve ${approval.id}\``,
+      fields: [
+        { label: '审批单号', value: `\`${approval.id}\`` },
+        { label: '目标沙箱', value: `\`${client.name}\`` },
+        { label: '风险级别', value: `\`${approval.riskTier}\`` },
+        { label: '发起主体', value: `\`${actor}\`` },
+      ],
+      sections: [
+        `**待审批指令**\n\`\`\`bash\n${approval.command}\n\`\`\`\n**申请理由**：${approval.reason}`,
+        `> 请点击下方按钮、前往 DSH「运维驾驶舱 → 安全门禁与审批」确认，或在群内回复 \`/approve ${approval.id}\` / \`/reject ${approval.id} 纠偏意见\``,
       ],
       actions: [
         {
-          label: '批准执行',
+          label: '✅ 批准执行',
           type: 'primary',
           value: { opsAction: 'decide_approval', approvalId: approval.id, decision: 'approve' },
         },
         {
-          label: '驳回',
+          label: '✖ 驳回指令',
           type: 'danger',
           value: { opsAction: 'decide_approval', approvalId: approval.id, decision: 'reject' },
         },
       ],
+      footnotes: ['未经人工签名授权前，隔离沙箱拒绝执行该指令'],
     })
 
     return {

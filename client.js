@@ -525,6 +525,18 @@ window.__ModuleLoader__.load({
                       tk.diagnosis?.rootCause
                         ? h('div', { style: { marginTop: '6px', fontSize: '12px' } }, `根因：${tk.diagnosis.rootCause}`)
                         : (tk.diagnosis?.note ? h('div', { className: 'ops-muted', style: { marginTop: '6px' } }, tk.diagnosis.note) : null),
+                      (tk.tokenUsage || (tk.diagnosis?.executedSteps?.length > 0))
+                        ? h('div', { className: 'ops-muted', style: { marginTop: '5px', fontSize: '11px', display: 'flex', flexWrap: 'wrap', gap: '10px' } },
+                          tk.diagnosis?.executedSteps?.length > 0
+                            ? h('span', null, `🔎 ${tk.diagnosis.executedSteps.length} 步只读取证`)
+                            : null,
+                          tk.tokenUsage
+                            ? h('span', null, `🧮 本单 ${tk.tokenUsage.totalTokens.toLocaleString('en-US')} tokens (${tk.tokenUsage.calls} 次模型调用)`)
+                            : null,
+                          tk.diagnosis?.evidenceFile
+                            ? h('span', { className: 'ops-code', style: { fontSize: '10.5px' } }, '已归档完整取证证据')
+                            : null)
+                        : null,
                       tk.diagnosis?.evolvedCockpitVersion
                         ? h('div', { style: { marginTop: '4px', fontSize: '11.5px', color: 'var(--dsw-alias-link)' } },
                           `✨ 该工单触发了驾驶舱自动进化至 v${tk.diagnosis.evolvedCockpitVersion}`)

@@ -718,6 +718,7 @@ export class OpsCockpitStore {
       mandate: JSON.parse(r.mandate_json),
       observedPayload: r.observed_payload_json ? JSON.parse(r.observed_payload_json) : null,
       diagnosis: r.diagnosis_json ? JSON.parse(r.diagnosis_json) : null,
+      tokenUsage: this.getTicketTokenUsage(r.id),
       createdAt: r.created_at,
       updatedAt: r.updated_at,
     }
@@ -734,6 +735,7 @@ export class OpsCockpitStore {
       title: r.title,
       chatId: r.chat_id,
       diagnosis: r.diagnosis_json ? JSON.parse(r.diagnosis_json) : null,
+      tokenUsage: this.getTicketTokenUsage(r.id),
       createdAt: r.created_at,
       updatedAt: r.updated_at,
     }))
@@ -1015,7 +1017,8 @@ export class OpsCockpitStore {
     const cacheWrite = n(u.cacheWriteTokens)
     const reasoning = n(u.reasoningTokens)
     const total = n(u.totalTokens) || (input + output + cacheRead + cacheWrite)
-    const credits = typeof u.workbuddyCredits === 'number' && Number.isFinite(u.workbuddyCredits) ? u.workbuddyCredits : 0
+    const rawCredits = u.workbuddyCredits ?? u.credits
+    const credits = typeof rawCredits === 'number' && Number.isFinite(rawCredits) ? rawCredits : 0
     const createdAt = new Date().toISOString()
     this.db.prepare(`
       INSERT INTO token_usage (
@@ -1029,6 +1032,31 @@ export class OpsCockpitStore {
       Math.max(0, Math.round(Number(durationMs) || 0)), createdAt,
     )
     return { kind, ticketId, provider, model, inputTokens: input, outputTokens: output, cacheReadTokens: cacheRead, cacheWriteTokens: cacheWrite, reasoningTokens: reasoning, totalTokens: total, credits, createdAt }
+  }
+
+  getTicketTokenUsage(ticketId) {
+    if (!ticketId) return null
+    const totalExpr = 'SUM(CASE WHEN total_tokens > 0 THEN total_tokens ELSE input_tokens + output_tokens + cache_read_tokens + cache_write_tokens END)'
+    const row = this.db.prepare(`
+      SELECT COUNT(*) AS calls,
+        COALESCE(SUM(input_tokens), 0) AS inputTokens,
+        COALESCE(SUM(output_tokens), 0) AS outputTokens,
+        COALESCE(SUM(cache_read_tokens), 0) AS cacheReadTokens,
+        COALESCE(${totalExpr}, 0) AS totalTokens,
+        COALESCE(SUM(credits), 0) AS credits,
+        COALESCE(SUM(duration_ms), 0) AS durationMs
+      FROM token_usage WHERE ticket_id = ?
+    `).get(String(ticketId))
+    if (!row || !row.calls) return null
+    return {
+      calls: Number(row.calls || 0),
+      inputTokens: Number(row.inputTokens || 0),
+      outputTokens: Number(row.outputTokens || 0),
+      cacheReadTokens: Number(row.cacheReadTokens || 0),
+      totalTokens: Number(row.totalTokens || 0),
+      credits: Number(Number(row.credits || 0).toFixed(2)),
+      durationMs: Number(row.durationMs || 0),
+    }
   }
 
   getTodayTokenUsage(nowMs = Date.now()) {

@@ -74,7 +74,7 @@ dsh plugin --profile web add github:9904099/dsh-feishu-ops-cockpit
 git clone https://github.com/9904099/dsh-feishu-ops-cockpit.git
 cd dsh-feishu-ops-cockpit
 
-# 先跑一遍 7 阶段端到端自动化验证套件
+# 先跑一遍 8 阶段端到端自动化验证套件
 npm test
 
 # 将本地工作目录链接安装进 DSH Web Profile
@@ -99,9 +99,10 @@ dsh plugin --profile web add "$(pwd)"
    - **企业自建应用双向交互模式**：在飞书开放平台填入 App ID、App Secret 与 Verification Token，将飞书事件订阅请求网址配置为：
      `https://<你的-DSH-公网域名>/webhooks/feishu-ops/events`
      （订阅 `im.message.receive_v1` 消息事件与卡片回传交互，即可在飞书群 `@机器人` 排障、点击按钮审批高危命令，或发送 `/status`、`/approve <id>`、`/reject <id> <纠偏意见>`、`/teach <运维铁律>`）。
-   - **群内纯文本运维需求（模型优先识别）**：白名单发送人在白名单群里直接发「检查当前 CPU 异常」「捞取当前环境目录清单」之类的需求，无需 `@机器人`。驾驶舱的「虚拟运维员工」先由模型判断消息是不是真实运维需求（不是闲聊/表情/纯讨论），模型不可用时回退内置正则；确认后按显式请求进入沙箱诊断与飞书回报。可在配置页关闭「纯文本运维需求自动触发」。
-   - **模型驱动的虚拟运维员工**：诊断工单时由模型读取需求、按需调用 L0 只读工具（`run_readonly_command` / `collect_sandbox_metrics` / `recall_ops_memory`）自主取证，再输出根因、严重级别与可选的受控处置建议 / 驾驶舱演进建议；模型必须在证据基础上收敛成 JSON 结论，高危命令仍走沙箱 L0–L3 防火墙与人工审批。模型不可用或失败时自动回退沙箱确定性引擎。
-   - **驾驶舱自己的 Token 统计**：`token_usage` 账本只记录本插件模型调用（需求识别 + 排障）的 provider 上报用量，日维度按本地日聚合并展示在驾驶舱面板、飞书 `/status` 卡片和 `ops_cockpit_read` 输出里，不统计整个 DSH 的其它会话。
+   - **群内纯文本运维需求（四级短路过滤 + 模型优先识别）**：白名单发送人在白名单群里直接发「检查当前 CPU 异常」「捞取当前环境目录清单」之类的需求，无需 `@机器人`。网关先通过四级短路（已 `@`/私聊零分类开销直通 → 配置开关检查 → 0ms 寒暄/表情过滤 → 5 分钟缓存 + 小时预算上限的模型意图识别，不可用时回退内置规则）精准识别真实运维需求，非需求群闲聊即使在 `auto` 模式下也绝不误建工单或刷屏。可在配置页关闭「纯文本运维需求自动触发」。
+   - **飞书原位流式进度卡与结构化排障卡片**：应用机器人模式下接单即发送「正在排障取证」进度卡片，并在多步只读取证过程中通过飞书 `PATCH /im/v1/messages/:message_id` **原位刷新步骤进度条与最新证据摘要**，收敛后原位升级为包含彩色严重级别副标题、双列核心元数据、`hr` 分区根因结论、精简 L0 取证轨迹、内联审批按钮与灰色 `note` 耗时/Token 遥测底栏的企业级卡片；完整命令输出自动归档至 `storages/ops-evidence/<ticketId>.json`。
+   - **模型驱动的虚拟运维员工**：诊断工单时由模型读取需求、按需调用 L0 只读工具（`run_readonly_command` / `collect_sandbox_metrics` / `recall_ops_memory`）自主取证（完整透传推理模型 `replayState` 与稳定 `sessionId` 提升 Prompt KV Cache 命中率），再输出根因、严重级别与可选的受控处置建议 / 驾驶舱演进建议；高危命令仍走沙箱 L0–L3 防火墙与人工审批。模型不可用或失败时自动回退沙箱确定性引擎。
+   - **驾驶舱自有 Token 与单工单归因账本**：`token_usage` 账本只记录本插件模型调用（需求识别 + 排障）的 provider 上报用量与积分，既支持单工单 Token/缓存读归因（展示在排障卡片底栏与驾驶舱工单列表），也按本地日聚合展示在驾驶舱面板、飞书 `/status` 卡片和 `ops_cockpit_read` 输出里，不混入整个 DSH 的其它会话。
    - **免建应用快速推送模式**：直接填入飞书群「自定义机器人 Webhook URL」与签名密钥，点击页面右上角 **「发送飞书测试卡片」** 即可验证。
 3. **接入 Prometheus / Alertmanager / Grafana 主动告警（可选）**：
    - 告警推送 Webhook：`POST https://<你的-DSH-地址>/webhooks/feishu-ops/alerts`

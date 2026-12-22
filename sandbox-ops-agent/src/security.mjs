@@ -118,7 +118,7 @@ const L0_READONLY_PREFIXES = [
   /^tail\s+-n\s+\d+\s+\/var\/log\/[a-zA-Z0-9._/-]+$/,
   /^du\s+-sh\s+\/(var\/log|tmp)[a-zA-Z0-9._/-]*$/,
   /^ls(\s+-[a-zA-Z]+)*(\s+\/[a-zA-Z0-9._/-]*)?$/,
-  /^find\s+\/(\s+-maxdepth\s+[1-3])?\s+-type\s+d$/,
+  /^find\s+\/[a-zA-Z0-9._/-]*\s+-maxdepth\s+[1-3]\s+-type\s+[df]$/,
 ]
 
 // L1 controlled reversible operations (allowed in `auto` mode only with an approved verified Runbook mandate)
