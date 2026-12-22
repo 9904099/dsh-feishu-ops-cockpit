@@ -35,7 +35,9 @@ async function main() {
   // 1. Validate Bundle Manifest, Locales, and SVG Icon
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   assert.equal(pkg.name, 'dsh-feishu-ops-cockpit')
-  assert.equal(pkg.engines.dsh, '^0.3.0-rc.3')
+  assert.equal(pkg.engines.dsh, '>=0.3.0-rc.2 <0.4.0')
+  const indexSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8')
+  assert.ok(indexSrc.includes('interpolate: false'), 'systemPrompt.section must disable {{variable}} interpolation')
   const zhLocale = JSON.parse(readFileSync(new URL('../locale/zh.json', import.meta.url), 'utf8'))
   const enLocale = JSON.parse(readFileSync(new URL('../locale/en.json', import.meta.url), 'utf8'))
   assert.ok(zhLocale.meta.title && zhLocale.meta.description)
@@ -107,11 +109,15 @@ async function main() {
     assert.equal(l0Ok.status, 200)
     assert.equal(l0Ok.ok, true)
 
-    // Shell pipe/redirection must never be classified as read-only L0
+    // Shell pipe/redirection/subshell/trailing-args must never be classified as read-only L0
     const pipeBypass = await sbClient.executeCommand('uptime | sh -c id')
     assert.equal(pipeBypass.status, 403, 'Pipe chaining must not inherit the L0 fast path')
     const redirectBypass = await sbClient.executeCommand('uptime > /tmp/ops-e2e-redirect')
     assert.equal(redirectBypass.status, 403, 'Redirection must not inherit the L0 fast path')
+    const subshellBypass = await sbClient.executeCommand('uptime (id)')
+    assert.equal(subshellBypass.status, 403, 'Subshell parentheses must not inherit the L0 fast path')
+    const uptimeTrailingBypass = await sbClient.executeCommand('uptime /etc/passwd')
+    assert.equal(uptimeTrailingBypass.status, 403, 'Unanchored uptime arguments must not inherit the L0 fast path')
     console.log('[PASS] 2/7 Zero-trust HMAC auth & L0-L3 sandbox command firewall verified')
 
     // 4. Verify Super-agent Admission Matrix (`observe` vs `auto`) & Feishu Webhook Handshake
@@ -241,7 +247,7 @@ async function main() {
           chat_id: 'oc_ops_group',
           chat_type: 'group',
           mentions: [{ key: '@_user_1' }],
-          content: JSON.stringify({ text: '/teach 生产 Nginx 重启前必须先检查 upstream 健康状态与配置语法' }),
+          content: JSON.stringify({ text: '/teach 生产 Nginx 重启前必须先检查 upstream ({{ $labels.instance }}) 健康状态与配置语法' }),
         },
       },
     })
@@ -291,15 +297,39 @@ async function main() {
       reason: '演练人工签名授权下发沙箱执行',
     }))
     assert.equal(l2Proposal.queuedForHumanApproval, true)
-    const approveOutcome = await service.decideApproval({
-      approvalId: l2Proposal.approvalId,
-      decision: 'approve',
-      reviewer: 'human-sre-lead',
-      comment: '演练批准放行',
+
+    // Verify Feishu v2 `card.action.trigger` enforces open_chat_id whitelist AND approves when authorized
+    const unauthorizedChatCardClick = await handleFeishuHttpEvent(service, {
+      schema: '2.0',
+      header: { token: 'feishu-verify-tok', event_type: 'card.action.trigger' },
+      event: {
+        operator: { open_id: 'ou_admin_01' },
+        context: { open_chat_id: 'oc_unauthorized_group' },
+        action: {
+          value: { opsAction: 'decide_approval', approvalId: l2Proposal.approvalId, decision: 'approve' },
+        },
+      },
     })
-    assert.equal(approveOutcome.ok, true)
-    assert.equal(approveOutcome.executionResult.ok, true)
-    assert.equal(approveOutcome.executionResult.execution.stdout, 'approved-maintenance-marker')
+    assert.equal(unauthorizedChatCardClick.status, 403, 'v2 card callback from non-whitelisted chat must be rejected')
+    assert.equal(store.getApproval(l2Proposal.approvalId).status, 'pending')
+
+    const v2CardApproveOutcome = await handleFeishuHttpEvent(service, {
+      schema: '2.0',
+      header: { token: 'feishu-verify-tok', event_type: 'card.action.trigger' },
+      event: {
+        operator: { open_id: 'ou_admin_01' },
+        context: { open_chat_id: 'oc_ops_group' },
+        action: {
+          value: { opsAction: 'decide_approval', approvalId: l2Proposal.approvalId, decision: 'approve' },
+        },
+      },
+    })
+    assert.equal(v2CardApproveOutcome.status, 200)
+    assert.equal(v2CardApproveOutcome.payload.toast.type, 'success')
+    const settledApr = store.getApproval(l2Proposal.approvalId)
+    assert.equal(settledApr.status, 'approved')
+    assert.equal(settledApr.executionResult.ok, true)
+    assert.equal(settledApr.executionResult.execution.stdout, 'approved-maintenance-marker')
 
     const rolledBack = store.rollbackCockpit(1, 'human')
     assert.equal(rolledBack.spec.widgets.length, 4)

@@ -59,6 +59,7 @@ export async function apply(ctx) {
     promptCtx.effect(() => promptCtx.systemPrompt.section({
       name: 'feishu-ops-cockpit:learned-rules',
       order: 9000,
+      interpolate: false,
       text: () => {
         const mem = store.recallMemory('')
         const rules = (mem.envFacts ?? []).slice(0, 8).map(f => `- ${f.ruleText}`)

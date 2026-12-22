@@ -9,7 +9,7 @@ services:
       SANDBOX_BIND_HOST: "0.0.0.0"
       SANDBOX_PORT: "18790"
       SANDBOX_ID: "container-sandbox-01"
-      SANDBOX_SHARED_SECRET: "${SANDBOX_SHARED_SECRET:-replace-with-strong-hmac-secret}"
+      SANDBOX_SHARED_SECRET: "${SANDBOX_SHARED_SECRET:?SANDBOX_SHARED_SECRET must be set to a random secret}"
       DEEPSEEK_API_KEY: "${DEEPSEEK_API_KEY:-}"
     # Multi-layer Container Sandbox Hardening (DSec-inspired least privilege)
     read_only: true

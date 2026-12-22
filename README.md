@@ -1,6 +1,6 @@
 # dsh-feishu-ops-cockpit
 
-面向 **DeepSeek Harness (DSH `^0.3.0-rc.3`)** 的**飞书主动式沙箱运维机器人与自演进驾驶舱插件**。
+面向 **DeepSeek Harness (DSH `>=0.3.0-rc.2 <0.4.0`)** 的**飞书主动式沙箱运维机器人与自演进驾驶舱插件**。
 
 本项目采用 **控制面（DSH 双端插件）+ 执行面（独立容器 / VM 沙箱运维 Agent）** 解耦架构，融合 DeepSeek Super-agent（准入矩阵、单写者 SQLite + 事务性 Outbox、人类注意力预算）与 DSec 沙盒隔离思想：
 

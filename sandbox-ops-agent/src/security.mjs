@@ -95,11 +95,11 @@ const L3_FORBIDDEN_PATTERNS = [
 // Shell meta-characters that prevent safe single-command L0 whitelist matching.
 // Every pipe, redirection, subshell, command substitution and background operator
 // must disqualify the L0 fast-path so an attacker cannot append e.g. `uptime | sh`.
-const SHELL_CHAINING_PATTERN = /[;&|<>`\n]|\$\(|\|\||&&/
+const SHELL_CHAINING_PATTERN = /[;&|<>`()\r\n]|\|\||&&/
 
 // L0 read-only diagnostic commands allowed automatically without human interruption
 const L0_READONLY_PREFIXES = [
-  /^uptime(\s|$)/,
+  /^uptime(\s+-[pshvV])?$/,
   /^uname(\s+-[a-zA-Z]+)*$/,
   /^hostname(\s+-[iIfs])?$/,
   /^df(\s+-[a-zA-Z0-9]+)*(\s+\/[a-zA-Z0-9._/-]*)?$/,

@@ -145,13 +145,19 @@ export async function handleFeishuHttpEvent(service, body) {
   }
 
   // Identity gate for Feishu senders / chats (empty list = deny all in webhook mode).
+  // Supports both Feishu Event v2 (`event.sender`, `event.operator`, `event.context.open_chat_id`)
+  // and legacy v1 card callbacks (`operator`, `open_id`, `open_chat_id`).
   const allowedOpenIds = settings.feishu?.allowedOpenIds ?? []
   const allowedChatIds = settings.feishu?.allowedChatIds ?? []
   const senderOpenId = body?.event?.sender?.sender_id?.open_id
+    || body?.event?.operator?.open_id
     || body?.operator?.open_id
     || body?.open_id
     || ''
-  const incomingChatId = body?.event?.message?.chat_id || ''
+  const incomingChatId = body?.event?.message?.chat_id
+    || body?.event?.context?.open_chat_id
+    || body?.open_chat_id
+    || ''
   const isAllowedSender = allowedOpenIds.length > 0 && allowedOpenIds.includes(senderOpenId)
   const isAllowedChat = incomingChatId ? (allowedChatIds.length === 0 || allowedChatIds.includes(incomingChatId)) : true
   if (allowedOpenIds.length === 0 || !isAllowedSender || !isAllowedChat) {
@@ -162,10 +168,10 @@ export async function handleFeishuHttpEvent(service, body) {
     return { status: 403, payload: { error: 'Sender or chat is not authorized in allowedOpenIds/allowedChatIds' } }
   }
 
-  // 2. Interactive Card Button Action Callback (Approve / Reject L2 command directly in Feishu!)
-  const cardActionVal = body?.action?.value
+  // 2. Interactive Card Button Action Callback (Approve / Reject L2 command directly in Feishu v1 & v2!)
+  const cardActionVal = body?.event?.action?.value ?? body?.action?.value
   if (cardActionVal && cardActionVal.opsAction === 'decide_approval') {
-    const reviewer = `feishu:${body?.operator?.open_id || body?.open_id || 'operator'}`
+    const reviewer = `feishu:${senderOpenId || 'operator'}`
     const decisionResult = await service.decideApproval({
       approvalId: cardActionVal.approvalId,
       decision: cardActionVal.decision,
