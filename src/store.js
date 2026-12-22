@@ -19,6 +19,9 @@ const DEFAULT_SETTINGS = {
     defaultChatId: '',
     allowedOpenIds: [],
     allowedChatIds: [],
+    // Auto-admit classified ops demands from whitelisted senders in whitelisted chats
+    // even when admissionMode resolves the trigger as inferred.
+    demandAutoAdmit: true,
   },
   alertWebhookSecret: '',
   sandboxes: [
@@ -235,6 +238,24 @@ export class OpsCockpitStore {
         detail_json TEXT NOT NULL,
         created_at TEXT NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS token_usage (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL,
+        ticket_id TEXT,
+        provider TEXT,
+        model TEXT,
+        input_tokens INTEGER NOT NULL DEFAULT 0,
+        output_tokens INTEGER NOT NULL DEFAULT 0,
+        cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+        cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+        reasoning_tokens INTEGER NOT NULL DEFAULT 0,
+        total_tokens INTEGER NOT NULL DEFAULT 0,
+        credits REAL NOT NULL DEFAULT 0,
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_token_usage_created_at ON token_usage (created_at);
     `)
   }
 
@@ -974,6 +995,97 @@ export class OpsCockpitStore {
       detail: JSON.parse(r.detail_json),
       createdAt: r.createdAt,
     }))
+  }
+
+  // ── Cockpit-Owned Token Usage Ledger (plugin model calls only) ─────────────
+
+  recordTokenUsage({
+    kind = 'model',
+    ticketId = null,
+    provider = '',
+    model = '',
+    usage = null,
+    durationMs = 0,
+  }) {
+    const u = usage && typeof usage === 'object' ? usage : {}
+    const n = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : 0)
+    const input = n(u.inputTokens)
+    const output = n(u.outputTokens)
+    const cacheRead = n(u.cacheReadTokens)
+    const cacheWrite = n(u.cacheWriteTokens)
+    const reasoning = n(u.reasoningTokens)
+    const total = n(u.totalTokens) || (input + output + cacheRead + cacheWrite)
+    const credits = typeof u.workbuddyCredits === 'number' && Number.isFinite(u.workbuddyCredits) ? u.workbuddyCredits : 0
+    const createdAt = new Date().toISOString()
+    this.db.prepare(`
+      INSERT INTO token_usage (
+        kind, ticket_id, provider, model, input_tokens, output_tokens,
+        cache_read_tokens, cache_write_tokens, reasoning_tokens, total_tokens,
+        credits, duration_ms, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      String(kind), ticketId ? String(ticketId) : null, String(provider || ''), String(model || ''),
+      input, output, cacheRead, cacheWrite, reasoning, total, credits,
+      Math.max(0, Math.round(Number(durationMs) || 0)), createdAt,
+    )
+    return { kind, ticketId, provider, model, inputTokens: input, outputTokens: output, cacheReadTokens: cacheRead, cacheWriteTokens: cacheWrite, reasoningTokens: reasoning, totalTokens: total, credits, createdAt }
+  }
+
+  getTodayTokenUsage(nowMs = Date.now()) {
+    const start = new Date(nowMs)
+    start.setHours(0, 0, 0, 0)
+    const dayStartIso = start.toISOString()
+    const dayEndIso = new Date(start.getTime() + 24 * 3600 * 1000).toISOString()
+    const totalExpr = 'SUM(CASE WHEN total_tokens > 0 THEN total_tokens ELSE input_tokens + output_tokens + cache_read_tokens + cache_write_tokens END)'
+    const agg = this.db.prepare(`
+      SELECT COUNT(*) AS events,
+        COALESCE(SUM(input_tokens), 0) AS inputTokens,
+        COALESCE(SUM(output_tokens), 0) AS outputTokens,
+        COALESCE(SUM(cache_read_tokens), 0) AS cacheReadTokens,
+        COALESCE(SUM(cache_write_tokens), 0) AS cacheWriteTokens,
+        COALESCE(SUM(reasoning_tokens), 0) AS reasoningTokens,
+        COALESCE(${totalExpr}, 0) AS totalTokens,
+        COALESCE(SUM(credits), 0) AS credits,
+        COALESCE(SUM(duration_ms), 0) AS durationMs
+      FROM token_usage WHERE created_at >= ? AND created_at < ?
+    `).get(dayStartIso, dayEndIso)
+    const byKind = this.db.prepare(`
+      SELECT kind AS kind, COUNT(*) AS calls,
+        COALESCE(SUM(input_tokens), 0) AS inputTokens,
+        COALESCE(SUM(output_tokens), 0) AS outputTokens,
+        COALESCE(${totalExpr}, 0) AS totalTokens,
+        COALESCE(SUM(duration_ms), 0) AS durationMs
+      FROM token_usage WHERE created_at >= ? AND created_at < ?
+      GROUP BY kind ORDER BY totalTokens DESC
+    `).all(dayStartIso, dayEndIso)
+    const byModel = this.db.prepare(`
+      SELECT provider AS provider, model AS model, COUNT(*) AS calls,
+        COALESCE(SUM(input_tokens), 0) AS inputTokens,
+        COALESCE(SUM(output_tokens), 0) AS outputTokens,
+        COALESCE(SUM(cache_read_tokens), 0) AS cacheReadTokens,
+        COALESCE(${totalExpr}, 0) AS totalTokens,
+        COALESCE(SUM(credits), 0) AS credits
+      FROM token_usage WHERE created_at >= ? AND created_at < ?
+      GROUP BY provider, model ORDER BY totalTokens DESC
+    `).all(dayStartIso, dayEndIso).map(r => ({ ...r, credits: Number(Number(r.credits || 0).toFixed(2)) }))
+    const local = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`
+    return {
+      date: local,
+      dayStartIso,
+      capturedAt: new Date(nowMs).toISOString(),
+      scope: 'ops-cockpit-model-calls',
+      events: Number(agg.events || 0),
+      inputTokens: Number(agg.inputTokens || 0),
+      outputTokens: Number(agg.outputTokens || 0),
+      cacheReadTokens: Number(agg.cacheReadTokens || 0),
+      cacheWriteTokens: Number(agg.cacheWriteTokens || 0),
+      reasoningTokens: Number(agg.reasoningTokens || 0),
+      totalTokens: Number(agg.totalTokens || 0),
+      workbuddyCredits: Number(Number(agg.credits || 0).toFixed(2)),
+      durationMs: Number(agg.durationMs || 0),
+      byKind,
+      byModel,
+    }
   }
 
   close() {

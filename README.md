@@ -99,6 +99,9 @@ dsh plugin --profile web add "$(pwd)"
    - **企业自建应用双向交互模式**：在飞书开放平台填入 App ID、App Secret 与 Verification Token，将飞书事件订阅请求网址配置为：
      `https://<你的-DSH-公网域名>/webhooks/feishu-ops/events`
      （订阅 `im.message.receive_v1` 消息事件与卡片回传交互，即可在飞书群 `@机器人` 排障、点击按钮审批高危命令，或发送 `/status`、`/approve <id>`、`/reject <id> <纠偏意见>`、`/teach <运维铁律>`）。
+   - **群内纯文本运维需求（模型优先识别）**：白名单发送人在白名单群里直接发「检查当前 CPU 异常」「捞取当前环境目录清单」之类的需求，无需 `@机器人`。驾驶舱的「虚拟运维员工」先由模型判断消息是不是真实运维需求（不是闲聊/表情/纯讨论），模型不可用时回退内置正则；确认后按显式请求进入沙箱诊断与飞书回报。可在配置页关闭「纯文本运维需求自动触发」。
+   - **模型驱动的虚拟运维员工**：诊断工单时由模型读取需求、按需调用 L0 只读工具（`run_readonly_command` / `collect_sandbox_metrics` / `recall_ops_memory`）自主取证，再输出根因、严重级别与可选的受控处置建议 / 驾驶舱演进建议；模型必须在证据基础上收敛成 JSON 结论，高危命令仍走沙箱 L0–L3 防火墙与人工审批。模型不可用或失败时自动回退沙箱确定性引擎。
+   - **驾驶舱自己的 Token 统计**：`token_usage` 账本只记录本插件模型调用（需求识别 + 排障）的 provider 上报用量，日维度按本地日聚合并展示在驾驶舱面板、飞书 `/status` 卡片和 `ops_cockpit_read` 输出里，不统计整个 DSH 的其它会话。
    - **免建应用快速推送模式**：直接填入飞书群「自定义机器人 Webhook URL」与签名密钥，点击页面右上角 **「发送飞书测试卡片」** 即可验证。
 3. **接入 Prometheus / Alertmanager / Grafana 主动告警（可选）**：
    - 告警推送 Webhook：`POST https://<你的-DSH-地址>/webhooks/feishu-ops/alerts`
