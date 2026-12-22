@@ -46,6 +46,7 @@ export async function buildOpsTools(service) {
         sandboxes: overview.sandboxStates,
         pendingApprovalsCount: overview.pendingApprovalsCount,
         admissionMode: overview.settings.admissionMode,
+        tokenUsageToday: overview.tokenUsageToday,
       }, null, 2)
     },
   })

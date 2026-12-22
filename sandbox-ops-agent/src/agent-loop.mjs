@@ -69,6 +69,12 @@ export async function runAutonomousDiagnosis({
   if (/port|端口|连接|502|504|net|网络/i.test(haystack)) {
     extraChecks.push('ss -tuln')
   }
+  if (/cpu|负载|load/i.test(haystack)) {
+    extraChecks.push('uptime')
+  }
+  if (/目录|文件|清单|list|ls|disk|磁盘/i.test(haystack)) {
+    extraChecks.push('ls -la /')
+  }
   if (extraChecks.length === 0) {
     extraChecks.push('uptime', 'df -h')
   }
@@ -141,7 +147,7 @@ export async function runAutonomousDiagnosis({
   const topAlert = thresholdAlerts[0]
   const severity = thresholdAlerts.some(a => a.level === 'critical')
     ? 'critical'
-    : (thresholdAlerts.length > 0 || /alert|error|fail|告警|异常|高/i.test(triggerSummary) ? 'warning' : 'normal')
+    : (thresholdAlerts.length > 0 || /alert|error|fail|告警|异常|高|检查|排查|诊断|清单|捞取|为什么|怎么回事/i.test(triggerSummary) ? 'warning' : 'normal')
 
   const matchedRb = matchedRunbooks[0]
   const matchedLesson = (memoryContext?.cases ?? []).find((c) => {
@@ -162,6 +168,13 @@ export async function runAutonomousDiagnosis({
   }
   if (matchedRb) {
     rootCauseParts.push(`已按已验证预案《${matchedRb.title}》完成 L0 只读取证`)
+  }
+  const evidenceBits = []
+  for (const step of executedSteps.slice(-4)) {
+    if (step.stdout) evidenceBits.push(`${step.command}: ${String(step.stdout).split('\n').slice(0, 3).join(' | ').slice(0, 260)}`)
+  }
+  if (evidenceBits.length > 0) {
+    rootCauseParts.push(`只读取证结果：${evidenceBits.join('；')}`)
   }
 
   let proposedCommand = matchedRb?.remediationCommand || null

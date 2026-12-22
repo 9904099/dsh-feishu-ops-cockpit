@@ -445,6 +445,43 @@ window.__ModuleLoader__.load({
               }),
             ),
 
+            (() => {
+              const tu = data?.tokenUsageToday
+              if (!tu) return null
+              return h('div', { className: 'ops-card' },
+                h('div', { className: 'ops-section-title', style: { marginBottom: '10px' } },
+                  h('span', null, '今日模型 Token 消耗（仅运维驾驶舱自身调用）'),
+                  h('span', { className: 'ops-badge', 'data-tone': 'info' }, `${tu.date} · ${tu.events} 次调用`),
+                ),
+                h('div', { className: 'ops-grid-widgets', style: { marginBottom: '10px' } },
+                  [
+                    ['总 Token', tu.totalTokens, 'input+output+cache'],
+                    ['输入 Token', tu.inputTokens, '非缓存输入'],
+                    ['输出 Token', tu.outputTokens, '模型生成'],
+                    ['缓存读 Token', tu.cacheReadTokens, 'cacheRead'],
+                    ['WorkBuddy 积分', tu.workbuddyCredits, '按 provider 上报'],
+                  ].map(([label, val, sub]) => h('div', { key: label, className: 'ops-card', style: { padding: '10px 12px' } },
+                    h('div', { className: 'ops-muted', style: { fontSize: '11px' } }, label),
+                    h('div', { className: 'ops-widget-val', style: { fontSize: '18px', margin: '2px 0' } },
+                      typeof val === 'number' ? val.toLocaleString('en-US') : String(val ?? '—')),
+                    h('div', { className: 'ops-muted', style: { fontSize: '10.5px' } }, sub),
+                  )),
+                ),
+                (tu.byModel || []).length > 0 ? h('div', { className: 'ops-list' },
+                  tu.byModel.map(m => h('div', { key: `${m.provider}/${m.model}`, className: 'ops-list-item' },
+                    h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' } },
+                      h('strong', null, `${m.provider} / ${m.model}`),
+                      h('span', { className: 'ops-badge' }, `${m.calls} 次 · ${m.totalTokens.toLocaleString('en-US')} tokens · ${m.workbuddyCredits} 积分`),
+                    ),
+                    h('div', { className: 'ops-muted', style: { fontSize: '11px', marginTop: '4px' } },
+                      `输入 ${m.inputTokens.toLocaleString('en-US')} · 输出 ${m.outputTokens.toLocaleString('en-US')} · 缓存读 ${m.cacheReadTokens.toLocaleString('en-US')}`),
+                  )),
+                ) : null,
+                h('div', { className: 'ops-muted', style: { fontSize: '11px', marginTop: '8px' } },
+                  `统计范围：${tu.date} 本地日（${tu.dayStartIso} 起）· 仅驾驶舱自身的模型调用（需求识别 + 沙箱排障），不含其它 DSH 会话 · 累计耗时 ${(tu.durationMs / 1000).toFixed(1)}s`),
+              )
+            })(),
+
             // Manual sandbox task dispatch bar
             h('div', { className: 'ops-card', style: { display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' } },
               h('input', {
@@ -846,6 +883,20 @@ window.__ModuleLoader__.load({
                   h('option', { value: 'off' }, 'off — 关闭主动触发（仅响应飞书显式 @点名）'),
                   h('option', { value: 'observe' }, 'observe — 观察模式（默认推荐：记录 would_accept 到驾驶舱，不打扰群聊）'),
                   h('option', { value: 'auto' }, 'auto — 自动主动模式（告警/异常自动进沙箱初筛并推送飞书简报）'),
+                  ),
+                ),
+                h('div', { className: 'ops-field' },
+                  h('label', null, '白名单群内纯文本运维需求自动触发（无需 @ 机器人）'),
+                  h('select', {
+                    className: 'ops-select',
+                    value: feishu.demandAutoAdmit === false ? 'off' : 'on',
+                    onChange: e => setDraftSettings({
+                      ...draftSettings,
+                      feishu: { ...feishu, demandAutoAdmit: e.target.value !== 'off' },
+                    }),
+                  },
+                  h('option', { value: 'on' }, 'on — 识别到检查/排查/重启等运维需求即按显式请求进入沙箱（推荐）'),
+                  h('option', { value: 'off' }, 'off — 仅 @ 机器人或私聊消息才触发，群内纯文本只记录不执行'),
                   ),
                 ),
                 h('div', { className: 'ops-field' },

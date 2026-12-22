@@ -40,6 +40,14 @@ export async function apply(ctx) {
   const service = new OpsCockpitService(store, ctx.logger ?? console)
   service.startBackgroundLoops()
 
+  // 0. Bind the DSH host LLM gateway so the cockpit acts as a real model-driven Ops employee.
+  // Only availability is probed here; model calls happen per demand/diagnosis and every
+  // call's provider-reported usage is written to the cockpit-owned `token_usage` ledger.
+  service.attachModelGateway({
+    getLlm: () => ctx.get?.('llm') ?? null,
+    getSelection: () => ctx.get?.('agentDefaultModel')?.currentSelection?.() ?? null,
+  })
+
   ctx.effect(() => () => {
     service.stopBackgroundLoops()
     store.close()
