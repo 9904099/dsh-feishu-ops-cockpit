@@ -92,8 +92,10 @@ const L3_FORBIDDEN_PATTERNS = [
   { pattern: /:\(\)\s*\{\s*:\|:\s*&\s*\}\s*;/, reason: 'Fork bomb pattern is monotonically forbidden.' },
 ]
 
-// Shell meta-characters that prevent safe single-command L0 whitelist matching
-const SHELL_CHAINING_PATTERN = /[;&`]|(\$\()|(\|\|)|(&&)|(>\s*\/)|(>>)/
+// Shell meta-characters that prevent safe single-command L0 whitelist matching.
+// Every pipe, redirection, subshell, command substitution and background operator
+// must disqualify the L0 fast-path so an attacker cannot append e.g. `uptime | sh`.
+const SHELL_CHAINING_PATTERN = /[;&|<>`\n]|\$\(|\|\||&&/
 
 // L0 read-only diagnostic commands allowed automatically without human interruption
 const L0_READONLY_PREFIXES = [
@@ -104,7 +106,7 @@ const L0_READONLY_PREFIXES = [
   /^free(\s+-[a-zA-Z]+)*$/,
   /^vmstat(\s+\d+){0,2}$/,
   /^iostat(\s+-[a-zA-Z]+)*(\s+\d+){0,2}$/,
-  /^ps(\s+(aux|-ef|--sort=[-+%a-zA-Z]+))(\s*\|\s*head\s+-n\s+\d+)?$/,
+  /^ps(\s+(aux|-ef))?(\s+--sort=[-+%a-zA-Z]+)?(\s*\|\s*head\s+-n\s+\d+)?$/,
   /^ss(\s+-[tulnp46]+)+$/,
   /^ip\s+(addr|route| -s link)(\s+show)?$/,
   /^cat\s+\/proc\/(loadavg|meminfo|cpuinfo|diskstats|net\/dev|mounts)$/,
@@ -152,8 +154,11 @@ export function classifyCommandRisk(rawCommand) {
     }
   }
 
-  // Check L0 read-only whitelist (must not contain arbitrary command chaining/redirection)
-  if (!SHELL_CHAINING_PATTERN.test(command)) {
+  // Check L0 read-only whitelist (must not contain arbitrary command chaining/redirection).
+  // The single safe pipe into `head -n N` is explicitly whitelisted by the ps/dsh rules;
+  // strip it before testing for other shell meta-characters so arbitrary pipes stay out of L0.
+  const commandWithoutSafePipes = command.replace(/\|\s*head\s+-n\s+\d+/g, '')
+  if (!SHELL_CHAINING_PATTERN.test(commandWithoutSafePipes)) {
     for (const prefix of L0_READONLY_PREFIXES) {
       if (prefix.test(command)) {
         return {

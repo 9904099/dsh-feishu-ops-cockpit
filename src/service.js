@@ -57,6 +57,12 @@ export class OpsCockpitService {
 
   async notifyFeishu({ headerTitle, template = 'blue', lines = [], actions = [], chatId = '' }) {
     const settings = this.store.getSettings({ maskSecrets: false })
+    const allowedChatIds = settings.feishu?.allowedChatIds ?? []
+    const targetChat = chatId || settings.feishu?.defaultChatId || ''
+    if (allowedChatIds.length > 0 && targetChat && !allowedChatIds.includes(targetChat)) {
+      this.store.appendAudit('security', 'system', 'card_chat_blocked', { headerTitle, chatId: targetChat })
+      return { delivered: false, error: 'Target chatId is not in allowedChatIds' }
+    }
     const card = buildFeishuInteractiveCard({
       headerTitle,
       template,
@@ -401,6 +407,9 @@ export class OpsCockpitService {
    * Minting the HMAC `ApprovalGrant` happens ONLY here and is cryptographically verified inside the sandbox.
    */
   async decideApproval({ approvalId, decision, reviewer = 'human-ui', comment = '' }) {
+    if (decision !== 'approve' && decision !== 'reject') {
+      return { ok: false, message: `审批决定必须为 approve 或 reject，收到：${String(decision)}` }
+    }
     const record = this.store.getApproval(approvalId)
     if (!record) return { ok: false, message: `审批单 ${approvalId} 不存在` }
     if (record.status !== 'pending') {

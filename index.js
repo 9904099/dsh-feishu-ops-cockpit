@@ -57,8 +57,9 @@ export async function apply(ctx) {
   ctx.inject(['systemPrompt'], (promptCtx) => {
     if (typeof promptCtx.systemPrompt?.section !== 'function') return
     promptCtx.effect(() => promptCtx.systemPrompt.section({
-      id: 'feishu-ops-cockpit:learned-rules',
-      render: () => {
+      name: 'feishu-ops-cockpit:learned-rules',
+      order: 9000,
+      text: () => {
         const mem = store.recallMemory('')
         const rules = (mem.envFacts ?? []).slice(0, 8).map(f => `- ${f.ruleText}`)
         if (rules.length === 0) return ''
@@ -201,7 +202,7 @@ export async function apply(ctx) {
           const expectedSecret = settings.alertWebhookSecret
           const providedSecret = req.headers['x-ops-alert-token']
             || (req.headers.authorization || '').replace(/^Bearer\s+/i, '')
-          if (expectedSecret && providedSecret !== expectedSecret) {
+          if (!expectedSecret || providedSecret !== expectedSecret) {
             store.appendAudit('security', 'alert-webhook', 'invalid_alert_token', {})
             return writeJson(res, 401, { ok: false, error: 'Unauthorized alert webhook token' })
           }

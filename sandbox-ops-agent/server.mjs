@@ -10,7 +10,12 @@ import { runAutonomousDiagnosis } from './src/agent-loop.mjs'
 const HOST = process.env.SANDBOX_BIND_HOST || '127.0.0.1'
 const PORT = Number(process.env.SANDBOX_PORT || 18790)
 const SANDBOX_ID = process.env.SANDBOX_ID || 'sandbox-primary'
-const SHARED_SECRET = process.env.SANDBOX_SHARED_SECRET || 'dsh-ops-sandbox-default-change-me'
+const DEFAULT_PLACEHOLDER_SECRET = 'dsh-ops-sandbox-default-change-me'
+const SHARED_SECRET = process.env.SANDBOX_SHARED_SECRET || ''
+if (!SHARED_SECRET || SHARED_SECRET === DEFAULT_PLACEHOLDER_SECRET || SHARED_SECRET === 'replace-with-strong-hmac-secret') {
+  console.error('[sandbox-ops-agent] SANDBOX_SHARED_SECRET must be set to a non-placeholder random secret; refusing to start.')
+  process.exit(1)
+}
 
 function sendJson(res, status, payload) {
   const body = JSON.stringify(payload)
@@ -50,7 +55,6 @@ const server = http.createServer(async (req, res) => {
         ok: true,
         sandboxId: SANDBOX_ID,
         isolationKind: runtime.isolationKind,
-        hostname: runtime.hostname,
         version: '1.0.0',
       })
     }

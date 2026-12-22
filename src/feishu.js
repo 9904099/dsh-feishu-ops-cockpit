@@ -134,9 +134,32 @@ export async function handleFeishuHttpEvent(service, body) {
   const settings = service.store.getSettings({ maskSecrets: false })
   const expectedToken = settings.feishu?.verificationToken
   const incomingToken = body?.header?.token || body?.token
-  if (expectedToken && incomingToken !== expectedToken) {
+  // Fail closed: an unconfigured verification token must never mean "accept anything".
+  if (!expectedToken) {
+    service.store.appendAudit('feishu', 'webhook', 'verification_token_not_configured', {})
+    return { status: 401, payload: { error: 'Feishu verification token is not configured' } }
+  }
+  if (incomingToken !== expectedToken) {
     service.store.appendAudit('feishu', 'webhook', 'invalid_verification_token', {})
     return { status: 401, payload: { error: 'Verification token mismatch' } }
+  }
+
+  // Identity gate for Feishu senders / chats (empty list = deny all in webhook mode).
+  const allowedOpenIds = settings.feishu?.allowedOpenIds ?? []
+  const allowedChatIds = settings.feishu?.allowedChatIds ?? []
+  const senderOpenId = body?.event?.sender?.sender_id?.open_id
+    || body?.operator?.open_id
+    || body?.open_id
+    || ''
+  const incomingChatId = body?.event?.message?.chat_id || ''
+  const isAllowedSender = allowedOpenIds.length > 0 && allowedOpenIds.includes(senderOpenId)
+  const isAllowedChat = incomingChatId ? (allowedChatIds.length === 0 || allowedChatIds.includes(incomingChatId)) : true
+  if (allowedOpenIds.length === 0 || !isAllowedSender || !isAllowedChat) {
+    service.store.appendAudit('feishu', 'webhook', 'denied_untrusted_sender', {
+      senderOpenId,
+      incomingChatId,
+    })
+    return { status: 403, payload: { error: 'Sender or chat is not authorized in allowedOpenIds/allowedChatIds' } }
   }
 
   // 2. Interactive Card Button Action Callback (Approve / Reject L2 command directly in Feishu!)
@@ -164,7 +187,7 @@ export async function handleFeishuHttpEvent(service, body) {
   const eventType = body?.header?.event_type
   if (eventType === 'im.message.receive_v1') {
     const msg = body?.event?.message || {}
-    const senderOpenId = body?.event?.sender?.sender_id?.open_id || 'feishu-user'
+    const msgSenderOpenId = body?.event?.sender?.sender_id?.open_id || 'feishu-user'
     const chatId = msg.chat_id || ''
     const chatType = msg.chat_type || 'group'
     const mentions = Array.isArray(msg.mentions) ? msg.mentions : []
@@ -185,7 +208,7 @@ export async function handleFeishuHttpEvent(service, body) {
       const res = await service.decideApproval({
         approvalId: approveMatch[1],
         decision: 'approve',
-        reviewer: `feishu:${senderOpenId}`,
+        reviewer: `feishu:${msgSenderOpenId}`,
         comment: approveMatch[2] || '飞书群指令批准',
       })
       return { status: 200, payload: res }
@@ -196,7 +219,7 @@ export async function handleFeishuHttpEvent(service, body) {
       const res = await service.decideApproval({
         approvalId: rejectMatch[1],
         decision: 'reject',
-        reviewer: `feishu:${senderOpenId}`,
+        reviewer: `feishu:${msgSenderOpenId}`,
         comment: rejectMatch[2] || '飞书群指令驳回',
       })
       return { status: 200, payload: res }
@@ -208,7 +231,8 @@ export async function handleFeishuHttpEvent(service, body) {
         kind: 'env_fact',
         category: 'feishu-taught-rule',
         ruleText: teachMatch[1],
-        author: `feishu:${senderOpenId}`,
+        author: `feishu:${msgSenderOpenId}`,
+        verified: isAllowedSender,
       })
       await service.notifyFeishu({
         headerTitle: '已记录人类运维教学铁律',
@@ -248,7 +272,7 @@ export async function handleFeishuHttpEvent(service, body) {
     // Standard message -> enter Super-agent Admission Matrix with Untrusted Observation Framing
     const admission = await service.submitExternalTrigger({
       source: 'feishu',
-      senderId: senderOpenId,
+      senderId: msgSenderOpenId,
       chatId,
       isExplicitMention,
       title: text.slice(0, 140),
