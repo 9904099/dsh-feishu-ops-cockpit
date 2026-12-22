@@ -20,14 +20,14 @@ const DEFAULT_SETTINGS = {
     allowedOpenIds: [],
     allowedChatIds: [],
   },
-  alertWebhookSecret: 'ops-alert-demo-secret',
+  alertWebhookSecret: '',
   sandboxes: [
     {
       id: 'sandbox-primary',
       name: '主运维沙箱节点 (Container/VM)',
       kind: 'container',
       endpointUrl: 'http://127.0.0.1:18790',
-      sharedSecret: 'dsh-ops-sandbox-default-change-me',
+      sharedSecret: '',
       enabled: true,
       tags: ['prod-observer', 'linux'],
     },
@@ -825,12 +825,15 @@ export class OpsCockpitStore {
     diagnosticCommands = [],
     remediationCommand = '',
     author = 'human',
+    verified: explicitVerified = false,
   }) {
     const now = new Date().toISOString()
     if (kind === 'env_fact') {
       if (!ruleText.trim()) throw new Error('env_fact requires ruleText')
       const id = `fact-${randomUUID().slice(0, 8)}`
-      const verified = author === 'human' || author.startsWith('feishu:') ? 1 : 0
+      // Only an out-of-band human action (DSH UI) or a gateway-verified whitelisted
+      // Feishu sender may auto-verify a rule.
+      const verified = author === 'human' || explicitVerified === true ? 1 : 0
       this.db.prepare(
         'INSERT INTO env_facts (id, category, rule_text, taught_by, verified, created_at) VALUES (?, ?, ?, ?, ?, ?)',
       ).run(id, category, ruleText.trim(), author, verified, now)

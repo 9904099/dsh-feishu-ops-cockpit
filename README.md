@@ -85,6 +85,10 @@ dsh plugin --profile web add "$(pwd)"
 
 ## 三、 配对沙箱与入驻飞书快速上手
 
+> 安全启动前提：Feishu 事件回调必须配置 `verificationToken` 与 `allowedOpenIds`（否则 Webhook 按 fail-closed 拒绝）；
+> 沙箱进程必须提供非默认的 `SANDBOX_SHARED_SECRET`（否则拒绝启动）；告警 Webhook 必须配置 `alertWebhookSecret`。
+
+
 安装启用后，DSH 左侧导航栏会出现 **「运维驾驶舱」**（英文界面为 **Ops cockpit**）入口：
 
 1. **绑定独立沙箱节点**：
