@@ -11,7 +11,9 @@ import { OpsCockpitService } from '../src/service.js'
 import { SandboxNodeClient, createApprovalGrantToken } from '../src/sandbox-client.js'
 import {
   buildDiagnosisProgressCard,
+  buildDiagnosisResultCard,
   buildStatusOverviewCard,
+  cleanFeishuMarkdown,
   handleFeishuHttpEvent,
 } from '../src/feishu.js'
 import { scanForPlaintextSecrets } from '../src/audit-ledger.js'
@@ -51,7 +53,7 @@ async function main() {
   assert.ok(enLocale.meta.title && enLocale.meta.description)
   const svgText = readFileSync(new URL('../icon.svg', import.meta.url), 'utf8')
   assert.ok(svgText.includes('viewBox="0 0 36 36"') && !svgText.includes('<script') && !svgText.includes('<text'))
-  console.log('[PASS] 1/12 DSH 0.3.0-rc.3 bundle manifest, locales, and SVG icon verified')
+  console.log('[PASS] 1/13 DSH 0.3.0-rc.3 bundle manifest, locales, and SVG icon verified')
 
   // 2. Spawn live isolated Sandbox Ops Agent process
   const sandboxEntry = fileURLToPath(new URL('../sandbox-ops-agent/server.mjs', import.meta.url))
@@ -115,7 +117,11 @@ async function main() {
     assert.equal((await sbClient.executeCommand('uptime > /tmp/ops-e2e-redirect')).status, 403)
     assert.equal((await sbClient.executeCommand('find /tmp -maxdepth 1 -type d')).status, 200)
     assert.equal((await sbClient.executeCommand('find / -type d')).status, 403)
-    console.log('[PASS] 2/12 Zero-trust HMAC auth & L0-L3 sandbox command firewall verified')
+    assert.equal((await sbClient.executeCommand('which sh')).status, 200, 'Read-only binary lookup must pass L0')
+    assert.equal((await sbClient.executeCommand(`curl -sI http://127.0.0.1:${TEST_PORT}/healthz`)).status, 200, 'Read-only curl probe must pass L0')
+    assert.equal((await sbClient.executeCommand(`curl -X POST http://127.0.0.1:${TEST_PORT}/healthz`)).requiresApproval, true, 'Mutating curl -X POST must require approval')
+    assert.equal((await sbClient.executeCommand(`curl -d "a=1" http://127.0.0.1:${TEST_PORT}/healthz`)).requiresApproval, true, 'Mutating curl -d must require approval')
+    console.log('[PASS] 2/13 Zero-trust HMAC auth, L0-L3 sandbox firewall & safe read-only network probes verified')
 
     // 3. SRE Four Golden Signals Telemetry + Trend History + Admission Matrix
     const overviewInit = await service.getDashboardOverview({ refreshProbes: true })
@@ -156,7 +162,7 @@ async function main() {
       observedPayload: { alertname: 'Nginx502Timeout' },
     })
     assert.equal(store.getTicket(autoAlertL2.ticketId).status, 'awaiting_approval')
-    console.log('[PASS] 3/12 SRE Four Golden Signals telemetry, sparkline history & observe/auto Admission Matrix verified')
+    console.log('[PASS] 3/13 SRE Four Golden Signals telemetry, sparkline history & observe/auto Admission Matrix verified')
 
     // 4. Agent Cockpit Read/Evolve Tools & Human Lock Protection
     const tools = await buildOpsTools(service)
@@ -187,7 +193,7 @@ async function main() {
       () => byName.ops_cockpit_evolve.execute({ rationale: '尝试覆盖', action: 'remove_widget', widgetId: 'w-inode-agent' }),
       /locked by human/i,
     )
-    console.log('[PASS] 4/12 Agent cockpit read/evolve tools & human widget-lock protection verified')
+    console.log('[PASS] 4/13 Agent cockpit read/evolve tools & human widget-lock protection verified')
 
     // 5. Continual Learning (/teach, SOP promotion, rejection -> lesson)
     const feishuTeach = await handleFeishuHttpEvent(service, {
@@ -214,7 +220,7 @@ async function main() {
     assert.equal(rejectOutcome.status, 'rejected')
     const recalled = JSON.parse(await byName.ops_memory_recall.execute({ query: 'nginx' }))
     assert.ok(recalled.cases.some(c => c.humanCorrection.includes('业务高峰期严禁直接 systemctl restart nginx')))
-    console.log('[PASS] 5/12 Human-Agent continual learning (/teach & rejection lesson recall) verified')
+    console.log('[PASS] 5/13 Human-Agent continual learning (/teach & rejection lesson recall) verified')
 
     // 6. One-Time Expiring V2 ApprovalGrant & Cockpit Rollback
     const expiredGrant = createApprovalGrantToken(TEST_SECRET, {
@@ -237,7 +243,7 @@ async function main() {
 
     const rolledBack = store.rollbackCockpit(1, 'human')
     assert.equal(rolledBack.spec.widgets.length, 4)
-    console.log('[PASS] 6/12 One-time expiring V2 HMAC ApprovalGrant & Cockpit version rollback verified')
+    console.log('[PASS] 6/13 One-time expiring V2 HMAC ApprovalGrant & Cockpit version rollback verified')
 
     // 7. Silent Healthy Patrol
     const currentSpec = store.getCurrentCockpit().spec
@@ -250,7 +256,7 @@ async function main() {
     const patrolRes = await service.runSilentPatrol()
     assert.equal(patrolRes.healthy, true)
     assert.equal(store.listTickets(50).length, ticketsBeforePatrol)
-    console.log('[PASS] 7/12 Attention-budget silent healthy patrol verified')
+    console.log('[PASS] 7/13 Attention-budget silent healthy patrol verified')
 
     // 8. Independent Cockpit Model Selection, Live Feishu Chat Stream, Natural Multimodal Agent Loop & In-Place PATCH
     const llmCalls = []
@@ -316,13 +322,44 @@ async function main() {
             yield { type: 'finish', reason: { kind: 'tool-calls' }, replayState: { signature: 'rs-step-1' } }
             return
           }
-          // Notice: Natural conversational Chinese output (NOT forced JSON!) + optional <ops_meta>
+          // Notice: Natural conversational Chinese output + leaked <think> and trailing English tool scratchpad to verify isolation!
           yield {
             type: 'text-delta',
             index: 0,
-            text: '我刚在沙箱里检查了 `/tmp` 挂载点，当前磁盘与可用空间完全健康，无异常堆积。\n<ops_meta>{"severity":"normal","summary":"/tmp 空间健康"}</ops_meta>',
+            text: '<think>internal draft scratchpad</think>我刚在沙箱里检查了 `/tmp` 挂载点，当前磁盘与可用空间完全健康，无异常堆积。\n\nI should:\n- distill_ops_knowledge: save /tmp note\n<ops_meta>{"severity":"normal","summary":"/tmp 空间健康"}</ops_meta>',
           }
           yield { type: 'usage', usage: { inputTokens: 450, outputTokens: 80, cacheReadTokens: 300, totalTokens: 830 } }
+          yield { type: 'finish', reason: { kind: 'stop' } }
+          return
+        }
+
+        if (agentBehaviorMode === 'probe_url_and_chat') {
+          const hasToolResult = options.messages.some(m => m.role === 'tool')
+          const userMsgs = options.messages.filter(m => m.role === 'user')
+          if (!hasToolResult && userMsgs.length === 1) {
+            yield {
+              type: 'tool-call-delta',
+              index: 0,
+              id: 'call-http-probe-1',
+              name: 'probe_http_url',
+              argumentsDelta: JSON.stringify({
+                url: `http://127.0.0.1:${TEST_PORT}/healthz`,
+                reason: '探测沙箱健康检查 HTTP 端点可用性与耗时',
+              }),
+            }
+            yield { type: 'usage', usage: { inputTokens: 200, outputTokens: 40, totalTokens: 240 } }
+            yield { type: 'finish', reason: { kind: 'tool-calls' } }
+            return
+          }
+          const isFollowUp = userMsgs.length >= 2
+          yield {
+            type: 'text-delta',
+            index: 0,
+            text: isFollowUp
+              ? '收到追问：刚才探活的 `/healthz` 接口状态码为 **200**，无需额外介入。'
+              : '已完成 HTTP 探活：目标端点返回 **200 OK**，响应正常可用。',
+          }
+          yield { type: 'usage', usage: { inputTokens: 260, outputTokens: 50, totalTokens: 310 } }
           yield { type: 'finish', reason: { kind: 'stop' } }
           return
         }
@@ -477,35 +514,65 @@ async function main() {
     assert.equal(diskTicket.status, 'resolved')
     assert.equal(diskTicket.diagnosis.model, 'vision-pro/sre-vl-max', 'Must run using Cockpit custom selected model')
     assert.ok(diskTicket.diagnosis.rootCause.includes('当前磁盘与可用空间完全健康'), 'Natural prose response must be preserved without JSON-only crash')
+    assert.ok(!diskTicket.diagnosis.rootCause.includes('internal draft scratchpad'), '<think> tags must never leak into visible rootCause')
+    assert.ok(!diskTicket.diagnosis.rootCause.includes('I should:'), 'Trailing English tool-planning scratchpad must never leak into visible rootCause')
+    assert.ok(diskTicket.diagnosis.reasoningText.includes('internal draft scratchpad'), 'Extracted reasoning must be stored separately for collapsed toggle')
     assert.equal(diskTicket.tokenUsage.totalTokens, 1380)
 
     const diagTurns = llmCalls.filter(c => c.sessionId === `ops-cockpit:${diskTicket.id}`)
     assert.equal(diagTurns[1].messages.find(m => m.role === 'assistant')?.source?.replayState?.signature, 'rs-step-1')
-    assert.equal(feishuApiTrace.filter(r => r.method === 'PATCH').length, 1)
-    assert.ok(buildDiagnosisProgressCard({ ticket: diskTicket, sandboxName: 'E2E', step: 1, maxSteps: 10 }).header.title.content.includes('排障'))
-    assert.ok(buildStatusOverviewCard(await service.getDashboardOverview({ refreshProbes: false })).elements.some(e => e.tag === 'markdown' && e.content.includes('黄金四大指标')))
-    console.log('[PASS] 8/12 Independent Cockpit model selection, Live Feishu Chat Stream, natural prose & in-place PATCH verified')
+    // Single-card invariant: 1 initial POST + in-place PATCHes (progress + final conclusion), and strictly 2 items in feishu_messages!
+    assert.equal(feishuApiTrace.filter(r => r.method === 'POST' && r.url.includes('/im/v1/messages')).length, 1, 'Must send only ONE Feishu reply card per demand')
+    assert.ok(feishuApiTrace.filter(r => r.method === 'PATCH').length >= 1, 'Final conclusion must PATCH the initial card in-place')
+    const diskStreamItems = store.listFeishuMessages({ chatId: 'oc_ops_group' }).filter(m => m.ticketId === diskTicket.id)
+    assert.equal(diskStreamItems.length, 2, 'Each Feishu demand must produce strictly 2 stream items: [1. User Demand] + [2. Living Reply Card]')
+    assert.equal(diskStreamItems[0].direction, 'inbound')
+    assert.equal(diskStreamItems[1].direction, 'outbound')
 
-    // 9 & 10. Multimodal Feishu Screenshot Vision (`ImageBlock`) + Organic Knowledge Distillation + Guardrail Suspend & Post-Approval Wakeup!
+    // Verify Feishu Card Markdown Cleaner & Single-Occurrence Confirmation Card!
+    const cleanedMd = cleanFeishuMarkdown('## 磁盘状态\n| 挂载点 | 使用率 |\n|---|---|\n| `/tmp` | `12%` |\n```bash\ndf -h /tmp\n```')
+    assert.ok(!cleanedMd.includes('|---|'), 'Pipe tables must be converted to Feishu-compatible bullet rows')
+    assert.ok(!cleanedMd.includes('`/tmp`'), 'Inline single backticks must be stripped for Feishu Card v1')
+    assert.ok(cleanedMd.includes('```bash\ndf -h /tmp\n```'), 'Fenced code blocks must remain intact')
+    const sampleApprovalCard = buildDiagnosisResultCard({
+      ticket: diskTicket,
+      client: sbClient,
+      report: diskTicket.diagnosis,
+      approvalRecord: { id: 'apr-sample', command: 'echo "unique-approval-cmd"', riskTier: 'L2_HIGH_RISK', reason: '测试单次命令展示' },
+    })
+    const serializedAprCard = JSON.stringify(sampleApprovalCard)
+    assert.equal(serializedAprCard.split('unique-approval-cmd').length - 1, 1, 'Pending confirmation card must display the command strictly ONCE (zero triple duplication!)')
+
+    assert.ok(buildDiagnosisProgressCard({ ticket: diskTicket, sandboxName: 'E2E', step: 1, maxSteps: 10 }).header.title.content.includes('排查'))
+    assert.ok(buildStatusOverviewCard(await service.getDashboardOverview({ refreshProbes: false })).elements.some(e => e.tag === 'markdown' && e.content.includes('黄金四大指标')))
+    console.log('[PASS] 8/13 Cockpit model selection, CoT isolation, Feishu Markdown cleaner & strict 2-item single-card stream verified')
+
+    // 9 & 10. Multimodal Feishu Screenshot Vision (`ImageBlock`) + Organic Knowledge Distillation + Guardrail Suspend & Post-Approval Single-Card Wakeup!
     agentBehaviorMode = 'vision_and_suspend'
     let visionSuspendRes
+    const suspendFeishuTrace = []
     globalThis.fetch = async (input, init = {}) => {
       const url = typeof input === 'string' ? input : input.url
       if (url.startsWith('https://open.feishu.cn/')) {
         const method = (init.method || 'GET').toUpperCase()
+        suspendFeishuTrace.push({ url, method })
         if (url.includes('/tenant_access_token/internal')) {
           return new Response(JSON.stringify({ code: 0, tenant_access_token: 't-mock', expire: 7200 }), { status: 200 })
         }
         if (url.includes('/resources/img_v3_err_screenshot') && method === 'GET') {
           return new Response(tinyPngBytes, { status: 200, headers: { 'content-type': 'image/png' } })
         }
-        if (url.includes('/open-apis/im/v1/messages')) {
+        if (url.includes('/open-apis/im/v1/messages') && method === 'POST') {
           return new Response(JSON.stringify({ code: 0, data: { message_id: 'om_card_suspend' } }), { status: 200 })
+        }
+        if (url.includes('/open-apis/im/v1/messages/om_card_suspend') && method === 'PATCH') {
+          return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 })
         }
       }
       return origFetch(input, init)
     }
 
+    let approveWakeRes
     try {
       // Send a Feishu rich-text `post` containing BOTH screenshot image_key AND colloquial text!
       visionSuspendRes = await handleFeishuHttpEvent(service, {
@@ -530,34 +597,45 @@ async function main() {
           },
         },
       })
+
+      assert.equal(admittedImagesLog.length, 1, 'Feishu screenshot must be downloaded and admitted via ctx.attachments')
+      const suspendTicketIdInner = visionSuspendRes.payload.admission.ticketId
+      const suspendedBeforeApprove = store.getTicket(suspendTicketIdInner)
+      assert.equal(suspendedBeforeApprove.status, 'awaiting_approval')
+
+      // Human approves -> wakes up suspended Agent Run AND patches the exact SAME Feishu card (`om_card_suspend`) to final conclusion!
+      approveWakeRes = await service.decideApproval({
+        approvalId: suspendedBeforeApprove.diagnosis.approvalId,
+        decision: 'approve',
+        reviewer: 'feishu:ou_admin_01',
+        comment: '确认低峰期，批准执行',
+      })
     } finally {
       globalThis.fetch = origFetch
+      store.updateSettings({ feishu: { appId: '', appSecret: '' } }, 'human')
     }
 
-    assert.equal(admittedImagesLog.length, 1, 'Feishu screenshot must be downloaded and admitted via ctx.attachments')
     const suspendTicketId = visionSuspendRes.payload.admission.ticketId
     let suspendTicket = store.getTicket(suspendTicketId)
     const visionCall = llmCalls.find(c => c.sessionId === `ops-cockpit:${suspendTicketId}`)
     assert.ok(visionCall.messages[0].content.some(b => b.type === 'image' && b.attachment?.id === 'att-img-0'), 'LLM must receive native DSH ImageBlock')
-
-    // Verify organic knowledge distillation recorded '订单网关' -> 'order-api' with zero hardcoded seeds!
     assert.equal(store.targets.resolveOpsTarget('查一下订单网关').targets[0]?.name, 'order-api')
-
-    // Verify Orthogonal Guardrail suspended the Agent Run at awaiting_approval!
-    assert.equal(suspendTicket.status, 'awaiting_approval')
-    const suspendedApprovalId = suspendTicket.diagnosis.approvalId
-    assert.ok(suspendedApprovalId)
-
-    // Clear Feishu appId so dry-run doesn't hit external network, then human approves -> wakes up suspended Agent Run!
-    store.updateSettings({ feishu: { appId: '', appSecret: '' } }, 'human')
-    const approveWakeRes = await service.decideApproval({
-      approvalId: suspendedApprovalId,
-      decision: 'approve',
-      reviewer: 'feishu:ou_admin_01',
-      comment: '确认低峰期，批准执行',
-    })
     assert.equal(approveWakeRes.ok, true)
     assert.equal(approveWakeRes.executionResult.execution.stdout, 'reloaded-order-api-safely')
+
+    // Verify SINGLE Feishu reply card & STRICTLY 2 stream items even across multi-stage Suspend -> Approve -> Final Conclusion!
+    assert.equal(
+      suspendFeishuTrace.filter(r => r.method === 'POST' && r.url.includes('/im/v1/messages')).length,
+      1,
+      'Across progress -> approval -> final conclusion, Feishu IM must receive only 1 POST and PATCH in-place thereafter!',
+    )
+    assert.ok(
+      suspendFeishuTrace.filter(r => r.method === 'PATCH' && r.url.includes('/im/v1/messages/om_card_suspend')).length >= 2,
+      'Both pending approval state and post-approval final conclusion must PATCH om_card_suspend in-place',
+    )
+    const suspendStreamItems = store.listFeishuMessages({ chatId: 'oc_ops_group' }).filter(m => m.ticketId === suspendTicketId)
+    assert.equal(suspendStreamItems.length, 2, 'Even with intermediate human approval, stream must have strictly 2 items (Demand + Final Card)!')
+    assert.equal(suspendStreamItems[1].agentAction, 'replied')
 
     suspendTicket = store.getTicket(suspendTicketId)
     assert.equal(suspendTicket.status, 'resolved')
@@ -565,8 +643,8 @@ async function main() {
       suspendTicket.diagnosis.rootCause.includes('订单网关状态已恢复正常'),
       'Suspended Agent Run must wake back up with real tool stdout and produce natural closing verification',
     )
-    console.log('[PASS] 9/12 Native multimodal Feishu image -> DSH ImageBlock vision & organic knowledge distillation verified')
-    console.log('[PASS] 10/12 Orthogonal tool-boundary guardrail conversation suspend & post-approval Agent wakeup verified')
+    console.log('[PASS] 9/13 Native multimodal Feishu image -> DSH ImageBlock vision & organic knowledge distillation verified')
+    console.log('[PASS] 10/13 Single-card in-place evolution (Demand -> Card -> Approval -> Final Conclusion = 2 stream items) verified')
 
     // 11. Independent Working Directory DSH Conversation Bridge (`OpsDshSessionBridge`)
     const createdWorkspaces = []
@@ -616,7 +694,7 @@ async function main() {
     const promotedFromStream = await service.dshBridge.createSessionFromFeishuMessage(silentChatRecord.id, service)
     assert.equal(promotedFromStream.sessionId, 'session-ops-2')
     assert.equal(store.getFeishuMessage(silentChatRecord.id).dshSessionId, 'session-ops-2')
-    console.log('[PASS] 11/12 Independent working directory DSH Conversation Bridge & Live Stream -> DSH Session promotion verified')
+    console.log('[PASS] 11/13 Independent working directory DSH Conversation Bridge & Live Stream -> DSH Session promotion verified')
 
     // 12. Lockout Guard (Four-Eyes + Sandbox Local Dead-Man's Switch) & Tamper-Evident SHA-256 Hash-Chain Audit + Zero-Plaintext Postmortem
     const deadmanFlag = join(tempDir, 'deadman-flag.txt')
@@ -661,8 +739,28 @@ async function main() {
     const pm = service.exportPostmortem(suspendTicketId)
     assert.equal(pm.secretScan.clean, true)
     assert.equal(scanForPlaintextSecrets(pm.markdown, [TEST_SECRET]).clean, true)
-    console.log('[PASS] 12/12 Lockout Dead-Man Switch, SHA-256 hash-chain audit, archive cross-check & zero-plaintext postmortem verified')
-    console.log('\nALL 12/12 E2E VERIFICATIONS PASSED SUCCESSFULLY!')
+    console.log('[PASS] 12/13 Lockout Dead-Man Switch, SHA-256 hash-chain audit, archive cross-check & zero-plaintext postmortem verified')
+
+    // 13. Left DSH-Style Multi-Turn Chat Dialog Workbench (`chatInWorkbench`) & Built-in L0 `probe_http_url`
+    agentBehaviorMode = 'probe_url_and_chat'
+    const chatTurn1 = await service.chatInWorkbench({
+      text: `查证下 http://127.0.0.1:${TEST_PORT}/healthz 是否可用`,
+      sandboxId: 'sandbox-e2e-01',
+    })
+    assert.ok(chatTurn1.ticketId)
+    assert.equal(chatTurn1.ticket.status, 'resolved')
+    assert.ok(chatTurn1.ticket.diagnosis.rootCause.includes('200 OK'))
+    assert.ok(chatTurn1.ticket.diagnosis.executedSteps.some(s => s.command.startsWith('HTTP 探活')), 'Built-in probe_http_url must complete in 1 step with 0 node -e approvals')
+
+    const chatTurn2 = await service.chatInWorkbench({
+      ticketId: chatTurn1.ticketId,
+      text: '刚才的状态码具体是多少？',
+      sandboxId: 'sandbox-e2e-01',
+    })
+    assert.equal(chatTurn2.ticket.chatTurns.length, 4, 'Multi-turn workbench dialog must store [user, assistant, user, assistant]')
+    assert.ok(chatTurn2.ticket.chatTurns[3].text.includes('200'))
+    console.log('[PASS] 13/13 Left DSH-style multi-turn Chat Dialog Workbench & built-in L0 probe_http_url verified')
+    console.log('\nALL 13/13 E2E VERIFICATIONS PASSED SUCCESSFULLY!')
   } finally {
     service.stopBackgroundLoops()
     store.close()

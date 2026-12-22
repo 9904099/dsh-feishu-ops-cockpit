@@ -390,6 +390,8 @@ export class OpsCockpitStore {
     // Idempotent column migrations for existing SQLite databases
     this._ensureColumn('tickets', 'dsh_session_id', 'TEXT')
     this._ensureColumn('tickets', 'dsh_workspace_path', 'TEXT')
+    this._ensureColumn('tickets', 'feishu_reply_message_id', "TEXT NOT NULL DEFAULT ''")
+    this._ensureColumn('tickets', 'chat_turns_json', 'TEXT')
     this._ensureColumn('approvals', 'task_id', 'TEXT')
     this._ensureColumn('approvals', 'step_id', 'TEXT')
     this._ensureColumn('approvals', 'env', "TEXT NOT NULL DEFAULT 'sandbox-local'")
@@ -1048,6 +1050,93 @@ export class OpsCockpitStore {
     `).run(String(dshSessionId), String(ticketId))
   }
 
+  setTicketFeishuReplyMessageId(ticketId, messageId) {
+    if (!ticketId || !messageId) return
+    this.db.prepare(`
+      UPDATE tickets SET feishu_reply_message_id = ?, updated_at = ? WHERE id = ?
+    `).run(String(messageId), new Date().toISOString(), String(ticketId))
+  }
+
+  appendTicketChatTurn(ticketId, turn, { replaceLastAssistantIfPending = false } = {}) {
+    if (!ticketId || !turn) return
+    const row = this.db.prepare('SELECT title, observed_payload_json, chat_turns_json, created_at FROM tickets WHERE id = ?').get(String(ticketId))
+    if (!row) return
+    let turns = row.chat_turns_json ? JSON.parse(row.chat_turns_json) : []
+    if (turns.length === 0 && turn.role === 'assistant') {
+      const obs = row.observed_payload_json ? JSON.parse(row.observed_payload_json) : null
+      turns.push({
+        id: `turn-init-${ticketId}`,
+        role: 'user',
+        text: obs?.observed_text || row.title,
+        createdAt: row.created_at,
+      })
+    }
+    const cleanTurn = redactSensitiveData({
+      id: turn.id || `turn-${randomUUID().slice(0, 8)}`,
+      role: turn.role || 'assistant',
+      text: String(turn.text ?? ''),
+      reasoningText: String(turn.reasoningText ?? ''),
+      toolSteps: Array.isArray(turn.toolSteps) ? turn.toolSteps : [],
+      approvalId: turn.approvalId || null,
+      model: turn.model || '',
+      createdAt: turn.createdAt || new Date().toISOString(),
+    }, this.collectKnownSecrets())
+
+    if (replaceLastAssistantIfPending && turns.length > 0 && turns[turns.length - 1].role === 'assistant' && turns[turns.length - 1].approvalId) {
+      turns[turns.length - 1] = { ...turns[turns.length - 1], approvalId: null }
+    }
+    turns.push(cleanTurn)
+    this.db.prepare('UPDATE tickets SET chat_turns_json = ?, updated_at = ? WHERE id = ?')
+      .run(JSON.stringify(turns), new Date().toISOString(), String(ticketId))
+  }
+
+  /**
+   * Strictly maintain ONE living outbound reply card per ticket in `feishu_messages`,
+   * so the Feishu Stream shows cleanly: [1. User Demand] -> [2. Living Card evolving to Final Conclusion].
+   */
+  upsertTicketFeishuReplyStream({
+    ticketId,
+    messageId = '',
+    chatId = 'feishu-group',
+    contentText = '',
+    cardStatus = 'replied',
+    dshSessionId = null,
+  }) {
+    const cleanText = redactSensitiveData(String(contentText ?? ''), this.collectKnownSecrets()).slice(0, 2000)
+    const existing = ticketId
+      ? this.db.prepare(`SELECT id, message_id, dsh_session_id FROM feishu_messages WHERE ticket_id = ? AND direction = 'outbound' ORDER BY created_at ASC LIMIT 1`).get(String(ticketId))
+      : null
+
+    if (existing) {
+      this.db.prepare(`
+        UPDATE feishu_messages
+        SET message_id = ?, content_text = ?, agent_action = ?, dsh_session_id = ?
+        WHERE id = ?
+      `).run(
+        String(messageId || existing.message_id || ''),
+        cleanText,
+        String(cardStatus),
+        dshSessionId || existing.dsh_session_id || null,
+        existing.id,
+      )
+      return this.getFeishuMessage(existing.id)
+    }
+
+    return this.recordFeishuMessage({
+      messageId,
+      chatId: chatId || 'feishu-group',
+      chatType: 'group',
+      direction: 'outbound',
+      senderId: 'sre-ops-agent',
+      senderName: '运维智能体',
+      msgType: 'interactive_card',
+      contentText: cleanText,
+      agentAction: cardStatus,
+      ticketId,
+      dshSessionId,
+    })
+  }
+
   recordFeishuMessage({
     messageId = '',
     replyToId = '',
@@ -1195,6 +1284,9 @@ export class OpsCockpitStore {
   getTicket(ticketId) {
     const r = this.db.prepare('SELECT * FROM tickets WHERE id = ?').get(ticketId)
     if (!r) return null
+    const observedPayload = r.observed_payload_json ? JSON.parse(r.observed_payload_json) : null
+    const diagnosis = r.diagnosis_json ? JSON.parse(r.diagnosis_json) : null
+    const chatTurns = r.chat_turns_json ? JSON.parse(r.chat_turns_json) : null
     return {
       id: r.id,
       source: r.source,
@@ -1205,11 +1297,13 @@ export class OpsCockpitStore {
       title: r.title,
       senderId: r.sender_id,
       chatId: r.chat_id,
+      feishuReplyMessageId: r.feishu_reply_message_id || '',
       dshSessionId: r.dsh_session_id || null,
       dshWorkspacePath: r.dsh_workspace_path || null,
       mandate: JSON.parse(r.mandate_json),
-      observedPayload: r.observed_payload_json ? JSON.parse(r.observed_payload_json) : null,
-      diagnosis: r.diagnosis_json ? JSON.parse(r.diagnosis_json) : null,
+      observedPayload,
+      diagnosis,
+      chatTurns,
       tokenUsage: this.getTicketTokenUsage(r.id),
       createdAt: r.created_at,
       updatedAt: r.updated_at,
@@ -1217,7 +1311,7 @@ export class OpsCockpitStore {
   }
 
   listTickets(limit = 25) {
-    return this.db.prepare('SELECT * FROM tickets ORDER BY created_at DESC LIMIT ?').all(limit).map(r => ({
+    return this.db.prepare('SELECT * FROM tickets ORDER BY updated_at DESC, created_at DESC LIMIT ?').all(limit).map(r => ({
       id: r.id,
       source: r.source,
       requestStrength: r.request_strength,
@@ -1227,9 +1321,12 @@ export class OpsCockpitStore {
       title: r.title,
       senderId: r.sender_id,
       chatId: r.chat_id,
+      feishuReplyMessageId: r.feishu_reply_message_id || '',
       dshSessionId: r.dsh_session_id || null,
       dshWorkspacePath: r.dsh_workspace_path || null,
+      observedPayload: r.observed_payload_json ? JSON.parse(r.observed_payload_json) : null,
       diagnosis: r.diagnosis_json ? JSON.parse(r.diagnosis_json) : null,
+      chatTurns: r.chat_turns_json ? JSON.parse(r.chat_turns_json) : null,
       tokenUsage: this.getTicketTokenUsage(r.id),
       createdAt: r.created_at,
       updatedAt: r.updated_at,

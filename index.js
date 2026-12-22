@@ -113,7 +113,15 @@ export async function apply(ctx) {
             isExplicitMention: true,
             sandboxId: args.sandboxId || '',
             title: String(args.title || '运维驾驶舱手动发起诊断'),
-            observedPayload: { note: args.detail || '' },
+            observedPayload: { observed_text: String(args.title || ''), note: args.detail || '' },
+          })
+          return { ok: true, value: res }
+        }
+        if (endpoint === 'chat-workbench') {
+          const res = await service.chatInWorkbench({
+            ticketId: args.ticketId || '',
+            text: args.text || '',
+            sandboxId: args.sandboxId || '',
           })
           return { ok: true, value: res }
         }

@@ -17,6 +17,38 @@ import {
 } from './audit-ledger.js'
 import { OpsDshSessionBridge } from './dsh-session-bridge.js'
 
+function stripLeakedScratchpad(text) {
+  let out = String(text ?? '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim()
+  const leakIdx = out.search(/\n+(?:I should:|Let's think:|Better:\s*a probe|Hmm,\s*earlier)/i)
+  if (leakIdx > 20) {
+    out = out.slice(0, leakIdx).trim()
+  }
+  return out
+}
+
+function cleanStreamCardPreview(card, overrideSummary = '') {
+  if (overrideSummary && String(overrideSummary).trim()) {
+    return stripLeakedScratchpad(overrideSummary).slice(0, 320)
+  }
+  const title = card?.header?.title?.content || '运维回复卡片'
+  const rawMd = (card?.elements || [])
+    .filter(el => el.tag === 'markdown')
+    .map(el => el.content)
+    .join('\n')
+  const cleaned = stripLeakedScratchpad(rawMd)
+    .replace(/```[\s\S]*?```/g, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/`+([^`\n]+)`+/g, '$1')
+    .replace(/^>\s*.+$/gm, '')
+    .split('\n')
+    .map(l => l.trim())
+    .filter(l => l && !/^(操作目的|待执行命令|已核查项目|执行指令|标准输出回显)$/.test(l))
+    .slice(0, 3)
+    .join('\n')
+    .slice(0, 280)
+  return cleaned || title
+}
+
 /**
  * Core application service backing the SRE Monitoring Big-Screen Cockpit,
  * Live Feishu Group Stream, Multimodal SRE Agent Loop, Orthogonal Guardrails,
@@ -87,36 +119,67 @@ export class OpsCockpitService {
     return { allowed: true, targetChat }
   }
 
-  async notifyFeishuCard(card, chatId = '', { ticketId = null, recordStream = true } = {}) {
+  async notifyFeishuCard(card, chatId = '', { ticketId = null, recordStream = undefined, streamSummary = '', streamStatus = 'replied' } = {}) {
     const settings = this.store.getSettings({ maskSecrets: false })
     const headerTitle = card?.header?.title?.content || 'Ops Card'
-    const subtitle = card?.header?.subtitle?.content || ''
-    const check = this._isChatAllowed(settings, chatId)
+    const existingTicket = ticketId ? this.store.getTicket(ticketId) : null
+    const effectiveChatId = chatId || existingTicket?.chatId || ''
+    const shouldRecordStream = recordStream !== undefined ? Boolean(recordStream) : Boolean(ticketId)
+    const check = this._isChatAllowed(settings, effectiveChatId)
     if (!check.allowed) {
       this.store.appendAudit('security', 'system', 'card_chat_blocked', { headerTitle, chatId: check.targetChat })
       return { delivered: false, error: 'Target chatId is not in allowedChatIds' }
     }
     try {
-      const res = await sendFeishuCard(settings.feishu, card, chatId)
+      // If this ticket ALREADY has a Feishu reply card messageId, PATCH it in-place so Feishu chat
+      // only ever has [1. User Demand] + [2. One Living Reply Card evolving to Final Conclusion]!
+      if (existingTicket?.feishuReplyMessageId) {
+        const patched = await this.updateFeishuProgressCard(existingTicket.feishuReplyMessageId, card)
+        if (patched?.updated) {
+          if (shouldRecordStream && ticketId) {
+            this.store.upsertTicketFeishuReplyStream({
+              ticketId,
+              messageId: existingTicket.feishuReplyMessageId,
+              chatId: check.targetChat || 'feishu-group',
+              contentText: cleanStreamCardPreview(card, streamSummary),
+              cardStatus: streamStatus,
+              dshSessionId: existingTicket.dshSessionId,
+            })
+          }
+          return { delivered: true, patchedInPlace: true, channel: 'feishu-app-im', messageId: existingTicket.feishuReplyMessageId }
+        }
+      }
+
+      const res = await sendFeishuCard(settings.feishu, card, effectiveChatId)
+      if (ticketId && res?.messageId) {
+        this.store.setTicketFeishuReplyMessageId(ticketId, res.messageId)
+      }
       this.store.appendAudit('feishu', 'system', 'card_dispatched', { headerTitle, ticketId, ...res })
-      if (recordStream) {
-        const mdSummary = (card?.elements || [])
-          .filter(el => el.tag === 'markdown')
-          .map(el => el.content)
-          .join('\n')
-          .slice(0, 420)
-        this.store.recordFeishuMessage({
-          messageId: res.messageId || '',
-          chatId: check.targetChat || 'feishu-group',
-          chatType: 'group',
-          direction: 'outbound',
-          senderId: 'sre-ops-agent',
-          senderName: '🤖 运维智能体',
-          msgType: 'interactive_card',
-          contentText: `[${headerTitle}${subtitle ? ` · ${subtitle}` : ''}]\n${mdSummary}`.trim(),
-          agentAction: 'replied',
-          ticketId,
-        })
+      if (shouldRecordStream) {
+        const preview = cleanStreamCardPreview(card, streamSummary)
+        if (ticketId) {
+          this.store.upsertTicketFeishuReplyStream({
+            ticketId,
+            messageId: res.messageId || '',
+            chatId: check.targetChat || 'feishu-group',
+            contentText: preview,
+            cardStatus: streamStatus,
+            dshSessionId: existingTicket?.dshSessionId || null,
+          })
+        } else {
+          this.store.recordFeishuMessage({
+            messageId: res.messageId || '',
+            chatId: check.targetChat || 'feishu-group',
+            chatType: 'group',
+            direction: 'outbound',
+            senderId: 'sre-ops-agent',
+            senderName: '运维智能体',
+            msgType: 'interactive_card',
+            contentText: preview,
+            agentAction: streamStatus,
+            ticketId: null,
+          })
+        }
       }
       return res
     } catch (err) {
@@ -150,6 +213,9 @@ export class OpsCockpitService {
     footnotes = [],
     chatId = '',
     ticketId = null,
+    recordStream = undefined,
+    streamSummary = '',
+    streamStatus = 'replied',
   }) {
     const card = buildFeishuInteractiveCard({
       headerTitle,
@@ -161,7 +227,7 @@ export class OpsCockpitService {
       actions,
       footnotes,
     })
-    return this.notifyFeishuCard(card, chatId, { ticketId })
+    return this.notifyFeishuCard(card, chatId, { ticketId, recordStream, streamSummary, streamStatus })
   }
 
   _persistEvidenceBundle(ticketId, report) {
@@ -417,20 +483,27 @@ export class OpsCockpitService {
 
     if (canStreamFeishuProgress && this.modelOps.available) {
       const activeSel = this.modelOps.resolveSelection()
+      const initCard = buildDiagnosisProgressCard({
+        ticket,
+        sandboxName: client.name,
+        step: 1,
+        maxSteps: 12,
+        model: activeSel ? `${activeSel.provider}/${activeSel.model}` : '',
+        latestAction: '正在连接环境读取实时状态…',
+      })
       const initRes = await this.notifyFeishuCard(
-        buildDiagnosisProgressCard({
-          ticket,
-          sandboxName: client.name,
-          step: 1,
-          maxSteps: 10,
-          model: activeSel ? `${activeSel.provider}/${activeSel.model}` : '',
-          latestAction: '已接单，正在连接隔离沙箱读取实时状态...',
-        }),
+        initCard,
         ticket.chatId || '',
-        { ticketId, recordStream: false },
+        {
+          ticketId,
+          recordStream: true,
+          streamSummary: `🔍 正在排查：${ticket.title}`,
+          streamStatus: 'investigating',
+        },
       )
       if (initRes?.delivered && initRes.messageId) {
         progressMessageId = initRes.messageId
+        this.store.setTicketFeishuReplyMessageId(ticketId, progressMessageId)
         lastPatchAt = Date.now()
       }
     }
@@ -644,6 +717,16 @@ export class OpsCockpitService {
       durationMs,
     })
 
+    // Append turn to the ticket's DSH-style conversation history for the Left Chat Workbench
+    this.store.appendTicketChatTurn(ticketId, {
+      role: 'assistant',
+      text: report.rootCause || report.summary || '已完成检查',
+      reasoningText: report.reasoningText || '',
+      toolSteps: report.executedSteps || [],
+      approvalId: approvalRecord?.id ?? null,
+      model: report.model || report.engineMode || '',
+    }, { replaceLastAssistantIfPending: !approvalRecord })
+
     if (feishuRecordId) {
       this.store.updateFeishuMessageState(feishuRecordId, {
         agentAction: approvalRecord ? 'awaiting_approval' : 'replied',
@@ -652,7 +735,6 @@ export class OpsCockpitService {
       })
     }
 
-    // Refresh the incident brief file in the independent Ops workspace with the latest findings
     const updatedTicket = this.store.getTicket(ticketId)
     if (updatedTicket?.dshWorkspacePath) {
       this.dshBridge._writeIncidentWorkspaceBrief(updatedTicket.dshWorkspacePath, updatedTicket)
@@ -672,27 +754,84 @@ export class OpsCockpitService {
       durationMs,
     })
 
-    if (progressMessageId) {
-      const patched = await this.updateFeishuProgressCard(progressMessageId, finalCard)
-      if (patched?.updated) {
-        this.store.appendAudit('feishu', 'system', 'card_patched_final', { ticketId, messageId: progressMessageId })
-        this.store.recordFeishuMessage({
-          messageId: progressMessageId,
-          chatId: ticket.chatId || rawSettings.feishu?.defaultChatId || 'feishu-group',
-          chatType: 'group',
-          direction: 'outbound',
-          senderId: 'sre-ops-agent',
-          senderName: '🤖 运维智能体',
-          msgType: 'interactive_card',
-          contentText: `[${finalCard.header?.title?.content || '排障报告'}] ${report.summary || report.rootCause || ''}`.slice(0, 420),
-          agentAction: approvalRecord ? 'awaiting_approval' : 'replied',
-          ticketId,
-          dshSessionId: updatedTicket?.dshSessionId || null,
-        })
-        return
-      }
+    const streamSummary = approvalRecord
+      ? `🛡️ 待确认操作：${approvalRecord.reason || '请确认是否执行'}`
+      : cleanStreamCardPreview(finalCard)
+    const streamStatus = approvalRecord ? 'awaiting_approval' : 'replied'
+
+    // Always update the SINGLE ticket card in-place (both in Feishu via PATCH and in the Right Stream via Upsert)!
+    await this.notifyFeishuCard(finalCard, ticket.chatId || '', {
+      ticketId,
+      recordStream: true,
+      streamSummary,
+      streamStatus,
+    })
+  }
+
+  /**
+   * Interactive Multi-Turn Chat directly inside the Cockpit's Left DSH-Style Dialog Workbench!
+   */
+  async chatInWorkbench({ ticketId = '', text, sandboxId = '' }) {
+    const cleanText = String(text ?? '').trim()
+    if (!cleanText) throw new Error('Message text is required')
+
+    if (!ticketId) {
+      const admission = await this.submitExternalTrigger({
+        source: 'cockpit-chat',
+        isExplicitMention: true,
+        sandboxId,
+        title: cleanText.slice(0, 140),
+        observedPayload: { observed_text: cleanText },
+      })
+      return { ticketId: admission.ticketId, ticket: this.store.getTicket(admission.ticketId) }
     }
-    await this.notifyFeishuCard(finalCard, ticket.chatId || '', { ticketId })
+
+    const ticket = this.store.getTicket(ticketId)
+    if (!ticket) throw new Error(`Ticket ${ticketId} not found`)
+    const priorChatTurns = ticket.chatTurns || [
+      { id: `turn-init-${ticket.id}`, role: 'user', text: ticket.observedPayload?.observed_text || ticket.title, createdAt: ticket.createdAt },
+      ...(ticket.diagnosis?.rootCause ? [{ id: `turn-a-${ticket.id}`, role: 'assistant', text: ticket.diagnosis.rootCause, createdAt: ticket.updatedAt }] : []),
+    ]
+
+    this.store.appendTicketChatTurn(ticketId, { role: 'user', text: cleanText })
+    const client = this._getSandboxClientById(sandboxId || ticket.sandboxId)
+    if (!client) throw new Error('Target sandbox node not found')
+
+    const startedAt = Date.now()
+    const cockpit = this.store.getCurrentCockpit()
+    const rawSettings = this.store.getSettings({ maskSecrets: false })
+
+    let report = null
+    if (this.modelOps.available) {
+      report = await this.modelOps.diagnose({
+        ticket: this.store.getTicket(ticketId),
+        client,
+        cockpitSpec: cockpit.spec,
+        memoryContext: this.store.recallMemory(cleanText),
+        priorChatTurns,
+        followUpUserText: cleanText,
+      })
+    } else {
+      const diagRes = await client.runAutonomousDiagnosis({
+        triggerSummary: cleanText,
+        observedPayload: { data: cleanText },
+        cockpitSpec: cockpit.spec,
+        memoryContext: this.store.recallMemory(cleanText),
+      })
+      report = diagRes.report
+    }
+
+    if (report && !report.stayedSilent) {
+      await this._finalizeDiagnosisOutcome({
+        ticketId,
+        client,
+        report,
+        cockpit,
+        rawSettings,
+        startedAt,
+      })
+    }
+    return { ticketId, ticket: this.store.getTicket(ticketId) }
   }
 
   exportPostmortem(ticketId) {
@@ -723,27 +862,7 @@ export class OpsCockpitService {
         executionResult: null,
       })
 
-      await this.notifyFeishu({
-        headerTitle: '✖ 高危运维指令已驳回',
-        subtitle: `${approvalId} · 未执行`,
-        template: 'grey',
-        fields: [
-          { label: '审批单号', value: `\`${approvalId}\`` },
-          { label: '审核人', value: `\`${reviewer}\`` },
-          { label: '目标对象', value: `\`${record.targetRef}\`` },
-          { label: '摘要哈希', value: `\`${(record.displayDigestSha256 || '').slice(0, 12)}…\`` },
-        ],
-        sections: [
-          `**已拦截指令**\n\`\`\`bash\n${record.command}\n\`\`\``,
-          comment
-            ? `**🧠 人类 SRE 指点（已同步唤醒智能体并沉淀至经验库）**\n${comment}`
-            : '**结果**：人工驳回，未向沙箱下发执行。',
-        ],
-        footnotes: ['驳回记录已写入 SHA-256 哈希链审计账本'],
-        ticketId: record.ticketId,
-      })
-
-      // If an Agent turn was suspended on this tool call, wake it up with the human's guidance!
+      // If an Agent turn was suspended on this tool call, wake it up FIRST so the ticket's single card transitions directly to the revised conclusion!
       const suspended = this.store.consumeSuspendedAgentRun(approvalId)
       if (suspended && this.modelOps.available) {
         const client = this._getSandboxClientById(suspended.sandboxId)
@@ -766,13 +885,47 @@ export class OpsCockpitService {
                 cockpit,
                 rawSettings: this.store.getSettings({ maskSecrets: false }),
                 startedAt: Date.now(),
+                progressMessageId: suspended.progressMessageId || '',
               })
+              return { ok: true, status: 'rejected', message: '已驳回该命令，智能体已根据您的意见更新结论。' }
             }
           } catch (err) {
             this.logger.warn?.(`[feishu-ops-cockpit] agent resume on reject failed: ${String(err?.message ?? err)}`)
           }
         }
       }
+
+      const rejectSummary = comment
+        ? `已取消待确认操作（人工指点：${comment}）`
+        : '人工已驳回该受控操作，未向沙箱下发执行。'
+      if (record.ticketId) {
+        const prevTk = this.store.getTicket(record.ticketId)
+        this.store.updateTicketDiagnosis(record.ticketId, 'resolved', {
+          ...(prevTk?.diagnosis || {}),
+          approvalId: null,
+          rootCause: rejectSummary,
+        })
+        this.store.appendTicketChatTurn(record.ticketId, {
+          role: 'assistant',
+          text: rejectSummary,
+        }, { replaceLastAssistantIfPending: true })
+      }
+
+      await this.notifyFeishu({
+        headerTitle: '✖ 已取消待确认操作',
+        subtitle: `${approvalId} · 未执行`,
+        template: 'grey',
+        sections: [
+          `**操作目的**：${record.reason || '受控操作'}`,
+          comment
+            ? `**人工指点（已沉淀至经验库）**\n${comment}`
+            : '**处理结果**：人工驳回，未向沙箱下发执行。',
+        ],
+        footnotes: [`审核人 ${reviewer}`, `审批单 ${approvalId}`],
+        ticketId: record.ticketId,
+        streamSummary: rejectSummary,
+        streamStatus: 'replied',
+      })
 
       return { ok: true, status: 'rejected', message: '已驳回该命令，纠偏意见已同步沉淀至经验库。' }
     }
@@ -878,30 +1031,7 @@ export class OpsCockpitService {
       },
     })
 
-    const exitCode = execRes.execution?.exitCode ?? (execRes.ok ? 0 : 1)
-    const execDur = execRes.execution?.durationMs ? `${execRes.execution.durationMs}ms` : '—'
-    await this.notifyFeishu({
-      headerTitle: execRes.ok ? '✅ 审批指令已在隔离沙箱执行完成' : '❌ 审批指令沙箱执行异常',
-      subtitle: `${approvalId} · exit=${exitCode}`,
-      template: execRes.ok ? 'green' : 'red',
-      fields: [
-        { label: '审批单号', value: `\`${approvalId}\`` },
-        { label: '签名审核人', value: `\`${allReviewers}\`` },
-        { label: '执行沙箱', value: `\`${client.name}\`` },
-        { label: '退出码 / 耗时', value: `\`exit=${exitCode}\` · \`${execDur}\`` },
-      ],
-      sections: [
-        `**执行指令**\n\`\`\`bash\n${record.command}\n\`\`\``,
-        execRes.execution?.stdout
-          ? `**标准输出回显**\n\`\`\`text\n${execRes.execution.stdout.slice(0, 700)}\n\`\`\``
-          : (execRes.execution?.stderr ? `**错误输出**\n\`\`\`text\n${execRes.execution.stderr.slice(0, 500)}\n\`\`\`` : ''),
-        `**前后状态快照 Diff**：${snapshotDiff.summary}`,
-      ].filter(Boolean),
-      footnotes: [`HMAC V2 一次性授权令牌已核销 · 展示哈希 ${(record.displayDigestSha256 || '').slice(0, 12)}…`],
-      ticketId: record.ticketId,
-    })
-
-    // Wake up the suspended Agent Run so the AI itself verifies the post-change result and closes the loop!
+    // Wake up the suspended Agent Run first if present so the ticket's SINGLE card upgrades directly to the next step or final conclusion!
     const suspended = this.store.consumeSuspendedAgentRun(approvalId)
     if (suspended && this.modelOps.available) {
       try {
@@ -924,12 +1054,52 @@ export class OpsCockpitService {
             cockpit,
             rawSettings: this.store.getSettings({ maskSecrets: false }),
             startedAt: Date.now(),
+            progressMessageId: suspended.progressMessageId || '',
           })
+          return {
+            ok: true,
+            status: 'approved',
+            executionResult: execRes,
+            snapshotDiff,
+            message: execRes.ok ? '已批准执行并由智能体完成后续复核' : `沙箱执行返回错误: ${execRes.message || ''}`,
+          }
         }
       } catch (err) {
         this.logger.warn?.(`[feishu-ops-cockpit] agent resume after approval failed: ${String(err?.message ?? err)}`)
       }
     }
+
+    const execDur = execRes.execution?.durationMs ? `${execRes.execution.durationMs}ms` : '—'
+    const fallbackSummary = execRes.ok
+      ? `已执行人工确认的操作（${record.reason || '受控变更'}），耗时 ${execDur}。`
+      : `执行受控操作返回异常：${execRes.message || execRes.execution?.stderr || '请检查沙箱日志'}`
+    if (record.ticketId) {
+      const prevTk = this.store.getTicket(record.ticketId)
+      this.store.updateTicketDiagnosis(record.ticketId, 'resolved', {
+        ...(prevTk?.diagnosis || {}),
+        approvalId: null,
+        rootCause: fallbackSummary,
+      })
+      this.store.appendTicketChatTurn(record.ticketId, {
+        role: 'assistant',
+        text: fallbackSummary,
+      }, { replaceLastAssistantIfPending: true })
+    }
+    await this.notifyFeishu({
+      headerTitle: execRes.ok ? '✅ 已执行您确认的操作' : '❌ 操作执行返回异常',
+      subtitle: `${client.name} · 耗时 ${execDur}`,
+      template: execRes.ok ? 'green' : 'red',
+      sections: [
+        `**操作说明**：${record.reason || '人工批准操作'}`,
+        execRes.execution?.stdout
+          ? `**返回结果**\n\`\`\`text\n${execRes.execution.stdout.slice(0, 600)}\n\`\`\``
+          : (execRes.execution?.stderr ? `**错误提示**\n\`\`\`text\n${execRes.execution.stderr.slice(0, 500)}\n\`\`\`` : '操作已完成。'),
+      ].filter(Boolean),
+      footnotes: [`审批人 ${allReviewers} · ${approvalId} · ${snapshotDiff.summary}`],
+      ticketId: record.ticketId,
+      streamSummary: fallbackSummary,
+      streamStatus: 'replied',
+    })
 
     return {
       ok: true,

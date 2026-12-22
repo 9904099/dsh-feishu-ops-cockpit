@@ -174,6 +174,12 @@ const L0_READONLY_PREFIXES = [
   /^du\s+-sh\s+\/(var\/log|tmp)[a-zA-Z0-9._/-]*$/,
   /^ls(\s+-[a-zA-Z]+)*(\s+\/[a-zA-Z0-9._/-]*)?$/,
   /^find\s+\/[a-zA-Z0-9._/-]*\s+-maxdepth\s+[1-3]\s+-type\s+[df]$/,
+  /^which(\s+[a-zA-Z0-9._+-]+)+$/,
+  /^getent\s+hosts(\s+[a-zA-Z0-9._:-]+)+$/,
+  /^(dig|nslookup)(\s+[@a-zA-Z0-9._:+-]+)+$/,
+  /^ping\s+-c\s+[1-4](\s+-W\s+[1-5])?\s+[a-zA-Z0-9._:-]+$/,
+  // Safe read-only HTTP HEAD/GET curl check (strictly no -d/--data/-F/-T/-O/-X POST/PUT/DELETE or file output outside /dev/null)
+  /^curl(?=\s)(?!.*(?:\s-[a-zA-Z]*[dFTO](?:\s|$|=)|\s--(?:data[-a-z]*|form[-a-z]*|upload-file|output(?:\s+|=)(?!\/dev\/null))|\s-[a-zA-Z]*X\s*(?!GET\b|HEAD\b)|\s--request(?:\s+|=)(?!GET\b|HEAD\b)))[-a-zA-Z0-9._:/%?&=~+@'"\s{}]+$/,
 ]
 
 // L1 controlled reversible operations (allowed in `auto` mode only with an approved verified Runbook mandate)

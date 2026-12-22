@@ -99,15 +99,103 @@ function renderProgressBar(current, total, width = 8) {
   return '▰'.repeat(filled) + '▱'.repeat(Math.max(0, width - filled))
 }
 
-function compactStdoutPreview(stdout, maxChars = 110) {
-  const cleaned = String(stdout ?? '')
-    .split('\n')
-    .map(l => l.trim())
-    .filter(Boolean)
-    .slice(0, 2)
-    .join(' | ')
-  if (!cleaned) return '已完成取证'
+function stripInlineBackticks(str) {
+  return String(str ?? '').replace(/`+([^`\n]+)`+/g, '$1').replace(/`+/g, '')
+}
+
+function convertMarkdownTablesForFeishu(prose) {
+  const lines = String(prose ?? '').split('\n')
+  const out = []
+  let i = 0
+  while (i < lines.length) {
+    const line = lines[i].trim()
+    const nextLine = (lines[i + 1] || '').trim()
+    const isTableHeader = line.startsWith('|') && line.endsWith('|') && /^\|[\s:|-]+\|$/.test(nextLine)
+    if (!isTableHeader) {
+      out.push(lines[i])
+      i++
+      continue
+    }
+    const headers = line.split('|').slice(1, -1).map(c => stripInlineBackticks(c.trim()))
+    i += 2
+    while (i < lines.length && lines[i].trim().startsWith('|')) {
+      const cells = lines[i].trim().split('|').slice(1, -1).map(c => stripInlineBackticks(c.trim()))
+      if (cells.length > 0) {
+        const lead = cells[0] || ''
+        const pairs = []
+        for (let c = 1; c < cells.length; c++) {
+          const val = cells[c]
+          if (!val || val === '—' || val === '-') continue
+          const hdr = headers[c]
+          pairs.push(hdr ? `${hdr} ${val}` : val)
+        }
+        out.push(`• **${lead}**${pairs.length > 0 ? `：${pairs.join(' · ')}` : ''}`)
+      }
+      i++
+    }
+  }
+  return out.join('\n')
+}
+
+/**
+ * Sanitize Markdown for Feishu Card Schema 1.0 `{ tag: 'markdown' }`:
+ * - Preserves fenced ```code``` blocks intact (which Feishu renders with syntax highlighting);
+ * - Converts GFM `|---|---|` pipe tables (unsupported in Feishu Card v1) into clean bullet rows;
+ * - Converts `## Heading` (unsupported in Feishu Card v1) into bold section titles;
+ * - Strips single inline backticks `` `foo` `` (which Feishu Card v1 prints as literal ugly backticks!).
+ */
+export function cleanFeishuMarkdown(md) {
+  const raw = String(md ?? '').trim()
+  if (!raw) return ''
+  const parts = raw.split(/(```[\s\S]*?```)/g)
+  return parts.map((segment, idx) => {
+    if (idx % 2 === 1) return segment
+    let text = convertMarkdownTablesForFeishu(segment)
+    text = text.replace(/^#{1,4}\s+(.+)$/gm, '\n**$1**')
+    text = text.replace(/`([^`\n]{1,80})`/g, '$1')
+    text = text.replace(/\n{3,}/g, '\n\n')
+    return text
+  }).join('').trim()
+}
+
+export function humanizeRiskTier(tier) {
+  if (tier === 'L3_CRITICAL') return '高风险操作（需双人确认）'
+  if (tier === 'L2_HIGH_RISK') return '受控操作（需人工确认）'
+  if (tier === 'L1_CONTROLLED') return '低风险受控操作'
+  return '只读检查'
+}
+
+function formatCommandForHumanPreview(cmd) {
+  const raw = String(cmd ?? '').trim()
+  if (raw.length <= 110 || raw.includes('\n')) return raw
+  // Break long chained `; ` commands onto readable lines for human inspection
+  return raw.replace(/;\s+/g, ';\n')
+}
+
+function shortModelLabel(modelStr) {
+  const raw = String(modelStr ?? '').trim()
+  if (!raw) return '运维智能体'
+  const parts = raw.split('/')
+  return parts[parts.length - 1] || raw
+}
+
+function compactStdoutPreview(stdout, maxChars = 84) {
+  const cleaned = stripInlineBackticks(
+    String(stdout ?? '')
+      .split('\n')
+      .map(l => l.trim())
+      .filter(Boolean)
+      .slice(0, 2)
+      .join(' · '),
+  )
+  if (!cleaned) return '已完成'
   return cleaned.length > maxChars ? `${cleaned.slice(0, maxChars)}…` : cleaned
+}
+
+function humanStepLine(step) {
+  const label = stripInlineBackticks(step.reason || step.command || '现场检查').slice(0, 46)
+  const preview = compactStdoutPreview(step.stdout, 72)
+  return `✓ **${label}**：${preview}`
 }
 
 /**
@@ -139,7 +227,7 @@ export function buildFeishuInteractiveCard({
         is_short: f.short !== false,
         text: {
           tag: 'lark_md',
-          content: `**${f.label}**\n${f.value}`,
+          content: `**${stripInlineBackticks(f.label)}**\n${stripInlineBackticks(f.value)}`,
         },
       })),
     })
@@ -161,7 +249,7 @@ export function buildFeishuInteractiveCard({
     } else if (typeof sec === 'string' && sec.trim()) {
       elements.push({
         tag: 'markdown',
-        content: sec.trim(),
+        content: cleanFeishuMarkdown(sec),
       })
     }
   }
@@ -214,43 +302,41 @@ export function buildFeishuInteractiveCard({
 }
 
 /**
- * Live in-place progress card shown while the virtual Ops employee collects L0 evidence.
+ * Clean, calm live progress card shown while the SRE AI inspects the environment.
  */
 export function buildDiagnosisProgressCard({
   ticket,
   sandboxName,
   step = 1,
-  maxSteps = 8,
+  maxSteps = 10,
   model = '',
-  latestAction = '连接隔离沙箱并读取基线探针...',
+  latestAction = '正在连接环境读取实时指标…',
   executedSteps = [],
 }) {
   const bar = renderProgressBar(step, maxSteps)
-  const trail = executedSteps.length > 0
-    ? executedSteps.map(s => `• \`${s.command}\` → ${compactStdoutPreview(s.stdout, 80)}`).join('\n')
-    : '• 正在等待首轮沙箱探针响应...'
+  const okSteps = executedSteps.filter(s => s.ok !== false).slice(-3)
+  const trail = okSteps.length > 0
+    ? okSteps.map(humanStepLine).join('\n')
+    : '• 正在获取现场数据…'
+  const cleanAction = stripInlineBackticks(latestAction).slice(0, 72)
 
   return buildFeishuInteractiveCard({
-    headerTitle: '🔍 虚拟运维员工正在排障取证',
-    subtitle: `${ticket.id} · 进行中 (${step}/${maxSteps})`,
+    headerTitle: `🔍 正在排查：${String(ticket.title || '运维检查').slice(0, 26)}`,
+    subtitle: `${sandboxName} · 进度 (${step}/${maxSteps})`,
     template: 'wathet',
-    fields: [
-      { label: '运维需求', value: String(ticket.title || '').slice(0, 56) },
-      { label: '隔离沙箱', value: `\`${sandboxName}\`` },
-      { label: '取证进度', value: `${bar} \`Step ${step}/${maxSteps}\`` },
-      { label: '驱动引擎', value: `\`${model || 'ops-employee'}\`` },
-    ],
     sections: [
-      `**当前执行动作**：\`${String(latestAction).slice(0, 90)}\`\n\n**已完成只读取证**：\n${trail}`,
+      `${bar}  正在执行：**${cleanAction}**\n\n${trail}`,
     ],
     footnotes: [
-      '实时原位更新中（不重复刷屏），取证收敛后将自动升级为完整根因卡片',
+      `实时更新中 (${shortModelLabel(model)} · ${ticket.id})`,
     ],
   })
 }
 
 /**
- * Final structured SRE diagnosis & optional HITL approval card.
+ * Human-first Feishu card builder:
+ * - When `approvalRecord` is present: renders a crisp, single-purpose "待确认操作卡" (WHY + formatted command ONCE + buttons).
+ * - When resolved: leads immediately with the human-readable conclusion at the top, followed by at most 3 clean check highlights and a quiet bottom note.
  */
 export function buildDiagnosisResultCard({
   ticket,
@@ -264,109 +350,91 @@ export function buildDiagnosisResultCard({
   admissionMode = 'observe',
   durationMs = 0,
 }) {
-  const sev = report.severity || 'normal'
-  let template = sev === 'critical' ? 'red' : (sev === 'warning' ? 'orange' : 'turquoise')
-  let sevBadge = sev === 'critical' ? '🔴 严重故障' : (sev === 'warning' ? '🟠 异常预警' : '🟢 状态正常')
-  if (approvalRecord) {
-    template = 'orange'
-    sevBadge = '🟠 待人工审批'
-  }
-
-  const engineLabel = report.model || report.engineMode || 'sandbox-deterministic'
+  const shortTopic = stripInlineBackticks(String(ticket.title || '现场排查')).replace(/\s+/g, ' ').slice(0, 28)
   const steps = Array.isArray(report.executedSteps) ? report.executedSteps : []
-  const isolationLabel = report.snapshot?.runtime?.isolationKind || client.kind || 'sandbox'
+  const okSteps = steps.filter(s => s.ok !== false)
 
-  const fields = [
-    { label: '工单与来源', value: `\`${ticket.id}\` (${ticket.source})` },
-    { label: '隔离沙箱环境', value: `\`${client.name}\` [${isolationLabel}]` },
-    { label: '诊断引擎', value: `\`${engineLabel}\`` },
-    { label: '只读取证步数', value: `\`${steps.length} 步 L0 取证\`` },
-  ]
+  // MODE A: Dedicated, clutter-free Human Confirmation Card (zero duplicate code walls!)
+  if (approvalRecord) {
+    const cleanReason = stripInlineBackticks(approvalRecord.reason || '需要执行受控操作以继续排查').trim()
+    const formattedCmd = formatCommandForHumanPreview(approvalRecord.command)
+    const sections = [
+      `**操作目的**\n${cleanReason}`,
+      approvalRecord.blastRadius
+        ? `**影响范围**：${stripInlineBackticks(approvalRecord.blastRadius)}${approvalRecord.rollbackPlan ? `\n**回滚保障**：${stripInlineBackticks(approvalRecord.rollbackPlan)}` : ''}`
+        : '',
+      `**待执行命令**\n\`\`\`bash\n${formattedCmd}\n\`\`\``,
+      approvalRecord.requireFourEyes
+        ? '> 🔒 **高风险双人确认**：需 2 位管理员先后点击批准后才会真正执行。'
+        : `> 确认无误后点击下方按钮即可执行（也可回复 /approve ${approvalRecord.id} 或 /reject ${approvalRecord.id} 您的意见）`,
+    ].filter(Boolean)
 
-  const sections = []
-
-  // Section 1: Summary & Root cause
-  const summaryText = String(report.summary || '').trim()
-  const rootCauseText = String(report.rootCause || '').trim()
-  if (summaryText && rootCauseText && summaryText !== rootCauseText) {
-    sections.push(`**📌 现场态势摘要**\n${summaryText}\n\n**🎯 根因分析结论**\n${rootCauseText}`)
-  } else {
-    sections.push(`**🎯 根因分析结论**\n${rootCauseText || summaryText || '已完成沙箱诊断'}`)
-  }
-
-  // Section 2: Concise L0 Evidence Trail
-  if (steps.length > 0) {
-    const stepLines = steps.slice(-5).map((s) => {
-      const icon = s.ok === false ? '✕' : '✓'
-      return `${icon} \`${s.command}\` → ${compactStdoutPreview(s.stdout, 96)}`
+    return buildFeishuInteractiveCard({
+      headerTitle: `🛡️ 待确认操作 · ${shortTopic}`,
+      subtitle: `${client.name} · ${humanizeRiskTier(approvalRecord.riskTier)}`,
+      template: approvalRecord.requireFourEyes ? 'red' : 'orange',
+      sections,
+      actions: [
+        {
+          label: approvalRecord.requireFourEyes ? '✅ 提交本人批准 (双人确认)' : '✅ 批准执行',
+          type: 'primary',
+          value: { opsAction: 'decide_approval', approvalId: approvalRecord.id, decision: 'approve' },
+        },
+        {
+          label: '✖ 驳回并指点',
+          type: 'danger',
+          value: { opsAction: 'decide_approval', approvalId: approvalRecord.id, decision: 'reject' },
+        },
+      ],
+      footnotes: [
+        `审批单 ${approvalRecord.id}`,
+        `环境 ${client.name}`,
+        `工单 ${ticket.id}`,
+      ],
     })
-    const omitted = steps.length > 5 ? `\n> 其余 ${steps.length - 5} 步完整取证输出已归档至服务器证据库` : ''
-    sections.push('hr', `**🔎 关键只读取证轨迹**\n${stepLines.join('\n')}${omitted}`)
   }
 
-  // Section 3: Cockpit Self-Evolution & Auto-SOP highlights
+  // MODE B: Clean, Conclusion-First Report Card
+  const sev = report.severity || 'normal'
+  const template = sev === 'critical' ? 'red' : (sev === 'warning' ? 'orange' : 'turquoise')
+  const titleIcon = sev === 'critical' ? '🔴 故障告警' : (sev === 'warning' ? '🟠 异常提醒' : '✅ 排查结论')
+  const sevBadge = sev === 'critical' ? '严重故障' : (sev === 'warning' ? '需关注' : '状态正常')
+
+  const mainBody = String(report.rootCause || report.summary || '已完成现场检查').trim()
+  const sections = [mainBody]
+
+  // Show at most 3 clean, human-readable successful check items (hiding noisy internal retry failures!)
+  if (okSteps.length > 0 && mainBody.length < 700) {
+    const stepLines = okSteps.slice(-3).map(humanStepLine)
+    const moreHint = okSteps.length > 3 ? `\n> 共完成 ${okSteps.length} 项只读检查，完整原始回显可在 DSH 监控大屏查看` : ''
+    sections.push('hr', `**已核查项目**\n${stepLines.join('\n')}${moreHint}`)
+  }
+
   const highlights = []
   if (evolvedVersion && report.cockpitEvolution) {
-    highlights.push(`✨ **驾驶舱已自进化至 \`v${evolvedVersion}\`**：${report.cockpitEvolution.rationale}`)
+    highlights.push(`✨ **监控大屏已自动新增盯盘项（v${evolvedVersion}）**：${stripInlineBackticks(report.cockpitEvolution.rationale)}`)
   }
   if (autoExecutedResult?.ok && report.proposedAction?.command) {
-    highlights.push(`✅ **已按授权 SOP 自动执行受控恢复**：\`${report.proposedAction.command}\``)
+    highlights.push(`✅ **已按预案自动恢复**：${stripInlineBackticks(report.proposedAction.reason || report.proposedAction.command)}`)
   }
   if (highlights.length > 0) {
     sections.push('hr', highlights.join('\n\n'))
   }
 
-  // Section 4: High-Risk Command Approval Gate
-  const actions = []
-  if (approvalRecord) {
-    const gateHeader = approvalRecord.requireFourEyes
-      ? `**🔒 待双人四眼审批高危指令 (Four-Eyes)** · 风险 \`${approvalRecord.riskTier}\` · 审批单 \`${approvalRecord.id}\``
-      : `**🛡️ 待人工审批高危指令** · 风险级别 \`${approvalRecord.riskTier}\` · 审批单 \`${approvalRecord.id}\``
-    sections.push(
-      'hr',
-      [
-        gateHeader,
-        `\`\`\`bash\n${approvalRecord.command}\n\`\`\``,
-        `**申请原因**：${approvalRecord.reason}`,
-        approvalRecord.blastRadius ? `**影响范围**：${approvalRecord.blastRadius}` : '',
-        approvalRecord.rollbackPlan ? `**回滚方案**：\`${approvalRecord.rollbackPlan}\`` : '',
-        approvalRecord.displayDigestSha256 ? `**审批内容摘要哈希**：\`${approvalRecord.displayDigestSha256.slice(0, 16)}…\`` : '',
-        `> 可直接点击下方按钮，或在群内回复 \`/approve ${approvalRecord.id}\` / \`/reject ${approvalRecord.id} 纠偏意见\``,
-      ].filter(Boolean).join('\n'),
-    )
-    actions.push(
-      {
-        label: approvalRecord.requireFourEyes ? '✅ 提交本人批准签名 (Four-Eyes)' : '✅ 批准在沙箱执行',
-        type: 'primary',
-        value: { opsAction: 'decide_approval', approvalId: approvalRecord.id, decision: 'approve' },
-      },
-      {
-        label: '✖ 驳回指令',
-        type: 'danger',
-        value: { opsAction: 'decide_approval', approvalId: approvalRecord.id, decision: 'reject' },
-      },
-    )
-  }
-
-  // Bottom grey telemetry footnote
-  const footnotes = []
-  if (durationMs > 0) {
-    footnotes.push(`⏱ 耗时 ${(durationMs / 1000).toFixed(1)}s`)
-  }
-  if (ticketUsage && ticketUsage.totalTokens > 0) {
-    footnotes.push(
-      `🧮 本单 ${ticketUsage.totalTokens.toLocaleString('en-US')} tokens (输入 ${ticketUsage.inputTokens} / 输出 ${ticketUsage.outputTokens} / 缓存读 ${ticketUsage.cacheReadTokens})`,
-    )
-  }
-  footnotes.push(`🧭 驾驶舱 v${cockpitVersion} · 准入 ${admissionMode}`)
+  const footnotes = [
+    client.name,
+    okSteps.length > 0 ? `${okSteps.length} 项检查` : '',
+    durationMs > 0 ? `${(durationMs / 1000).toFixed(1)}s` : '',
+    ticketUsage && ticketUsage.totalTokens > 0 ? `${ticketUsage.totalTokens.toLocaleString('en-US')} tokens` : '',
+    shortModelLabel(report.model || report.engineMode),
+    `大屏 v${cockpitVersion} (${admissionMode})`,
+  ].filter(Boolean)
 
   return buildFeishuInteractiveCard({
-    headerTitle: approvalRecord ? '⚠️ 待审批 · 飞书主动运维排障报告' : '飞书主动运维排障报告',
-    subtitle: `${ticket.id} · ${sevBadge}`,
+    headerTitle: `${titleIcon} · ${shortTopic}`,
+    subtitle: `${client.name} · ${sevBadge}`,
     template,
-    fields,
     sections,
-    actions,
     footnotes,
   })
 }
@@ -723,6 +791,7 @@ export async function handleFeishuHttpEvent(service, body) {
           footnotes: ['已同步注入 DSH 系统提示词与运维智能体记忆库，后续排障永久遵循'],
         }),
         chatId,
+        { recordStream: false },
       )
       return { status: 200, payload: { ok: true, learned } }
     }
@@ -730,7 +799,7 @@ export async function handleFeishuHttpEvent(service, body) {
     if (/^\/status$/i.test(text)) {
       service.store.updateFeishuMessageState(streamRecord.id, { agentAction: 'command' })
       const overview = await service.getDashboardOverview({ refreshProbes: true })
-      await service.notifyFeishuCard(buildStatusOverviewCard(overview), chatId)
+      await service.notifyFeishuCard(buildStatusOverviewCard(overview), chatId, { recordStream: false })
       return { status: 200, payload: { ok: true, command: 'status' } }
     }
 
@@ -756,6 +825,7 @@ export async function handleFeishuHttpEvent(service, body) {
           footnotes: [`链头哈希 ${pm.bundle.lifecycleAuditChain.headHash.slice(0, 16)}…`],
         }),
         chatId,
+        { recordStream: false },
       )
       return { status: 200, payload: { ok: true, command: 'postmortem', postmortem: pm.bundle } }
     }
