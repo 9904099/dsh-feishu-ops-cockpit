@@ -10,35 +10,29 @@ window.__ModuleLoader__.load({
 
     const DICTIONARIES = {
       zh: {
-        navLabel: '运维驾驶舱',
+        navLabel: '运维监控大屏',
         backToChat: '返回会话',
-        refresh: '刷新态势',
+        refresh: '刷新探针',
         runPatrol: '静默巡检',
-        simAlert: '模拟告警演练',
-        askAgentEvolve: '在会话中让 Agent 进化驾驶舱',
-        tabCockpit: '自演进驾驶舱',
-        tabOrchestration: '多步编排与资产目标',
-        tabLearning: '人机交互学习',
-        tabSecurity: '安全门禁与审批',
-        tabConfig: '沙箱与飞书配置',
+        simAlert: '演练告警',
+        tabScreen: '态势监控大屏',
+        tabGuardrails: '风险护栏与审计',
+        tabSettings: '接入配置与记忆',
       },
       en: {
-        navLabel: 'Ops cockpit',
+        navLabel: 'SRE Cockpit',
         backToChat: 'Back to chat',
-        refresh: 'Refresh probes',
+        refresh: 'Refresh',
         runPatrol: 'Silent patrol',
         simAlert: 'Simulate alert',
-        askAgentEvolve: 'Ask agent to evolve cockpit',
-        tabCockpit: 'Self-evolving cockpit',
-        tabOrchestration: 'Workflows & targets',
-        tabLearning: 'Human-agent learning',
-        tabSecurity: 'Security & approvals',
-        tabConfig: 'Sandbox & Feishu config',
+        tabScreen: 'SRE Live Screen',
+        tabGuardrails: 'Guardrails & Audit',
+        tabSettings: 'Config & Memory',
       },
     }
 
     const STYLES = `
-      .ops-cockpit-root {
+      .sre-root {
         box-sizing: border-box;
         height: 100%;
         overflow: auto;
@@ -47,75 +41,96 @@ window.__ModuleLoader__.load({
         font-size: var(--dsh-content-font-size, 13px);
         line-height: 1.5;
       }
-      .ops-cockpit-root * { box-sizing: border-box; }
-      .ops-cockpit-header {
+      .sre-root * { box-sizing: border-box; }
+      .sre-root :is(button, input, select, textarea):focus-visible {
+        outline: 2px solid var(--dsw-alias-link);
+        outline-offset: 2px;
+      }
+
+      /* Top Command Bar */
+      .sre-topbar {
+        position: sticky;
+        top: 0;
+        z-index: 12;
         display: flex;
         align-items: center;
         justify-content: space-between;
         flex-wrap: wrap;
         gap: 12px;
-        padding: 16px 24px;
-        padding-inline-start: calc(24px + var(--dsh-frame-leading-clearance, 0px));
+        padding: 12px 22px;
+        padding-inline-start: calc(22px + var(--dsh-frame-leading-clearance, 0px));
         border-bottom: 0.5px solid var(--dsw-alias-border-l1);
-        background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1));
+        background: color-mix(in srgb, var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1)) 90%, transparent);
+        backdrop-filter: blur(12px);
       }
-      .ops-cockpit-title-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
-      .ops-cockpit-title-row h1 { margin: 0; font-size: 16px; font-weight: 600; }
-      .ops-cockpit-sub { margin: 2px 0 0; font-size: 12px; color: var(--dsw-alias-label-secondary); }
-      .ops-cockpit-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-      .ops-btn {
+      .sre-brand { display: flex; align-items: center; gap: 12px; min-width: 0; flex-wrap: wrap; }
+      .sre-brand h1 { margin: 0; font-size: 15.5px; font-weight: 600; letter-spacing: -0.01em; }
+      .sre-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+
+      /* Status Beacon */
+      .sre-beacon {
         display: inline-flex;
         align-items: center;
-        gap: 6px;
-        padding: 6px 12px;
-        border-radius: var(--dsw-radius-md, 8px);
-        border: 0.5px solid var(--dsw-alias-border-l2, var(--dsw-alias-border-l1));
-        background: var(--dsw-alias-bg-base);
-        color: var(--dsw-alias-label-primary);
-        font: inherit;
-        font-size: 12px;
-        font-weight: 500;
-        cursor: pointer;
-        transition: background-color 120ms ease, border-color 120ms ease;
+        gap: 7px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        border: 0.5px solid var(--dsw-alias-border-l1);
       }
-      .ops-btn:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-1); }
-      .ops-btn:disabled { opacity: 0.5; cursor: default; }
-      .ops-btn-primary {
-        border-color: color-mix(in srgb, var(--dsw-alias-link) 45%, transparent);
-        background: color-mix(in srgb, var(--dsw-alias-link) 12%, var(--dsw-alias-bg-base));
-        color: var(--dsw-alias-link);
+      .sre-beacon[data-status="nominal"] {
+        color: var(--dsw-alias-state-success-primary);
+        background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 11%, var(--dsw-alias-bg-base));
+        border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 35%, transparent);
       }
-      .ops-btn-danger {
-        border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 40%, transparent);
+      .sre-beacon[data-status="warning"] {
+        color: var(--dsw-alias-state-warn-primary);
+        background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 13%, var(--dsw-alias-bg-base));
+        border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 38%, transparent);
+      }
+      .sre-beacon[data-status="critical"] {
         color: var(--dsw-alias-state-error-primary);
+        background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 13%, var(--dsw-alias-bg-base));
+        border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 42%, transparent);
       }
-      .ops-cockpit-root :is(button, input, select, textarea):focus-visible {
-        outline: 2px solid var(--dsw-alias-link);
-        outline-offset: 2px;
+      .sre-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: currentColor;
+        box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 22%, transparent);
       }
-      .ops-tabs {
+
+      /* Navigation Tabs */
+      .sre-nav {
         display: flex;
-        gap: 20px;
-        padding: 0 24px;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+        padding: 0 22px;
         border-bottom: 0.5px solid var(--dsw-alias-border-l1);
-        overflow-x: auto;
+        background: var(--dsw-alias-bg-base);
       }
-      .ops-tab {
+      .sre-tabs { display: flex; gap: 20px; overflow-x: auto; }
+      .sre-tab {
         position: relative;
         display: inline-flex;
         align-items: center;
         gap: 6px;
-        padding: 11px 2px 12px;
+        padding: 10px 2px 11px;
         border: 0;
         background: none;
         color: var(--dsw-alias-label-secondary);
         font: inherit;
+        font-size: 13px;
         font-weight: 500;
         cursor: pointer;
         white-space: nowrap;
       }
-      .ops-tab[aria-selected="true"] { color: var(--dsw-alias-link); }
-      .ops-tab[aria-selected="true"]::after {
+      .sre-tab[aria-selected="true"] { color: var(--dsw-alias-link); font-weight: 600; }
+      .sre-tab[aria-selected="true"]::after {
         content: '';
         position: absolute;
         inset-inline: 0;
@@ -124,9 +139,67 @@ window.__ModuleLoader__.load({
         border-radius: 2px;
         background: currentColor;
       }
-      .ops-badge {
+
+      /* Buttons & Inputs */
+      .sre-btn {
         display: inline-flex;
         align-items: center;
+        justify-content: center;
+        gap: 5px;
+        padding: 5px 11px;
+        border-radius: var(--dsw-radius-md, 8px);
+        border: 0.5px solid var(--dsw-alias-border-l2, var(--dsw-alias-border-l1));
+        background: var(--dsw-alias-bg-base);
+        color: var(--dsw-alias-label-primary);
+        font: inherit;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 120ms ease, border-color 120ms ease;
+      }
+      .sre-btn:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-1); }
+      .sre-btn:disabled { opacity: 0.5; cursor: default; }
+      .sre-btn-primary {
+        border-color: color-mix(in srgb, var(--dsw-alias-link) 45%, transparent);
+        background: color-mix(in srgb, var(--dsw-alias-link) 13%, var(--dsw-alias-bg-base));
+        color: var(--dsw-alias-link);
+      }
+      .sre-btn-primary:hover:not(:disabled) {
+        background: color-mix(in srgb, var(--dsw-alias-link) 20%, var(--dsw-alias-bg-base));
+      }
+      .sre-btn-success {
+        border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 45%, transparent);
+        background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 12%, var(--dsw-alias-bg-base));
+        color: var(--dsw-alias-state-success-primary);
+      }
+      .sre-btn-danger {
+        border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 40%, transparent);
+        color: var(--dsw-alias-state-error-primary);
+      }
+      .sre-input, .sre-select, .sre-textarea {
+        width: 100%;
+        padding: 6px 10px;
+        border-radius: var(--dsw-radius-md, 8px);
+        border: 0.5px solid var(--dsw-alias-border-l2, var(--dsw-alias-border-l1));
+        background: var(--dsw-alias-bg-base);
+        color: var(--dsw-alias-label-primary);
+        font: inherit;
+        font-size: 12px;
+      }
+      .sre-select-compact {
+        width: auto;
+        max-width: 245px;
+        padding: 4px 8px;
+        font-size: 12px;
+      }
+      .sre-textarea { min-height: 68px; resize: vertical; }
+
+      /* Badges & Typography */
+      .sre-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
         padding: 2px 7px;
         border-radius: 6px;
         font-size: 11px;
@@ -135,95 +208,29 @@ window.__ModuleLoader__.load({
         background: var(--dsw-alias-bg-layer-1);
         color: var(--dsw-alias-label-secondary);
       }
-      .ops-badge[data-tone="ok"] {
+      .sre-badge[data-tone="ok"] {
         color: var(--dsw-alias-state-success-primary);
-        background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 12%, transparent);
+        background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 13%, transparent);
       }
-      .ops-badge[data-tone="warn"] {
+      .sre-badge[data-tone="warn"] {
         color: var(--dsw-alias-state-warn-primary);
-        background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 14%, transparent);
+        background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 15%, transparent);
       }
-      .ops-badge[data-tone="err"] {
+      .sre-badge[data-tone="err"] {
         color: var(--dsw-alias-state-error-primary);
-        background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 14%, transparent);
+        background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 15%, transparent);
       }
-      .ops-badge[data-tone="info"] {
+      .sre-badge[data-tone="info"] {
         color: var(--dsw-alias-link);
-        background: color-mix(in srgb, var(--dsw-alias-link) 12%, transparent);
+        background: color-mix(in srgb, var(--dsw-alias-link) 13%, transparent);
       }
-      .ops-body { max-width: 1240px; margin: 0 auto; padding: 20px 24px 40px; display: grid; gap: 20px; }
-      .ops-banner {
-        padding: 10px 14px;
-        border-radius: var(--dsw-radius-md, 8px);
-        border: 0.5px solid color-mix(in srgb, var(--dsw-alias-link) 35%, var(--dsw-alias-border-l1));
-        background: color-mix(in srgb, var(--dsw-alias-link) 6%, var(--dsw-alias-bg-base));
-        font-size: 12px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-      }
-      .ops-grid-widgets {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(255px, 1fr));
-        gap: 14px;
-      }
-      .ops-card {
-        border: 0.5px solid var(--dsw-alias-border-l1);
-        border-radius: var(--dsw-radius-md, 10px);
-        background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1));
-        padding: 14px 16px;
-      }
-      .ops-widget-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-      .ops-widget-val {
-        margin: 10px 0 8px;
-        font-size: 26px;
-        font-weight: 600;
+      .sre-muted { color: var(--dsw-alias-label-secondary); font-size: 12px; }
+      .sre-mono {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 11.5px;
         font-variant-numeric: tabular-nums;
-        line-height: 1.15;
       }
-      .ops-widget-val span { font-size: 13px; font-weight: 400; margin-inline-start: 4px; color: var(--dsw-alias-label-secondary); }
-      .ops-meter {
-        height: 6px;
-        border-radius: 6px;
-        background: var(--dsw-alias-bg-base);
-        border: 0.5px solid var(--dsw-alias-border-l1);
-        overflow: hidden;
-      }
-      .ops-meter > span { display: block; height: 100%; border-radius: inherit; transition: width 240ms ease; }
-      .ops-two-col { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px; }
-      @media (max-width: 900px) { .ops-two-col { grid-template-columns: minmax(0, 1fr); } }
-      .ops-section-title {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        margin: 0 0 12px;
-        font-size: 14px;
-        font-weight: 600;
-      }
-      .ops-list { display: grid; gap: 10px; }
-      .ops-list-item {
-        padding: 11px 13px;
-        border-radius: var(--dsw-radius-md, 8px);
-        border: 0.5px solid var(--dsw-alias-border-l1);
-        background: var(--dsw-alias-bg-base);
-      }
-      .ops-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
-      .ops-field { display: grid; gap: 5px; }
-      .ops-field label { font-size: 12px; color: var(--dsw-alias-label-secondary); font-weight: 500; }
-      .ops-input, .ops-select, .ops-textarea {
-        width: 100%;
-        padding: 7px 10px;
-        border-radius: var(--dsw-radius-md, 8px);
-        border: 0.5px solid var(--dsw-alias-border-l2, var(--dsw-alias-border-l1));
-        background: var(--dsw-alias-bg-base);
-        color: var(--dsw-alias-label-primary);
-        font: inherit;
-        font-size: 12px;
-      }
-      .ops-textarea { min-height: 68px; resize: vertical; }
-      .ops-code {
+      .sre-code {
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         font-size: 11.5px;
         padding: 2px 6px;
@@ -231,7 +238,219 @@ window.__ModuleLoader__.load({
         background: var(--dsw-alias-bg-layer-1);
         word-break: break-all;
       }
-      .ops-muted { color: var(--dsw-alias-label-secondary); font-size: 12px; }
+
+      /* Main Container */
+      .sre-main {
+        max-width: 1380px;
+        margin: 0 auto;
+        padding: 18px 22px 42px;
+        display: grid;
+        gap: 16px;
+      }
+      .sre-toast {
+        padding: 9px 14px;
+        border-radius: var(--dsw-radius-md, 8px);
+        border: 0.5px solid color-mix(in srgb, var(--dsw-alias-link) 38%, var(--dsw-alias-border-l1));
+        background: color-mix(in srgb, var(--dsw-alias-link) 7%, var(--dsw-alias-bg-base));
+        font-size: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      /* Four Golden Signals Wall */
+      .sre-golden-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 13px;
+      }
+      @media (max-width: 1120px) { .sre-golden-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+      @media (max-width: 620px) { .sre-golden-grid { grid-template-columns: minmax(0, 1fr); } }
+
+      .sre-golden-card {
+        position: relative;
+        overflow: hidden;
+        border-radius: var(--dsw-radius-md, 11px);
+        border: 0.5px solid var(--dsw-alias-border-l1);
+        background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1));
+        padding: 14px 16px 13px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .sre-golden-card::before {
+        content: '';
+        position: absolute;
+        inset-inline: 0;
+        top: 0;
+        height: 2.5px;
+        background: var(--sre-accent, var(--dsw-alias-state-success-primary));
+      }
+      .sre-golden-card[data-tone="ok"] { --sre-accent: var(--dsw-alias-state-success-primary); }
+      .sre-golden-card[data-tone="warn"] { --sre-accent: var(--dsw-alias-state-warn-primary); }
+      .sre-golden-card[data-tone="err"] { --sre-accent: var(--dsw-alias-state-error-primary); }
+
+      .sre-golden-label {
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--dsw-alias-label-secondary);
+      }
+      .sre-golden-hero {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .sre-golden-val {
+        font-size: 28px;
+        font-weight: 650;
+        line-height: 1.1;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.02em;
+      }
+      .sre-golden-unit {
+        font-size: 12.5px;
+        font-weight: 400;
+        margin-inline-start: 4px;
+        color: var(--dsw-alias-label-secondary);
+      }
+      .sre-submetrics {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 12px;
+        font-size: 11.5px;
+        color: var(--dsw-alias-label-secondary);
+        font-variant-numeric: tabular-nums;
+      }
+      .sre-mini-bars { display: grid; gap: 5px; margin-top: 2px; }
+      .sre-mini-bar-row {
+        display: grid;
+        grid-template-columns: 44px 1fr 38px;
+        align-items: center;
+        gap: 7px;
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+      }
+      .sre-meter {
+        height: 5px;
+        border-radius: 99px;
+        background: var(--dsw-alias-bg-base);
+        border: 0.5px solid var(--dsw-alias-border-l1);
+        overflow: hidden;
+      }
+      .sre-meter > span { display: block; height: 100%; border-radius: inherit; transition: width 240ms ease; }
+
+      /* Custom Agent-Evolved Widgets Strip */
+      .sre-watch-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 10px;
+      }
+      .sre-panel {
+        border: 0.5px solid var(--dsw-alias-border-l1);
+        border-radius: var(--dsw-radius-md, 11px);
+        background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1));
+        padding: 14px 16px;
+      }
+      .sre-panel-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 0 0 12px;
+      }
+      .sre-panel-title {
+        margin: 0;
+        font-size: 13.5px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+      }
+
+      /* Split War-Room: Active Incidents (Left) + Live Feishu Stream (Right) */
+      .sre-warroom {
+        display: grid;
+        grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
+        gap: 15px;
+        align-items: start;
+      }
+      @media (max-width: 980px) { .sre-warroom { grid-template-columns: minmax(0, 1fr); } }
+
+      .sre-incident-list { display: grid; gap: 10px; }
+      .sre-incident-card {
+        border-radius: var(--dsw-radius-md, 9px);
+        border: 0.5px solid var(--dsw-alias-border-l1);
+        border-inline-start: 3px solid var(--sre-inc-color, var(--dsw-alias-border-l2));
+        background: var(--dsw-alias-bg-base);
+        padding: 12px 14px;
+        display: grid;
+        gap: 8px;
+      }
+      .sre-incident-card[data-sev="critical"] { --sre-inc-color: var(--dsw-alias-state-error-primary); }
+      .sre-incident-card[data-sev="warning"] { --sre-inc-color: var(--dsw-alias-state-warn-primary); }
+      .sre-incident-card[data-sev="normal"] { --sre-inc-color: var(--dsw-alias-state-success-primary); }
+
+      .sre-approval-inline {
+        padding: 10px 12px;
+        border-radius: 8px;
+        border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 42%, var(--dsw-alias-border-l1));
+        background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 8%, var(--dsw-alias-bg-base));
+        display: grid;
+        gap: 7px;
+      }
+
+      /* Live Feishu Group Chat Stream */
+      .sre-chat-feed {
+        max-height: 620px;
+        overflow-y: auto;
+        display: grid;
+        gap: 9px;
+        padding-right: 3px;
+      }
+      .sre-chat-item {
+        border-radius: 9px;
+        border: 0.5px solid var(--dsw-alias-border-l1);
+        background: var(--dsw-alias-bg-base);
+        padding: 10px 12px;
+        display: grid;
+        gap: 5px;
+      }
+      .sre-chat-item[data-dir="outbound"] {
+        border-color: color-mix(in srgb, var(--dsw-alias-link) 35%, var(--dsw-alias-border-l1));
+        background: color-mix(in srgb, var(--dsw-alias-link) 5%, var(--dsw-alias-bg-base));
+      }
+      .sre-chat-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 11px;
+        color: var(--dsw-alias-label-secondary);
+      }
+      .sre-avatar {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 19px;
+        height: 19px;
+        border-radius: 50%;
+        font-size: 10px;
+        font-weight: 600;
+        background: var(--dsw-alias-bg-layer-1);
+        color: var(--dsw-alias-label-primary);
+      }
+
+      .sre-two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
+      @media (max-width: 920px) { .sre-two-col { grid-template-columns: minmax(0, 1fr); } }
+      .sre-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+      .sre-field { display: grid; gap: 5px; }
+      .sre-field label { font-size: 12px; color: var(--dsw-alias-label-secondary); font-weight: 500; }
     `
 
     function SidebarCockpitIcon(props) {
@@ -249,25 +468,78 @@ window.__ModuleLoader__.load({
           strokeLinejoin: 'round',
           'aria-hidden': true,
         },
-        h('path', { d: 'M12 3L20 6.5V12.2C20 17.1 16.6 21.1 12 22.4C7.4 21.1 4 17.1 4 12.2V6.5L12 3Z' }),
-        h('path', { d: 'M7.5 12.5H9.8L11.2 9.4L13.5 15.2L14.9 12.5H16.8' }),
+        h('rect', { x: 2.5, y: 3.5, width: 19, height: 14, rx: 2.5 }),
+        h('path', { d: 'M6.5 11.5H8.8L10.4 8.2L12.8 13.8L14.3 11.5H17.5' }),
+        h('path', { d: 'M8.5 20.5H15.5' }),
+        h('path', { d: 'M12 17.5V20.5' }),
       )
+    }
+
+    /**
+     * Pure SVG mini-sparkline for Golden Signals time-series trends.
+     */
+    function Sparkline({ points = [], tone = 'ok', width = 86, height = 28 }) {
+      const nums = points.filter(v => typeof v === 'number' && Number.isFinite(v))
+      if (nums.length < 2) {
+        return h('svg', { width, height, viewBox: `0 0 ${width} ${height}`, 'aria-hidden': true },
+          h('line', {
+            x1: 2,
+            y1: height - 6,
+            x2: width - 2,
+            y2: height - 6,
+            stroke: 'var(--dsw-alias-border-l2)',
+            strokeDasharray: '3 3',
+            strokeWidth: 1.3,
+          }))
+      }
+      const min = Math.min(...nums)
+      const max = Math.max(...nums)
+      const span = max - min || 1
+      const pad = 3
+      const coords = nums.map((val, idx) => {
+        const x = pad + (idx / (nums.length - 1)) * (width - pad * 2)
+        const y = height - pad - ((val - min) / span) * (height - pad * 2)
+        return `${x.toFixed(1)},${y.toFixed(1)}`
+      })
+      const strokeColor = tone === 'err'
+        ? 'var(--dsw-alias-state-error-primary)'
+        : (tone === 'warn' ? 'var(--dsw-alias-state-warn-primary)' : 'var(--dsw-alias-state-success-primary)')
+
+      return h('svg', { width, height, viewBox: `0 0 ${width} ${height}`, 'aria-hidden': true },
+        h('polyline', {
+          fill: 'none',
+          stroke: strokeColor,
+          strokeWidth: 1.8,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+          points: coords.join(' '),
+        }))
+    }
+
+    function meterColor(pct, warn = 75, crit = 90) {
+      if (pct >= crit) return 'var(--dsw-alias-state-error-primary)'
+      if (pct >= warn) return 'var(--dsw-alias-state-warn-primary)'
+      return 'var(--dsw-alias-state-success-primary)'
     }
 
     function createClientComponent(ctx) {
       const t = ctx.locale.bind(LOCALE_NS)
 
       return function MainCockpitPage() {
-        const [activeTab, setActiveTab] = useState('cockpit')
+        const [activeTab, setActiveTab] = useState('screen')
         const [data, setData] = useState(null)
         const [loading, setLoading] = useState(true)
         const [busy, setBusy] = useState(false)
         const [notice, setNotice] = useState('')
         const [selectedSandboxId, setSelectedSandboxId] = useState('')
-
-        // Interactive quick-dispatch & human teaching state
+        const [incidentFilter, setIncidentFilter] = useState('all') // 'active' | 'all'
+        const [showHistoryStrip, setShowHistoryStrip] = useState(false)
+        const [expandedTickets, setExpandedTickets] = useState({})
         const [manualPrompt, setManualPrompt] = useState('')
         const [approvalNotes, setApprovalNotes] = useState({})
+        const [postmortemPreview, setPostmortemPreview] = useState(null)
+        const [draftSettings, setDraftSettings] = useState(null)
+        const [showMemoryDrawer, setShowMemoryDrawer] = useState(false)
         const [learnKind, setLearnKind] = useState('env_fact')
         const [learnForm, setLearnForm] = useState({
           ruleText: '',
@@ -279,14 +551,11 @@ window.__ModuleLoader__.load({
           diagnosticCommands: 'df -h\ndu -sh /tmp',
           remediationCommand: '',
         })
-        const [draftSettings, setDraftSettings] = useState(null)
-        const [postmortemPreview, setPostmortemPreview] = useState(null)
 
         const callRpc = useCallback(async (method, payload = {}) => {
           const res = await ctx.connection.rpc.call('/ops-cockpit', method, payload)
           if (!res || !res.ok) {
-            const msg = res?.error?.message || `RPC ${method} failed`
-            throw new Error(msg)
+            throw new Error(res?.error?.message || `RPC ${method} failed`)
           }
           return res.value
         }, [])
@@ -301,7 +570,7 @@ window.__ModuleLoader__.load({
               setSelectedSandboxId(view.sandboxStates[0].id)
             }
           } catch (err) {
-            setNotice(`加载失败：${String(err.message || err)}`)
+            setNotice(`同步监控态势失败：${String(err.message || err)}`)
           } finally {
             setLoading(false)
           }
@@ -310,28 +579,14 @@ window.__ModuleLoader__.load({
         useEffect(() => {
           void loadOverview(true)
           const timer = setInterval(() => {
-            void loadOverview(false)
-          }, 15000)
+            void loadOverview(true)
+          }, 12000)
           return () => clearInterval(timer)
         }, [loadOverview])
 
-        const askDshSessionToEvolve = (promptText) => {
-          const uiWorkspace = ctx.get?.('uiWorkspace')
-          if (uiWorkspace && typeof uiWorkspace.startSession === 'function') {
-            uiWorkspace.startSession(undefined, {
-              prompt: promptText,
-              whenDraftExists: 'append',
-            })
-            ctx.layout.selectPanel(null)
-          } else {
-            setNotice('已切换回主会话，请在输入框粘贴指令让 Agent 调用 ops_cockpit_read 与 ops_cockpit_evolve。')
-            ctx.layout.selectPanel(null)
-          }
-        }
-
         const handleAction = async (label, fn) => {
           setBusy(true)
-          setNotice(`${label}中...`)
+          setNotice(`${label}...`)
           try {
             const msg = await fn()
             setNotice(msg || `${label}已完成`)
@@ -343,1167 +598,1039 @@ window.__ModuleLoader__.load({
           }
         }
 
+        /**
+         * Create/reuse an independent-workspace DSH Conversation for a Feishu demand or incident,
+         * and jump the SRE straight into that DSH chat view!
+         */
+        const jumpToDshOpsSession = async ({ ticketId = '', feishuRecordId = '' }) => {
+          await handleAction('准备独立运维工作区与 DSH 协同会话', async () => {
+            const res = await callRpc('open-dsh-ops-session', { ticketId, feishuRecordId })
+            const uiWs = ctx.get?.('uiWorkspace')
+            if (res.sessionId && uiWs && typeof uiWs.openSession === 'function') {
+              uiWs.openSession(res.sessionId)
+              ctx.layout.selectPanel(null)
+              return `已打开独立运维工作区会话 ${res.sessionId}`
+            }
+            if (uiWs && typeof uiWs.startSession === 'function') {
+              uiWs.startSession(res.workspaceId || undefined, {
+                prompt: `协同处理运维单 ${res.ticketId || ticketId}（独立工作目录：${res.workspacePath}），请先读取 incidents/${res.ticketId || ticketId}.md 与 ops_cockpit_read。`,
+                whenDraftExists: 'replace',
+              })
+              ctx.layout.selectPanel(null)
+              return `已切入 DSH 运维会话（工作区：${res.workspacePath}）`
+            }
+            return `独立运维工作区现场单已就绪：${res.briefPath || res.workspacePath}`
+          })
+        }
+
         const cockpit = data?.cockpit
         const sandboxes = data?.sandboxStates || []
         const currentNode = sandboxes.find(s => s.id === selectedSandboxId) || sandboxes[0] || null
+        const metrics = currentNode?.snapshot?.metrics || {}
+        const history = currentNode?.history || []
         const pendingApprovals = data?.pendingApprovalsCount || 0
+        const approvalsById = Object.fromEntries((data?.approvals || []).map(a => [a.id, a]))
+        const modelCatalog = data?.modelCatalog || { providers: [], cockpitModel: { mode: 'default' } }
 
-        const renderCockpitTab = () => {
-          if (!cockpit) return null
-          const widgets = cockpit.spec?.widgets || []
-          const probes = cockpit.spec?.probes || []
-          const quickActions = cockpit.spec?.quickActions || []
+        // Global SRE Health Status computation
+        const rttMs = Number(metrics['golden.rtt_ms'] ?? metrics['golden.latency_ms'] ?? 0)
+        const errorSignals = Number(metrics['golden.error_signals'] ?? 0)
+        const satMax = Number(metrics['golden.saturation_pct'] ?? 0)
+        let globalStatus = 'nominal'
+        let globalStatusLabel = 'SYSTEMS NOMINAL · 核心指标平稳'
+        if (!currentNode?.online || errorSignals > 0 || satMax >= 90 || (data?.tickets || []).some(tk => tk.status !== 'resolved' && tk.diagnosis?.severity === 'critical')) {
+          globalStatus = 'critical'
+          globalStatusLabel = !currentNode?.online ? 'NODE OFFLINE · 沙箱节点离线' : 'INCIDENT ACTIVE · 存在异常或高水位告警'
+        } else if (pendingApprovals > 0 || satMax >= 75 || rttMs >= 300) {
+          globalStatus = 'warning'
+          globalStatusLabel = pendingApprovals > 0 ? `ACTION REQUIRED · ${pendingApprovals} 项待审批操作` : 'ELEVATED LOAD · 资源接近预警线'
+        }
 
-          return h('div', { style: { display: 'grid', gap: '18px' } },
-            // Sandbox selector & runtime status strip
-            h('div', { className: 'ops-card', style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '12px' } },
-              h('div', { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px' } },
-                h('strong', null, '目标独立沙箱：'),
-                h('select', {
-                  className: 'ops-select',
-                  style: { width: 'auto', minWidth: '210px' },
-                  value: currentNode?.id || '',
-                  onChange: e => setSelectedSandboxId(e.target.value),
-                }, sandboxes.map(s => h('option', { key: s.id, value: s.id }, `${s.name} [${s.kind.toUpperCase()}]`))),
-                currentNode
-                  ? h('span', { className: 'ops-badge', 'data-tone': currentNode.online ? 'ok' : 'err' },
-                    currentNode.online
-                      ? `在线 · ${currentNode.snapshot?.runtime?.isolationKind || currentNode.kind} · ${currentNode.snapshot?.runtime?.hostname || ''}`
-                      : `离线 (${currentNode.error || '未启动沙箱守护进程'})`)
-                  : h('span', { className: 'ops-badge', 'data-tone': 'warn' }, '尚未配置启用的沙箱节点'),
-                h('span', { className: 'ops-badge', 'data-tone': 'info' }, `驾驶舱版本 v${cockpit.version} (${cockpit.actor})`),
-                h('span', { className: 'ops-badge' }, `准入模式: ${data?.settings?.admissionMode || 'observe'}`),
+        // Flatten model options for quick topbar selector
+        const currentModelValue = modelCatalog.cockpitModel?.mode === 'custom' && modelCatalog.cockpitModel?.provider && modelCatalog.cockpitModel?.model
+          ? `${modelCatalog.cockpitModel.provider}::${modelCatalog.cockpitModel.model}`
+          : 'default'
+        const defSel = modelCatalog.defaultSelection
+        const modelOptions = [
+          {
+            value: 'default',
+            label: defSel ? `跟随 DSH 默认 (${defSel.provider}/${defSel.model})` : '跟随 DSH 默认模型',
+          },
+        ]
+        for (const prov of modelCatalog.providers || []) {
+          for (const m of prov.models || []) {
+            modelOptions.push({
+              value: `${prov.id}::${m.id}`,
+              label: `${m.supportsImage ? '👁️ ' : ''}${prov.name} / ${m.name}`,
+            })
+          }
+        }
+
+        const onQuickModelChange = (val) => {
+          void handleAction('切换运维智能体驱动模型', async () => {
+            if (val === 'default') {
+              await callRpc('select-cockpit-model', { mode: 'default' })
+              return '已切换为跟随 DSH 全局默认模型'
+            }
+            const [provider, ...rest] = val.split('::')
+            const model = rest.join('::')
+            await callRpc('select-cockpit-model', { mode: 'custom', provider, model })
+            return `运维驾驶舱模型已切换为 ${provider}/${model}`
+          })
+        }
+
+        // ── TAB 1: SRE Monitoring Big-Screen ──────────────────────────────────
+        const renderScreenTab = () => {
+          const latencyTone = !currentNode?.online ? 'err' : (rttMs >= 600 ? 'err' : (rttMs >= 250 ? 'warn' : 'ok'))
+          const trafficConns = Number(metrics['golden.traffic_conns'] ?? 0)
+          const listenSocks = Number(metrics['net.listening_sockets'] ?? 0)
+          const rxKbps = Number(metrics['golden.traffic_rx_kbps'] ?? 0)
+          const txKbps = Number(metrics['golden.traffic_tx_kbps'] ?? 0)
+          const errTone = errorSignals > 0 ? 'err' : (pendingApprovals > 0 ? 'warn' : 'ok')
+          const satTone = satMax >= 90 ? 'err' : (satMax >= 75 ? 'warn' : 'ok')
+
+          const cpuPct = Number(metrics['cpu.load_pct'] ?? 0)
+          const memPct = Number(metrics['mem.used_pct'] ?? 0)
+          const diskPct = Number(metrics['disk.root_used_pct'] ?? 0)
+          const inodePct = Number(metrics['disk.root_inode_pct'] ?? 0)
+
+          const customWidgets = cockpit?.spec?.widgets || []
+          const allTickets = (data?.tickets || []).filter(tk => tk.status !== 'silent_ignored')
+          const visibleTickets = incidentFilter === 'active'
+            ? allTickets.filter(tk => tk.status !== 'resolved' || tk.diagnosis?.severity === 'critical' || tk.diagnosis?.severity === 'warning')
+            : allTickets
+          const feishuStream = data?.feishuMessages || []
+
+          return h('div', { style: { display: 'grid', gap: '16px' } },
+            // 1. SRE Four Golden Signals Hero Wall
+            h('section', { className: 'sre-golden-grid', 'aria-label': 'SRE 黄金四大指标' },
+              // Signal 1: Latency
+              h('div', { className: 'sre-golden-card', 'data-tone': latencyTone },
+                h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
+                  h('span', { className: 'sre-golden-label' }, '① LATENCY · 响应延迟'),
+                  h('span', { className: 'sre-badge', 'data-tone': latencyTone }, currentNode?.online ? 'RTT / Probe' : 'OFFLINE'),
+                ),
+                h('div', { className: 'sre-golden-hero' },
+                  h('div', { className: 'sre-golden-val' },
+                    currentNode?.online ? rttMs : '—',
+                    h('span', { className: 'sre-golden-unit' }, 'ms')),
+                  h(Sparkline, { points: history.map(p => p.latencyMs), tone: latencyTone }),
+                ),
+                h('div', { className: 'sre-submetrics' },
+                  h('span', null, `沙箱内探针耗时: ${metrics['golden.latency_ms'] ?? '—'} ms`),
+                  h('span', null, `运行时长: ${metrics['sys.uptime_hours'] ?? '—'} h`),
+                ),
               ),
-              h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '8px' } },
-                quickActions.map(qa => h('button', {
-                  key: qa.id,
-                  type: 'button',
-                  className: 'ops-btn',
-                  disabled: busy,
-                  onClick: () => handleAction(qa.label, async () => {
-                    const r = await callRpc('dispatch-ticket', { sandboxId: currentNode?.id, title: qa.prompt })
-                    return `已派发沙箱诊断工单 ${r.ticketId || ''}`
-                  }),
-                }, qa.label)),
-                h('button', {
-                  type: 'button',
-                  className: 'ops-btn ops-btn-primary',
-                  onClick: () => askDshSessionToEvolve(
-                    '请先调用 ops_cockpit_read 读取当前沙箱指标与驾驶舱配置，再调用 ops_memory_recall 检查运维铁律，针对当前监控盲区调用 ops_cockpit_evolve 帮我进化运维驾驶舱。',
-                  ),
-                }, t('askAgentEvolve')),
+
+              // Signal 2: Traffic
+              h('div', { className: 'sre-golden-card', 'data-tone': 'ok' },
+                h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
+                  h('span', { className: 'sre-golden-label' }, '② TRAFFIC · 流量与连接'),
+                  h('span', { className: 'sre-badge', 'data-tone': 'info' }, `监听 ${listenSocks} 端口`),
+                ),
+                h('div', { className: 'sre-golden-hero' },
+                  h('div', { className: 'sre-golden-val' },
+                    currentNode?.online ? trafficConns : '—',
+                    h('span', { className: 'sre-golden-unit' }, '活跃连接')),
+                  h(Sparkline, { points: history.map(p => p.trafficConns + p.listeningSockets), tone: 'ok' }),
+                ),
+                h('div', { className: 'sre-submetrics' },
+                  h('span', null, `↓ RX ${rxKbps} KB/s`),
+                  h('span', null, `↑ TX ${txKbps} KB/s`),
+                ),
+              ),
+
+              // Signal 3: Errors
+              h('div', { className: 'sre-golden-card', 'data-tone': errTone },
+                h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
+                  h('span', { className: 'sre-golden-label' }, '③ ERRORS · 异常与风险信号'),
+                  h('span', { className: 'sre-badge', 'data-tone': errTone },
+                    errorSignals === 0 ? '0 异常错误' : `${errorSignals} 项异常`),
+                ),
+                h('div', { className: 'sre-golden-hero' },
+                  h('div', { className: 'sre-golden-val' },
+                    currentNode?.online ? errorSignals : '—',
+                    h('span', { className: 'sre-golden-unit' }, '错误信号')),
+                  h(Sparkline, { points: history.map(p => p.errors), tone: errTone }),
+                ),
+                h('div', { className: 'sre-submetrics' },
+                  h('span', null, `僵尸进程: ${metrics['errors.zombie_procs'] ?? 0}`),
+                  h('span', null, `失败探针: ${metrics['errors.failed_probes'] ?? 0}`),
+                  h('span', null, `挂起审批: ${pendingApprovals}`),
+                ),
+              ),
+
+              // Signal 4: Saturation
+              h('div', { className: 'sre-golden-card', 'data-tone': satTone },
+                h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
+                  h('span', { className: 'sre-golden-label' }, '④ SATURATION · 资源饱和度'),
+                  h('span', { className: 'sre-badge', 'data-tone': satTone }, `峰值 ${satMax}%`),
+                ),
+                h('div', { className: 'sre-mini-bars' },
+                  [
+                    { label: 'CPU', val: cpuPct, warn: 75, crit: 90 },
+                    { label: '内存', val: memPct, warn: 80, crit: 92 },
+                    { label: '磁盘', val: diskPct, warn: 80, crit: 90 },
+                    { label: 'Inode', val: inodePct, warn: 75, crit: 90 },
+                  ].map(row => h('div', { key: row.label, className: 'sre-mini-bar-row' },
+                    h('span', { className: 'sre-muted' }, row.label),
+                    h('div', { className: 'sre-meter' },
+                      h('span', { style: { width: `${Math.min(100, Math.max(2, row.val))}%`, background: meterColor(row.val, row.warn, row.crit) } })),
+                    h('span', { className: 'sre-mono', style: { textAlign: 'right' } }, `${row.val}%`),
+                  )),
+                ),
               ),
             ),
 
-            // Agent-defined metric widgets grid
-            h('div', { className: 'ops-grid-widgets' },
-              widgets.map((w) => {
-                const rawVal = currentNode?.snapshot?.metrics?.[w.metricKey]
-                  ?? currentNode?.snapshot?.customProbes?.[w.metricKey]?.value
-                const numVal = typeof rawVal === 'number' ? rawVal : null
-                let tone = 'ok'
-                if (numVal !== null && typeof w.critThreshold === 'number' && numVal >= w.critThreshold) tone = 'err'
-                else if (numVal !== null && typeof w.warnThreshold === 'number' && numVal >= w.warnThreshold) tone = 'warn'
-                const barPct = numVal !== null
-                  ? Math.max(4, Math.min(100, w.unit === '%' ? numVal : (w.critThreshold ? (numVal / w.critThreshold) * 100 : 35)))
-                  : 0
-                const barColor = tone === 'err'
-                  ? 'var(--dsw-alias-state-error-primary)'
-                  : (tone === 'warn' ? 'var(--dsw-alias-state-warn-primary)' : 'var(--dsw-alias-state-success-primary)')
-
-                return h('div', { key: w.id, className: 'ops-card' },
-                  h('div', { className: 'ops-widget-top' },
-                    h('div', null,
-                      h('strong', { style: { fontSize: '13px' } }, w.title),
-                      h('div', { className: 'ops-muted', style: { fontSize: '11px' } }, `${w.metricKey} · 由 ${w.definedBy || 'agent'} 定义`),
+            // 2. Agent-Defined & Self-Evolving Watchboard Strip
+            h('section', { className: 'sre-panel' },
+              h('div', { className: 'sre-panel-head' },
+                h('div', { className: 'sre-panel-title' },
+                  h('span', null, '🧭 智能体盯盘探针矩阵'),
+                  h('span', { className: 'sre-badge', 'data-tone': 'info' }, `大屏版本 v${cockpit?.version || 1}`),
+                  h('span', { className: 'sre-muted' }, '（智能体发现监控盲区时会自动新增探针卡片，人类可锁定或回滚）'),
+                ),
+                h('button', {
+                  type: 'button',
+                  className: 'sre-btn',
+                  onClick: () => setShowHistoryStrip(!showHistoryStrip),
+                }, showHistoryStrip ? '收起版本记录' : `版本回滚 (${(data?.cockpitHistory || []).length})`),
+              ),
+              h('div', { className: 'sre-watch-grid' },
+                customWidgets.map((w) => {
+                  const rawVal = metrics[w.metricKey] ?? currentNode?.snapshot?.customProbes?.[w.metricKey]?.value
+                  const num = typeof rawVal === 'number' ? rawVal : null
+                  let tone = 'ok'
+                  if (num !== null && typeof w.critThreshold === 'number' && num >= w.critThreshold) tone = 'err'
+                  else if (num !== null && typeof w.warnThreshold === 'number' && num >= w.warnThreshold) tone = 'warn'
+                  return h('div', {
+                    key: w.id,
+                    style: {
+                      padding: '10px 12px',
+                      borderRadius: '8px',
+                      border: '0.5px solid var(--dsw-alias-border-l1)',
+                      background: 'var(--dsw-alias-bg-base)',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '8px',
+                    },
+                  },
+                  h('div', { style: { minWidth: 0 } },
+                    h('div', { style: { fontSize: '12px', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '5px' } },
+                      h('span', null, w.title),
+                      w.definedBy === 'agent' ? h('span', { className: 'sre-badge', 'data-tone': 'info' }, 'AI自进化') : null,
                     ),
+                    h('div', { className: 'sre-muted', style: { fontSize: '11px' } },
+                      `${w.metricKey}${w.warnThreshold !== null ? ` · 阈值 ${w.warnThreshold}/${w.critThreshold ?? '-'}` : ''}`),
+                  ),
+                  h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } },
+                    h('span', { className: 'sre-badge', 'data-tone': tone, style: { fontSize: '13px', fontWeight: 600, padding: '3px 8px' } },
+                      rawVal !== undefined && rawVal !== null ? `${rawVal}${w.unit || ''}` : 'N/A'),
                     h('button', {
                       type: 'button',
-                      className: 'ops-btn',
-                      style: { padding: '3px 7px', fontSize: '11px' },
-                      title: w.lockedByHuman ? '已锁定，防止 Agent 覆盖' : '允许 Agent 自由演进此组件',
-                      onClick: () => handleAction('切换面板锁定状态', async () => {
+                      className: 'sre-btn',
+                      style: { padding: '3px 6px', fontSize: '11px' },
+                      title: w.lockedByHuman ? '已锁定，点击解锁' : '锁定防止 AI 覆盖',
+                      disabled: busy,
+                      onClick: () => handleAction(w.lockedByHuman ? '解锁指标卡' : '锁定指标卡', async () => {
                         await callRpc('evolve-cockpit', {
-                          rationale: `${w.lockedByHuman ? '解锁' : '锁定'}驾驶舱组件 ${w.title}`,
+                          rationale: `${w.lockedByHuman ? '解锁' : '锁定'}指标卡 ${w.title}`,
                           operations: [{ kind: 'toggle_lock_widget', widgetId: w.id, locked: !w.lockedByHuman }],
                         })
-                        return w.lockedByHuman ? `已解锁「${w.title}」` : `已锁定「${w.title}」，禁止 Agent 覆盖`
                       }),
-                    }, w.lockedByHuman ? '已锁定' : '可进化'),
-                  ),
-                  h('div', { className: 'ops-widget-val' },
-                    rawVal !== undefined && rawVal !== null ? String(rawVal) : '—',
-                    w.unit ? h('span', null, w.unit) : null,
-                  ),
-                  h('div', { className: 'ops-meter' },
-                    h('span', { style: { width: `${barPct}%`, background: barColor } }),
-                  ),
-                  h('div', { className: 'ops-muted', style: { marginTop: '8px', fontSize: '11px', display: 'flex', justifyContent: 'space-between' } },
-                    h('span', null, w.description || '实时沙箱探针指标'),
-                    (w.warnThreshold !== null || w.critThreshold !== null)
-                      ? h('span', null, `阈值 ${w.warnThreshold ?? '-'} / ${w.critThreshold ?? '-'}`)
-                      : null,
-                  ),
-                )
-              }),
-            ),
-
-            (() => {
-              const tu = data?.tokenUsageToday
-              if (!tu) return null
-              return h('div', { className: 'ops-card' },
-                h('div', { className: 'ops-section-title', style: { marginBottom: '10px' } },
-                  h('span', null, '今日模型 Token 消耗（仅运维驾驶舱自身调用）'),
-                  h('span', { className: 'ops-badge', 'data-tone': 'info' }, `${tu.date} · ${tu.events} 次调用`),
-                ),
-                h('div', { className: 'ops-grid-widgets', style: { marginBottom: '10px' } },
-                  [
-                    ['总 Token', tu.totalTokens, 'input+output+cache'],
-                    ['输入 Token', tu.inputTokens, '非缓存输入'],
-                    ['输出 Token', tu.outputTokens, '模型生成'],
-                    ['缓存读 Token', tu.cacheReadTokens, 'cacheRead'],
-                    ['WorkBuddy 积分', tu.workbuddyCredits, '按 provider 上报'],
-                  ].map(([label, val, sub]) => h('div', { key: label, className: 'ops-card', style: { padding: '10px 12px' } },
-                    h('div', { className: 'ops-muted', style: { fontSize: '11px' } }, label),
-                    h('div', { className: 'ops-widget-val', style: { fontSize: '18px', margin: '2px 0' } },
-                      typeof val === 'number' ? val.toLocaleString('en-US') : String(val ?? '—')),
-                    h('div', { className: 'ops-muted', style: { fontSize: '10.5px' } }, sub),
-                  )),
-                ),
-                (tu.byModel || []).length > 0 ? h('div', { className: 'ops-list' },
-                  tu.byModel.map(m => h('div', { key: `${m.provider}/${m.model}`, className: 'ops-list-item' },
-                    h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' } },
-                      h('strong', null, `${m.provider} / ${m.model}`),
-                      h('span', { className: 'ops-badge' }, `${m.calls} 次 · ${m.totalTokens.toLocaleString('en-US')} tokens · ${m.workbuddyCredits} 积分`),
-                    ),
-                    h('div', { className: 'ops-muted', style: { fontSize: '11px', marginTop: '4px' } },
-                      `输入 ${m.inputTokens.toLocaleString('en-US')} · 输出 ${m.outputTokens.toLocaleString('en-US')} · 缓存读 ${m.cacheReadTokens.toLocaleString('en-US')}`),
-                  )),
-                ) : null,
-                h('div', { className: 'ops-muted', style: { fontSize: '11px', marginTop: '8px' } },
-                  `统计范围：${tu.date} 本地日（${tu.dayStartIso} 起）· 仅驾驶舱自身的模型调用（需求识别 + 沙箱排障），不含其它 DSH 会话 · 累计耗时 ${(tu.durationMs / 1000).toFixed(1)}s`),
-              )
-            })(),
-
-            // Manual sandbox task dispatch bar
-            h('div', { className: 'ops-card', style: { display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' } },
-              h('input', {
-                className: 'ops-input',
-                style: { flex: 1, minWidth: '240px' },
-                placeholder: '直接向独立沙箱运维 Agent 下达排障任务（例如：排查 /var/log 日志暴涨并评估是否需要在驾驶舱增加日志探针）...',
-                value: manualPrompt,
-                onChange: e => setManualPrompt(e.target.value),
-              }),
-              h('button', {
-                type: 'button',
-                className: 'ops-btn ops-btn-primary',
-                disabled: busy || !manualPrompt.trim(),
-                onClick: () => handleAction('派发沙箱排障工单', async () => {
-                  const text = manualPrompt.trim()
-                  setManualPrompt('')
-                  const r = await callRpc('dispatch-ticket', { sandboxId: currentNode?.id, title: text })
-                  return `工单 ${r.ticketId} 已在沙箱完成诊断（必要时已自动进化驾驶舱或提交审批）`
+                    }, w.lockedByHuman ? '🔒' : '🔓'),
+                  ))
                 }),
-              }, '派发至独立沙箱 Agent'),
+              ),
+              showHistoryStrip ? h('div', { style: { marginTop: '12px', paddingTop: '10px', borderTop: '0.5px solid var(--dsw-alias-border-l1)', display: 'grid', gap: '6px' } },
+                (data?.cockpitHistory || []).slice(0, 6).map(rev => h('div', {
+                  key: rev.version,
+                  style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', gap: '8px' },
+                },
+                h('span', null, h('strong', null, `v${rev.version}`), ` (${rev.actor}) — ${rev.rationale}`),
+                rev.version !== cockpit?.version
+                  ? h('button', {
+                      type: 'button',
+                      className: 'sre-btn',
+                      style: { padding: '2px 8px', fontSize: '11px' },
+                      disabled: busy,
+                      onClick: () => handleAction(`回滚大屏至 v${rev.version}`, async () => {
+                        await callRpc('rollback-cockpit', { targetVersion: rev.version })
+                        return `已回滚监控大屏至 v${rev.version}`
+                      }),
+                    }, '回滚至此版')
+                  : h('span', { className: 'sre-badge', 'data-tone': 'ok' }, '当前版本'))),
+              ) : null,
             ),
 
-            // Two-column bottom: Tickets Feed + Cockpit Evolution Version Timeline
-            h('div', { className: 'ops-two-col' },
-              h('div', { className: 'ops-card' },
-                h('h2', { className: 'ops-section-title' },
-                  h('span', null, '主动运维工单流 (Router → Sandbox Worker)'),
-                  h('span', { className: 'ops-badge' }, `${(data?.tickets || []).length} 条`),
-                ),
-                h('div', { className: 'ops-list' },
-                  (data?.tickets || []).length === 0
-                    ? h('div', { className: 'ops-muted' }, '暂无工单记录。可点击上方「模拟告警演练」或通过飞书 @机器人 触发。')
-                    : (data?.tickets || []).slice(0, 8).map(tk => h('div', { key: tk.id, className: 'ops-list-item' },
-                      h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', alignItems: 'center' } },
-                        h('strong', null, `[${tk.source}] ${tk.title}`),
-                        h('div', { style: { display: 'flex', gap: '6px', alignItems: 'center' } },
-                          h('span', {
-                            className: 'ops-badge',
-                            'data-tone': tk.status === 'resolved' ? 'ok' : (tk.status === 'awaiting_approval' || tk.status === 'awaiting_clarification' ? 'warn' : 'info'),
-                          }, `${tk.status} · ${tk.requestStrength}`),
-                          h('button', {
-                            type: 'button',
-                            className: 'ops-btn',
-                            style: { padding: '2px 7px', fontSize: '11px' },
-                            disabled: busy,
-                            onClick: () => handleAction(`导出工单 ${tk.id} 事后复盘`, async () => {
-                              const pm = await callRpc('export-postmortem', { ticketId: tk.id })
-                              setPostmortemPreview(pm)
-                              return `工单 ${tk.id} 全链路复盘材料已导出（凭据扫描：${pm.secretScan?.clean ? '零明文通过' : '告警'}）`
-                            }),
-                          }, '📑 导出复盘'),
-                        ),
-                      ),
-                      tk.diagnosis?.clarifyQuestion
-                        ? h('div', { style: { marginTop: '6px', fontSize: '12px', color: 'var(--dsw-alias-state-warn-primary)' } },
-                          `🤔 待澄清追问：${tk.diagnosis.clarifyQuestion}`)
-                        : null,
-                      tk.diagnosis?.rootCause
-                        ? h('div', { style: { marginTop: '6px', fontSize: '12px' } }, `根因：${tk.diagnosis.rootCause}`)
-                        : (tk.diagnosis?.note ? h('div', { className: 'ops-muted', style: { marginTop: '6px' } }, tk.diagnosis.note) : null),
-                      (tk.tokenUsage || (tk.diagnosis?.executedSteps?.length > 0))
-                        ? h('div', { className: 'ops-muted', style: { marginTop: '5px', fontSize: '11px', display: 'flex', flexWrap: 'wrap', gap: '10px' } },
-                          tk.diagnosis?.executedSteps?.length > 0
-                            ? h('span', null, `🔎 ${tk.diagnosis.executedSteps.length} 步只读取证`)
-                            : null,
-                          tk.tokenUsage
-                            ? h('span', null, `🧮 本单 ${tk.tokenUsage.totalTokens.toLocaleString('en-US')} tokens (${tk.tokenUsage.calls} 次模型调用)`)
-                            : null,
-                          tk.diagnosis?.evidenceFile
-                            ? h('span', { className: 'ops-code', style: { fontSize: '10.5px' } }, '已归档脱敏证据')
-                            : null)
-                        : null,
-                      tk.diagnosis?.evolvedCockpitVersion
-                        ? h('div', { style: { marginTop: '4px', fontSize: '11.5px', color: 'var(--dsw-alias-link)' } },
-                          `✨ 该工单触发了驾驶舱自动进化至 v${tk.diagnosis.evolvedCockpitVersion}`)
-                        : null,
-                    )),
-                ),
-                postmortemPreview ? h('div', { style: { marginTop: '12px', borderTop: '0.5px solid var(--dsw-alias-border-l1)', paddingTop: '10px' } },
-                  h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' } },
-                    h('strong', { style: { fontSize: '12px' } }, `📑 事后复盘预览 (${postmortemPreview.bundle?.ticketId})`),
-                    h('button', { type: 'button', className: 'ops-btn', style: { padding: '2px 7px', fontSize: '11px' }, onClick: () => setPostmortemPreview(null) }, '收起'),
+            // 3. Split War-Room: Active Incidents & On-Call Triage (Left) + Live Feishu Chat Stream (Right)
+            h('div', { className: 'sre-warroom' },
+              // LEFT: Active Incidents & Triage Board
+              h('section', { className: 'sre-panel' },
+                h('div', { className: 'sre-panel-head' },
+                  h('div', { className: 'sre-panel-title' },
+                    h('span', null, '🚨 当前故障与运维处置工作台'),
+                    h('span', { className: 'sre-badge', 'data-tone': data?.activeIncidentsCount > 0 ? 'err' : 'ok' },
+                      data?.activeIncidentsCount > 0 ? `${data.activeIncidentsCount} 活跃` : '无活跃故障'),
                   ),
-                  h('pre', { className: 'ops-code', style: { padding: '10px', whiteSpace: 'pre-wrap', maxHeight: '260px', overflow: 'auto' } },
-                    postmortemPreview.markdown),
-                ) : null,
-              ),
-
-              h('div', { className: 'ops-card' },
-                h('h2', { className: 'ops-section-title' },
-                  h('span', null, '驾驶舱自演进历史与自定义 L0 探针'),
-                  h('span', { className: 'ops-badge', 'data-tone': 'info' }, `${probes.length} 个自定义探针`),
-                ),
-                probes.length > 0 ? h('div', { className: 'ops-list', style: { marginBottom: '14px' } },
-                  probes.map(p => h('div', { key: p.id, className: 'ops-list-item' },
-                    h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '8px' } },
-                      h('strong', { style: { fontSize: '12px' } }, p.name),
-                      h('span', { className: 'ops-code' }, p.id),
-                    ),
-                    h('div', { className: 'ops-muted', style: { marginTop: '4px' } },
-                      '只读命令：', h('span', { className: 'ops-code' }, p.command)),
-                  )),
-                ) : null,
-                h('div', { className: 'ops-list' },
-                  (data?.cockpitHistory || []).map(rev => h('div', { key: rev.version, className: 'ops-list-item' },
-                    h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' } },
-                      h('span', null,
-                        h('strong', null, `v${rev.version}`),
-                        ` · ${rev.actor} · `,
-                        h('span', { className: 'ops-muted' }, String(rev.created_at || '').slice(0, 19).replace('T', ' ')),
-                      ),
-                      rev.version !== cockpit.version
-                        ? h('button', {
-                          type: 'button',
-                          className: 'ops-btn',
-                          style: { padding: '2px 8px', fontSize: '11px' },
-                          disabled: busy,
-                          onClick: () => handleAction(`回滚至 v${rev.version}`, async () => {
-                            const r = await callRpc('rollback-cockpit', { targetVersion: rev.version })
-                            return `已回滚并生成新头部版本 v${r.version}`
-                          }),
-                        }, '回滚至此版')
-                        : h('span', { className: 'ops-badge', 'data-tone': 'ok' }, '当前生效'),
-                    ),
-                    h('div', { className: 'ops-muted', style: { marginTop: '4px' } }, rev.rationale),
-                  )),
-                ),
-              ),
-            ),
-          )
-        }
-
-        const renderLearningTab = () => {
-          const learning = data?.learning || { envFacts: [], cases: [], runbooks: [] }
-          return h('div', { style: { display: 'grid', gap: '18px' } },
-            h('div', { className: 'ops-card' },
-              h('h2', { className: 'ops-section-title' },
-                h('span', null, '向运维 Agent 现场教学 / 录入纠偏经验'),
-                h('span', { className: 'ops-muted' }, '也可在 DSH 对话中直接口头指导 Agent，或在飞书发送 /teach <规则>'),
-              ),
-              h('div', { style: { display: 'grid', gap: '12px' } },
-                h('div', { className: 'ops-field', style: { maxWidth: '340px' } },
-                  h('label', null, '知识沉淀类型'),
-                  h('select', {
-                    className: 'ops-select',
-                    value: learnKind,
-                    onChange: e => setLearnKind(e.target.value),
-                  },
-                  h('option', { value: 'env_fact' }, '环境拓扑事实 / 运维禁忌铁律 (立即注入系统提示词与沙箱)'),
-                  h('option', { value: 'case_lesson' }, '故障排障纠偏案例 (遇到相似告警自动召回)'),
-                  h('option', { value: 'draft_runbook' }, '标准应急预案 SOP Runbook (自动绑定 L0 诊断步骤)'),
+                  h('div', { style: { display: 'flex', gap: '6px' } },
+                    h('button', {
+                      type: 'button',
+                      className: `sre-btn ${incidentFilter === 'active' ? 'sre-btn-primary' : ''}`,
+                      style: { padding: '3px 9px', fontSize: '11.5px' },
+                      onClick: () => setIncidentFilter('active'),
+                    }, '仅看活跃/告警'),
+                    h('button', {
+                      type: 'button',
+                      className: `sre-btn ${incidentFilter === 'all' ? 'sre-btn-primary' : ''}`,
+                      style: { padding: '3px 9px', fontSize: '11.5px' },
+                      onClick: () => setIncidentFilter('all'),
+                    }, `全部记录 (${allTickets.length})`),
                   ),
                 ),
-                learnKind === 'env_fact' && h('div', { className: 'ops-field' },
-                  h('label', null, '运维铁律或环境拓扑说明'),
-                  h('textarea', {
-                    className: 'ops-textarea',
-                    placeholder: '例如：生产核心网关每周二 20:00-22:00 为发版窗口；遇到 502 先检查 upstream 连接池，严禁直接重启主 Nginx。',
-                    value: learnForm.ruleText,
-                    onChange: e => setLearnForm({ ...learnForm, ruleText: e.target.value }),
+
+                // Quick manual SRE command bar
+                h('div', { style: { display: 'flex', gap: '8px', marginBottom: '12px' } },
+                  h('input', {
+                    className: 'sre-input',
+                    placeholder: '直接向运维智能体下达排查或变更任务（支持自由推理、取证与按需创建 DSH 会话）...',
+                    value: manualPrompt,
+                    onChange: e => setManualPrompt(e.target.value),
+                    onKeyDown: (e) => {
+                      if (e.key === 'Enter' && manualPrompt.trim() && !busy) {
+                        const text = manualPrompt.trim()
+                        setManualPrompt('')
+                        void handleAction('派发运维智能体任务', async () => {
+                          const r = await callRpc('dispatch-ticket', { sandboxId: currentNode?.id, title: text })
+                          return `运维单 ${r.ticketId} 已派发处理`
+                        })
+                      }
+                    },
                   }),
-                ),
-                learnKind === 'case_lesson' && h('div', { className: 'ops-form-grid' },
-                  h('div', { className: 'ops-field' },
-                    h('label', null, '故障现象 / 告警关键词'),
-                    h('input', {
-                      className: 'ops-input',
-                      placeholder: '例如：Redis 连接超时 / 内存突增',
-                      value: learnForm.symptom,
-                      onChange: e => setLearnForm({ ...learnForm, symptom: e.target.value }),
-                    }),
-                  ),
-                  h('div', { className: 'ops-field' },
-                    h('label', null, '真实根因'),
-                    h('input', {
-                      className: 'ops-input',
-                      placeholder: '例如：批处理消费者未释放短连接',
-                      value: learnForm.rootCause,
-                      onChange: e => setLearnForm({ ...learnForm, rootCause: e.target.value }),
-                    }),
-                  ),
-                  h('div', { className: 'ops-field', style: { gridColumn: '1 / -1' } },
-                    h('label', null, '人类纠偏指导（告诉 Agent 下次该怎么做）'),
-                    h('textarea', {
-                      className: 'ops-textarea',
-                      placeholder: '例如：不要一上来就扩容内存，先检查客户端连接数分布并限制批处理并发。',
-                      value: learnForm.humanCorrection,
-                      onChange: e => setLearnForm({ ...learnForm, humanCorrection: e.target.value }),
-                    }),
-                  ),
-                ),
-                learnKind === 'draft_runbook' && h('div', { className: 'ops-form-grid' },
-                  h('div', { className: 'ops-field' },
-                    h('label', null, 'SOP 预案标题'),
-                    h('input', {
-                      className: 'ops-input',
-                      placeholder: '例如：Systemd 日志膨胀自动取证与轮转 SOP',
-                      value: learnForm.title,
-                      onChange: e => setLearnForm({ ...learnForm, title: e.target.value }),
-                    }),
-                  ),
-                  h('div', { className: 'ops-field' },
-                    h('label', null, '触发匹配词（逗号分隔）'),
-                    h('input', {
-                      className: 'ops-input',
-                      placeholder: 'journal,日志,disk,磁盘',
-                      value: learnForm.triggerPattern,
-                      onChange: e => setLearnForm({ ...learnForm, triggerPattern: e.target.value }),
-                    }),
-                  ),
-                  h('div', { className: 'ops-field' },
-                    h('label', null, '自动执行的 L0 只读诊断命令（每行一条）'),
-                    h('textarea', {
-                      className: 'ops-textarea',
-                      value: learnForm.diagnosticCommands,
-                      onChange: e => setLearnForm({ ...learnForm, diagnosticCommands: e.target.value }),
-                    }),
-                  ),
-                  h('div', { className: 'ops-field' },
-                    h('label', null, '建议处置/恢复命令（受 L1/L2 门禁约束）'),
-                    h('input', {
-                      className: 'ops-input',
-                      placeholder: '例如：journalctl --vacuum-size=500M',
-                      value: learnForm.remediationCommand,
-                      onChange: e => setLearnForm({ ...learnForm, remediationCommand: e.target.value }),
-                    }),
-                  ),
-                ),
-                h('div', null,
                   h('button', {
                     type: 'button',
-                    className: 'ops-btn ops-btn-primary',
-                    disabled: busy,
-                    onClick: () => handleAction('保存教学经验', async () => {
-                      await callRpc('record-learning', {
-                        kind: learnKind,
-                        ...learnForm,
-                        diagnosticCommands: learnForm.diagnosticCommands.split('\n').map(s => s.trim()).filter(Boolean),
+                    className: 'sre-btn sre-btn-primary',
+                    disabled: busy || !manualPrompt.trim(),
+                    onClick: () => {
+                      const text = manualPrompt.trim()
+                      setManualPrompt('')
+                      void handleAction('派发运维智能体任务', async () => {
+                        const r = await callRpc('dispatch-ticket', { sandboxId: currentNode?.id, title: text })
+                        return `运维单 ${r.ticketId} 已派发处理`
                       })
-                      setLearnForm({
-                        ...learnForm,
-                        ruleText: '',
-                        symptom: '',
-                        rootCause: '',
-                        humanCorrection: '',
-                        title: '',
-                        triggerPattern: '',
-                        remediationCommand: '',
-                      })
-                      return '人类教学经验已写入持久化记忆库并即时生效'
+                    },
+                  }, '立即派发'),
+                ),
+
+                postmortemPreview ? h('div', {
+                  style: {
+                    marginBottom: '12px',
+                    padding: '10px 12px',
+                    borderRadius: '8px',
+                    border: '0.5px solid var(--dsw-alias-link)',
+                    background: 'var(--dsw-alias-bg-base)',
+                  },
+                },
+                h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' } },
+                  h('strong', { style: { fontSize: '12px' } }, `📑 事后复盘报告 (${postmortemPreview.bundle?.ticketId})`),
+                  h('button', { type: 'button', className: 'sre-btn', style: { padding: '2px 8px', fontSize: '11px' }, onClick: () => setPostmortemPreview(null) }, '关闭预览'),
+                ),
+                h('pre', { className: 'sre-code', style: { padding: '10px', whiteSpace: 'pre-wrap', maxHeight: '240px', overflow: 'auto', margin: 0 } },
+                  postmortemPreview.markdown)) : null,
+
+                h('div', { className: 'sre-incident-list' },
+                  visibleTickets.length === 0
+                    ? h('div', { className: 'sre-muted', style: { padding: '20px 8px', textAlign: 'center' } },
+                      incidentFilter === 'active'
+                        ? '🟢 当前无活跃故障或待办告警。点击右上角「全部记录」可查看历史已闭环运维单。'
+                        : '暂无运维单记录。在飞书群发消息/截图或点击右上角「演练告警」即可实时联动。')
+                    : visibleTickets.slice(0, 12).map((tk) => {
+                      const sev = tk.diagnosis?.severity || (tk.status === 'awaiting_approval' ? 'warning' : 'normal')
+                      const sevLabel = sev === 'critical' ? 'P0 CRITICAL' : (sev === 'warning' ? 'P1 WARNING' : 'INFO')
+                      const sevTone = sev === 'critical' ? 'err' : (sev === 'warning' ? 'warn' : 'ok')
+                      const linkedApproval = tk.diagnosis?.approvalId ? approvalsById[tk.diagnosis.approvalId] : null
+                      const steps = tk.diagnosis?.executedSteps || []
+                      const isExpanded = Boolean(expandedTickets[tk.id])
+
+                      return h('div', { key: tk.id, className: 'sre-incident-card', 'data-sev': sev },
+                        // Top metadata line
+                        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', flexWrap: 'wrap' } },
+                          h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' } },
+                            h('span', { className: 'sre-badge', 'data-tone': sevTone }, sevLabel),
+                            h('strong', { style: { fontSize: '13px' } }, tk.title),
+                          ),
+                          h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px' } },
+                            h('span', {
+                              className: 'sre-badge',
+                              'data-tone': tk.status === 'resolved' ? 'ok' : (tk.status === 'awaiting_approval' ? 'warn' : 'info'),
+                            }, tk.status),
+                            h('span', { className: 'sre-muted sre-mono', style: { fontSize: '11px' } },
+                              `${tk.source} · ${String(tk.createdAt || '').slice(11, 19)}`),
+                          ),
+                        ),
+
+                        // Root cause / AI response
+                        tk.diagnosis?.rootCause
+                          ? h('div', { style: { fontSize: '12.5px', whiteSpace: 'pre-wrap' } }, tk.diagnosis.rootCause)
+                          : (tk.diagnosis?.note ? h('div', { className: 'sre-muted' }, tk.diagnosis.note) : null),
+
+                        // Inline Human Approval Bar right inside the incident card!
+                        linkedApproval && (linkedApproval.status === 'pending' || linkedApproval.status === 'awaiting_second_approver')
+                          ? h('div', { className: 'sre-approval-inline' },
+                            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', flexWrap: 'wrap' } },
+                              h('strong', { style: { fontSize: '12px' } },
+                                linkedApproval.requireFourEyes
+                                  ? `🔒 防锁死双人四眼护栏 (${(linkedApproval.confirmations || []).length}/2 已签)`
+                                  : `🛡️ 待批准执行受控变更 (${linkedApproval.riskTier})`),
+                              h('span', { className: 'sre-code' }, linkedApproval.id),
+                            ),
+                            h('div', { className: 'sre-code', style: { padding: '6px 8px' } }, linkedApproval.command),
+                            linkedApproval.blastRadius
+                              ? h('div', { className: 'sre-muted', style: { fontSize: '11px' } }, `影响范围：${linkedApproval.blastRadius}`)
+                              : null,
+                            h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' } },
+                              h('input', {
+                                className: 'sre-input',
+                                style: { flex: '1 1 180px' },
+                                placeholder: '可选：审批备注或驳回指点意见（智能体将即时读取续跑）',
+                                value: approvalNotes[linkedApproval.id] || '',
+                                onChange: e => setApprovalNotes({ ...approvalNotes, [linkedApproval.id]: e.target.value }),
+                              }),
+                              h('button', {
+                                type: 'button',
+                                className: 'sre-btn sre-btn-success',
+                                disabled: busy,
+                                onClick: () => handleAction('批准执行指令', async () => {
+                                  const r = await callRpc('decide-approval', {
+                                    approvalId: linkedApproval.id,
+                                    decision: 'approve',
+                                    comment: approvalNotes[linkedApproval.id] || '',
+                                  })
+                                  return r.message
+                                }),
+                              }, '✅ 批准放行'),
+                              h('button', {
+                                type: 'button',
+                                className: 'sre-btn sre-btn-danger',
+                                disabled: busy,
+                                onClick: () => handleAction('驳回指令并指点智能体', async () => {
+                                  const r = await callRpc('decide-approval', {
+                                    approvalId: linkedApproval.id,
+                                    decision: 'reject',
+                                    comment: approvalNotes[linkedApproval.id] || '',
+                                  })
+                                  return r.message
+                                }),
+                              }, '✖ 驳回'),
+                            ),
+                          )
+                          : null,
+
+                        // Collapsible L0 Evidence Trail
+                        isExpanded && steps.length > 0
+                          ? h('div', { style: { padding: '8px 10px', borderRadius: '7px', background: 'var(--dsw-alias-bg-layer-1)', display: 'grid', gap: '4px' } },
+                            steps.map((s, idx) => h('div', { key: idx, className: 'sre-mono', style: { fontSize: '11px' } },
+                              `${s.ok === false ? '✕' : '✓'} ${s.command} → ${String(s.stdout || '').slice(0, 120)}`)))
+                          : null,
+
+                        // Bottom Action & Telemetry Bar (with 1-click DSH Independent Ops Conversation Jump!)
+                        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', paddingTop: '4px', borderTop: '0.5px solid var(--dsw-alias-border-l1)' } },
+                          h('div', { className: 'sre-muted', style: { fontSize: '11px', display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' } },
+                            h('span', { className: 'sre-mono' }, tk.id),
+                            tk.diagnosis?.model ? h('span', null, `🤖 ${tk.diagnosis.model}`) : null,
+                            tk.tokenUsage ? h('span', null, `${tk.tokenUsage.totalTokens.toLocaleString('en-US')} tok`) : null,
+                            tk.diagnosis?.evolvedCockpitVersion ? h('span', { style: { color: 'var(--dsw-alias-link)' } }, `✨ 进化大屏 → v${tk.diagnosis.evolvedCockpitVersion}`) : null,
+                          ),
+                          h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } },
+                            steps.length > 0
+                              ? h('button', {
+                                  type: 'button',
+                                  className: 'sre-btn',
+                                  style: { padding: '3px 8px', fontSize: '11px' },
+                                  onClick: () => setExpandedTickets({ ...expandedTickets, [tk.id]: !isExpanded }),
+                                }, isExpanded ? '收起证据' : `取证轨迹 (${steps.length})`)
+                              : null,
+                            h('button', {
+                              type: 'button',
+                              className: 'sre-btn',
+                              style: { padding: '3px 8px', fontSize: '11px' },
+                              disabled: busy,
+                              onClick: () => handleAction(`导出 ${tk.id} 复盘`, async () => {
+                                const pm = await callRpc('export-postmortem', { ticketId: tk.id })
+                                setPostmortemPreview(pm)
+                                return `已生成 ${tk.id} 脱敏复盘报告`
+                              }),
+                            }, '📑 复盘'),
+                            h('button', {
+                              type: 'button',
+                              className: 'sre-btn sre-btn-primary',
+                              style: { padding: '3px 9px', fontSize: '11.5px' },
+                              disabled: busy,
+                              onClick: () => void jumpToDshOpsSession({ ticketId: tk.id }),
+                            }, tk.dshSessionId ? '💬 打开 DSH 运维对话' : '💬 在独立目录开启 DSH 协同对话'),
+                          ),
+                        ),
+                      )
                     }),
-                  }, '沉淀至 Agent 记忆库'),
-                ),
-              ),
-            ),
-
-            h('div', { className: 'ops-two-col' },
-              h('div', { className: 'ops-card' },
-                h('h2', { className: 'ops-section-title' },
-                  h('span', null, 'SOP 应急预案库（含 Agent 提炼草稿转正）'),
-                  h('span', { className: 'ops-badge', 'data-tone': 'info' }, `${learning.runbooks.length} 个`),
-                ),
-                h('div', { className: 'ops-list' },
-                  learning.runbooks.map(rb => h('div', { key: rb.id, className: 'ops-list-item' },
-                    h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' } },
-                      h('strong', null, rb.title),
-                      h('div', { style: { display: 'flex', gap: '6px', alignItems: 'center' } },
-                        h('span', { className: 'ops-badge', 'data-tone': rb.status === 'verified' ? 'ok' : 'warn' },
-                          rb.status === 'verified' ? '已审核生效' : 'Agent草稿待审'),
-                        rb.status !== 'verified' ? h('button', {
-                          type: 'button',
-                          className: 'ops-btn ops-btn-primary',
-                          style: { padding: '2px 8px', fontSize: '11px' },
-                          onClick: () => handleAction('审核转正 SOP', async () => {
-                            await callRpc('promote-runbook', { runbookId: rb.id, status: 'verified' })
-                            return `预案《${rb.title}》已转正生效`
-                          }),
-                        }, '批准转正') : null,
-                      ),
-                    ),
-                    h('div', { className: 'ops-muted', style: { marginTop: '4px' } }, `触发词：${rb.triggerPattern} · 来源：${rb.author}`),
-                    h('div', { className: 'ops-muted', style: { marginTop: '4px' } },
-                      'L0 取证：', h('span', { className: 'ops-code' }, (rb.diagnosticCommands || []).join(' ; ') || '无')),
-                    rb.remediationCommand
-                      ? h('div', { className: 'ops-muted', style: { marginTop: '4px' } },
-                        '恢复指令：', h('span', { className: 'ops-code' }, rb.remediationCommand))
-                      : null,
-                  )),
                 ),
               ),
 
-              h('div', { className: 'ops-card' },
-                h('h2', { className: 'ops-section-title' },
-                  h('span', null, '已验证运维铁律 & 历史纠偏案例库'),
-                  h('span', { className: 'ops-badge', 'data-tone': 'ok' }, `${learning.envFacts.length + learning.cases.length} 条`),
+              // RIGHT: Live Feishu Group Conversation Stream (原始需求：群对话流实时展示与一键转 DSH 对话)
+              h('section', { className: 'sre-panel' },
+                h('div', { className: 'sre-panel-head' },
+                  h('div', { className: 'sre-panel-title' },
+                    h('span', null, '💬 飞书群实时对话流'),
+                    h('span', { className: 'sre-badge', 'data-tone': 'info' }, `${feishuStream.length} 条消息`),
+                  ),
+                  h('span', { className: 'sre-muted', style: { fontSize: '11px' } }, '群聊原话 / 截图 / 智能体回复实时同步'),
                 ),
-                h('div', { className: 'ops-list' },
-                  learning.envFacts.map(f => h('div', { key: f.id, className: 'ops-list-item' },
-                    h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' } },
-                      h('span', { className: 'ops-badge', 'data-tone': f.verified ? 'ok' : 'warn' },
-                        f.verified ? '铁律已生效' : '待人工确认'),
-                      !f.verified ? h('button', {
-                        type: 'button',
-                        className: 'ops-btn ops-btn-primary',
-                        style: { padding: '2px 8px', fontSize: '11px' },
-                        onClick: () => handleAction('确认环境铁律', async () => {
-                          await callRpc('verify-fact', { factId: f.id, verified: true })
-                          return '已确认为正式环境铁律'
-                        }),
-                      }, '确认生效') : h('span', { className: 'ops-muted' }, f.taughtBy),
-                    ),
-                    h('div', { style: { marginTop: '6px' } }, f.ruleText),
-                  )),
-                  learning.cases.map(c => h('div', { key: c.id, className: 'ops-list-item' },
-                    h('div', { style: { display: 'flex', justifyContent: 'space-between' } },
-                      h('strong', null, `案例：${c.symptom}`),
-                      h('span', { className: 'ops-badge' }, `召回 ${c.hitCount || 0} 次`),
-                    ),
-                    h('div', { style: { marginTop: '4px', fontSize: '12px' } }, `人类纠偏：${c.humanCorrection}`),
-                  )),
+
+                h('div', { className: 'sre-chat-feed' },
+                  feishuStream.length === 0
+                    ? h('div', { className: 'sre-muted', style: { padding: '26px 10px', textAlign: 'center' } },
+                      '等待飞书群消息流入… 接入飞书事件订阅后，群内的日常对话、报错截图与智能体回复卡片都会在此实时滚动呈现，且任意消息均可一键转入 DSH 独立工作区会话跟进。')
+                    : [...feishuStream].reverse().map((msg) => {
+                      const isBot = msg.direction === 'outbound'
+                      const actionBadge = isBot
+                        ? { text: '卡片回复', tone: 'info' }
+                        : (msg.agentAction === 'silent'
+                            ? { text: '静音跳过闲聊', tone: undefined }
+                            : (msg.agentAction === 'awaiting_approval'
+                                ? { text: '待人工审批', tone: 'warn' }
+                                : (msg.agentAction === 'command'
+                                    ? { text: '群指令', tone: 'info' }
+                                    : { text: '已介入处理', tone: 'ok' })))
+
+                      return h('div', { key: msg.id, className: 'sre-chat-item', 'data-dir': msg.direction },
+                        h('div', { className: 'sre-chat-meta' },
+                          h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px' } },
+                            h('span', { className: 'sre-avatar' }, isBot ? 'AI' : String(msg.senderName || 'U').slice(0, 2).toUpperCase()),
+                            h('strong', { style: { color: 'var(--dsw-alias-label-primary)', fontSize: '12px' } }, msg.senderName),
+                            msg.imageKeys?.length > 0
+                              ? h('span', { className: 'sre-badge', 'data-tone': 'info' }, `🖼️ ${msg.imageKeys.length} 张图片`)
+                              : null,
+                          ),
+                          h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px' } },
+                            h('span', { className: 'sre-badge', 'data-tone': actionBadge.tone }, actionBadge.text),
+                            h('span', { className: 'sre-mono' }, String(msg.createdAt || '').slice(11, 19)),
+                          ),
+                        ),
+                        h('div', { style: { fontSize: '12.5px', whiteSpace: 'pre-wrap', wordBreak: 'break-word' } }, msg.contentText),
+                        !isBot
+                          ? h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '2px' } },
+                            h('span', { className: 'sre-muted sre-mono', style: { fontSize: '10.5px' } },
+                              `${msg.chatId}${msg.ticketId ? ` → ${msg.ticketId}` : ''}`),
+                            h('button', {
+                              type: 'button',
+                              className: 'sre-btn',
+                              style: { padding: '2px 8px', fontSize: '11px' },
+                              disabled: busy,
+                              onClick: () => void jumpToDshOpsSession({
+                                ticketId: msg.ticketId || '',
+                                feishuRecordId: msg.id,
+                              }),
+                            }, msg.dshSessionId ? '💬 打开关联 DSH 对话' : '💬 转入 DSH 对话跟进'),
+                          )
+                          : null,
+                      )
+                    }),
                 ),
               ),
             ),
           )
         }
 
-        const renderOrchestrationTab = () => {
-          const tasks = data?.tasks || []
-          const targets = data?.targets || []
-          const targetFacts = data?.targetFacts || []
-          const pendingFacts = targetFacts.filter(f => f.status === 'candidate' || f.status === 'conflict')
+        // ── TAB 2: Orthogonal Guardrails, Approvals & Hash-Chain Audit ────────
+        const renderGuardrailsTab = () => {
+          const approvals = data?.approvals || []
+          const chainStatus = data?.auditChainStatus || { valid: true, totalEvents: 0 }
+          const lifecycleEvents = data?.lifecycleEvents || []
 
-          return h('div', { className: 'ops-two-col' },
-            h('div', { className: 'ops-card' },
-              h('h2', { className: 'ops-section-title' },
-                h('span', null, '多步任务编排、阶段门禁与断点续跑 (Task / Step DAG)'),
-                h('span', { className: 'ops-badge', 'data-tone': 'info' }, `${tasks.length} 个任务`),
+          return h('div', { className: 'sre-two-col' },
+            h('div', { className: 'sre-panel' },
+              h('div', { className: 'sre-panel-head' },
+                h('h2', { className: 'sre-panel-title' },
+                  '🛡️ 工具边界审批门禁 (支持审批后原会话唤醒续跑)',
+                ),
+                h('span', { className: 'sre-badge', 'data-tone': pendingApprovals > 0 ? 'warn' : 'ok' },
+                  `${pendingApprovals} 待审批`),
               ),
-              h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' } },
-                h('button', {
-                  type: 'button',
-                  className: 'ops-btn ops-btn-primary',
-                  disabled: busy,
-                  onClick: () => handleAction('启动凭据安全轮换多步编排', async () => {
-                    const r = await callRpc('start-workflow', {
-                      templateId: 'tpl-credential-rotation',
-                      env: 'prod-aliyun',
-                      targetRef: 'sec:prod-aliyun/oss-config-key',
-                      title: '轮换阿里云生产 OSS 对象存储访问密钥 (新增→灰度→探活→退役)',
-                    })
-                    return `已启动 5 步凭据安全轮换流水线 ${r.task.id}（已完成前置备份并停在阶段门禁）`
-                  }),
-                }, '🔑 启动凭据安全轮换模板'),
-                h('button', {
-                  type: 'button',
-                  className: 'ops-btn',
-                  disabled: busy,
-                  onClick: () => handleAction('启动域名平滑切换多步编排', async () => {
-                    const r = await callRpc('start-workflow', {
-                      templateId: 'tpl-domain-switch',
-                      env: 'prod-aliyun',
-                      targetRef: 'dom:prod-aliyun/api-gateway',
-                      title: '生产 API 主域名与 TLS 证书平滑切换 (新入口→探活→切流→退役)',
-                    })
-                    return `已启动 5 步域名切换流水线 ${r.task.id}（当前状态：${r.task.status}）`
-                  }),
-                }, '🌐 启动域名/证书切换模板'),
-              ),
-              h('div', { className: 'ops-list' },
-                tasks.length === 0
-                  ? h('div', { className: 'ops-muted' }, '暂无多步编排任务。可通过飞书发送“轮转 oss 配置密钥”或点击上方标准模板启动。')
-                  : tasks.map(tsk => h('div', { key: tsk.id, className: 'ops-list-item' },
+              h('div', { className: 'sre-incident-list' },
+                approvals.length === 0
+                  ? h('div', { className: 'sre-muted' }, '当前无挂起的高危写操作。只读 L0 命令无感直通，写操作在此拦截并保持智能体上下文挂起。')
+                  : approvals.map(apr => h('div', { key: apr.id, className: 'sre-chat-item' },
                     h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' } },
-                      h('strong', null, `${tsk.id} · ${tsk.title}`),
+                      h('strong', null, `${apr.id} · ${apr.targetRef}`),
                       h('span', {
-                        className: 'ops-badge',
-                        'data-tone': tsk.status === 'completed' ? 'ok' : (tsk.status === 'waiting_human' ? 'warn' : (tsk.status === 'rolled_back' || tsk.status === 'failed' ? 'err' : 'info')),
-                      }, `${tsk.status} · ${tsk.env}`),
+                        className: 'sre-badge',
+                        'data-tone': apr.status === 'approved' ? 'ok' : ((apr.status === 'pending' || apr.status === 'awaiting_second_approver') ? 'warn' : 'err'),
+                      }, `${apr.riskTier} · ${apr.status}${apr.requireFourEyes ? ` (四眼 ${(apr.confirmations || []).length}/2)` : ''}`),
                     ),
-                    h('div', { style: { marginTop: '8px', display: 'grid', gap: '5px' } },
-                      (tsk.steps || []).map(st => h('div', { key: st.id, style: { fontSize: '12px', padding: '5px 8px', borderRadius: '6px', background: 'var(--dsw-alias-bg-layer-1)' } },
-                        h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '6px' } },
-                          h('span', null, `Step ${st.stepIndex} [${st.phase}] ${st.name}`),
-                          h('span', { className: 'ops-code', style: { fontSize: '10.5px' } }, `${st.gateType} · ${st.status}`),
-                        ),
-                        st.snapshotDiff
-                          ? h('div', { className: 'ops-muted', style: { fontSize: '11px', marginTop: '2px' } }, `快照 Diff：${st.snapshotDiff.summary}`)
-                          : null,
-                      )),
-                    ),
-                    tsk.status !== 'completed' && tsk.status !== 'rolled_back'
-                      ? h('div', { style: { marginTop: '8px', display: 'flex', flexWrap: 'wrap', gap: '6px' } },
+                    h('div', { className: 'sre-code', style: { padding: '6px 8px', margin: '4px 0' } }, apr.command),
+                    h('div', { className: 'sre-muted' }, `原因：${apr.reason}`),
+                    apr.blastRadius ? h('div', { className: 'sre-muted', style: { fontSize: '11px' } }, `影响范围：${apr.blastRadius}`) : null,
+                    apr.snapshotDiff ? h('div', { style: { fontSize: '11.5px', color: 'var(--dsw-alias-link)' } }, `前后状态快照 Diff：${apr.snapshotDiff.summary}`) : null,
+                    (apr.status === 'pending' || apr.status === 'awaiting_second_approver')
+                      ? h('div', { style: { display: 'flex', gap: '6px', marginTop: '6px', flexWrap: 'wrap' } },
+                        h('input', {
+                          className: 'sre-input',
+                          style: { flex: '1 1 180px' },
+                          placeholder: '审批备注或驳回指点意见',
+                          value: approvalNotes[apr.id] || '',
+                          onChange: e => setApprovalNotes({ ...approvalNotes, [apr.id]: e.target.value }),
+                        }),
                         h('button', {
                           type: 'button',
-                          className: 'ops-btn',
-                          style: { padding: '2px 8px', fontSize: '11px' },
+                          className: 'sre-btn sre-btn-success',
                           disabled: busy,
-                          onClick: () => handleAction('从 Checkpoint 断点续跑', async () => {
-                            const r = await callRpc('resume-workflow', { taskId: tsk.id })
-                            return `任务 ${r.id} 已从断点续跑，当前状态：${r.status}`
+                          onClick: () => handleAction('批准执行', async () => {
+                            const r = await callRpc('decide-approval', { approvalId: apr.id, decision: 'approve', comment: approvalNotes[apr.id] || '' })
+                            return r.message
                           }),
-                        }, '▶ 断点续跑'),
+                        }, '✅ 批准并唤醒智能体'),
                         h('button', {
                           type: 'button',
-                          className: 'ops-btn',
-                          style: { padding: '2px 8px', fontSize: '11px' },
+                          className: 'sre-btn sre-btn-danger',
                           disabled: busy,
-                          onClick: () => handleAction('人工接管任务', async () => {
-                            await callRpc('intervene-workflow', { taskId: tsk.id, action: 'takeover', comment: '驾驶舱人工接管' })
-                            return `任务 ${tsk.id} 已切换至人工接管暂停状态`
+                          onClick: () => handleAction('驳回指令', async () => {
+                            const r = await callRpc('decide-approval', { approvalId: apr.id, decision: 'reject', comment: approvalNotes[apr.id] || '' })
+                            return r.message
                           }),
-                        }, '✋ 人工接管'),
-                        h('button', {
-                          type: 'button',
-                          className: 'ops-btn ops-btn-danger',
-                          style: { padding: '2px 8px', fontSize: '11px' },
-                          disabled: busy,
-                          onClick: () => handleAction('执行逆序回滚', async () => {
-                            await callRpc('intervene-workflow', { taskId: tsk.id, action: 'rollback', comment: '驾驶舱人工触发回滚' })
-                            return `任务 ${tsk.id} 已按备份恢复命令完成回滚`
-                          }),
-                        }, '↩ 一键回滚'),
+                        }, '✖ 驳回'),
                       )
                       : null,
                   )),
               ),
             ),
 
-            h('div', { className: 'ops-card' },
-              h('h2', { className: 'ops-section-title' },
-                h('span', null, '统一运维目标与环境资产模型 (别名归一 & 候选事实晋升)'),
-                h('span', { className: 'ops-badge', 'data-tone': pendingFacts.length > 0 ? 'warn' : 'ok' },
-                  `${targets.length} 对象 · ${pendingFacts.length} 待审事实`),
+            h('div', { className: 'sre-panel' },
+              h('div', { className: 'sre-panel-head' },
+                h('h2', { className: 'sre-panel-title' }, '⛓️ SHA-256 哈希链不可抵赖审计流'),
+                h('div', { style: { display: 'flex', gap: '6px', alignItems: 'center' } },
+                  h('span', { className: 'sre-badge', 'data-tone': chainStatus.valid ? 'ok' : 'err' },
+                    chainStatus.valid ? `链完整 (${chainStatus.totalEvents} 条)` : '⚠️ 篡改告警'),
+                  h('button', {
+                    type: 'button',
+                    className: 'sre-btn',
+                    style: { padding: '2px 8px', fontSize: '11px' },
+                    disabled: busy,
+                    onClick: () => handleAction('归档今日不可变审计文件', async () => {
+                      const r = await callRpc('archive-audit', {})
+                      return `已归档 ${r.archived.manifest.eventCount} 条审计记录并完成 SHA-256 交叉校验`
+                    }),
+                  }, '归档今日 JSONL'),
+                ),
               ),
-              pendingFacts.length > 0 ? h('div', { className: 'ops-list', style: { marginBottom: '14px' } },
-                pendingFacts.map(fc => h('div', { key: fc.id, className: 'ops-list-item' },
-                  h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' } },
-                    h('strong', { style: { fontSize: '12px' } }, `${fc.subjectName} · ${fc.factKey} = ${JSON.stringify(fc.factValue)}`),
-                    h('span', { className: 'ops-badge', 'data-tone': fc.status === 'conflict' ? 'err' : 'warn' },
-                      fc.status === 'conflict' ? '⚠️ 冲突待裁决' : '候选待确认'),
+              h('div', { className: 'sre-chat-feed', style: { maxHeight: '520px' } },
+                lifecycleEvents.map(ev => h('div', { key: ev.seq, className: 'sre-chat-item' },
+                  h('div', { style: { display: 'flex', justifyContent: 'space-between', fontSize: '12px' } },
+                    h('strong', null, `#${ev.seq} ${ev.action}`),
+                    h('span', { className: 'sre-muted sre-mono' }, `${ev.actor.id} · ${String(ev.createdAt || '').slice(11, 19)}`),
                   ),
-                  fc.conflictWith
-                    ? h('div', { style: { fontSize: '11.5px', marginTop: '4px', color: 'var(--dsw-alias-state-error-primary)' } },
-                      `与现有已验证值冲突：当前为 ${JSON.stringify(fc.conflictWith.existingValue)}`)
-                    : null,
-                  h('div', { style: { marginTop: '6px', display: 'flex', gap: '6px' } },
-                    h('button', {
-                      type: 'button',
-                      className: 'ops-btn ops-btn-primary',
-                      style: { padding: '2px 8px', fontSize: '11px' },
-                      disabled: busy,
-                      onClick: () => handleAction('晋升候选环境事实', async () => {
-                        await callRpc('review-target-fact', { factId: fc.id, decision: 'verify' })
-                        return `事实 ${fc.factKey} 已晋升写入统一目标模型`
-                      }),
-                    }, '批准晋升'),
-                    h('button', {
-                      type: 'button',
-                      className: 'ops-btn ops-btn-danger',
-                      style: { padding: '2px 8px', fontSize: '11px' },
-                      disabled: busy,
-                      onClick: () => handleAction('驳回候选事实', async () => {
-                        await callRpc('review-target-fact', { factId: fc.id, decision: 'reject' })
-                        return '已驳回该候选事实'
-                      }),
-                    }, '驳回'),
-                  ),
-                )),
-              ) : null,
-              h('div', { className: 'ops-list' },
-                targets.map(tg => h('div', { key: tg.id, className: 'ops-list-item' },
-                  h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '6px', flexWrap: 'wrap' } },
-                    h('strong', { style: { fontSize: '12px' } }, `[${tg.kind}] ${tg.name}`),
-                    h('span', { className: 'ops-code', style: { fontSize: '11px' } }, tg.id),
-                  ),
-                  h('div', { className: 'ops-muted', style: { marginTop: '4px', fontSize: '11px' } },
-                    `环境: ${tg.env} · 别名: ${(tg.aliases || []).slice(0, 5).join(', ') || '无'}${tg.attributes?.owner ? ` · Owner: ${tg.attributes.owner}` : ''}`),
-                  tg.attributes?.ref
-                    ? h('div', { className: 'ops-muted', style: { marginTop: '2px', fontSize: '11px' } },
-                      `SecretRef: ${tg.attributes.ref} (零明文引用 · 消费者: ${(tg.attributes.consumers || []).join(', ')})`)
-                    : null,
+                  h('div', { className: 'sre-muted sre-mono', style: { fontSize: '11px' } },
+                    `target=${ev.target.ref || '-'} · hash=${ev.hash.slice(0, 16)}…`),
                 )),
               ),
             ),
           )
         }
 
-        const renderSecurityTab = () => {
-          const approvals = data?.approvals || []
-          const chainStatus = data?.auditChainStatus || { valid: true, totalEvents: 0, headHash: '' }
-          const lifecycleEvents = data?.lifecycleEvents || []
-          const secretBindings = data?.secretBindings || []
-          const capabilities = data?.capabilities || []
-
-          return h('div', { style: { display: 'grid', gap: '18px' } },
-            h('div', { className: 'ops-two-col' },
-              h('div', { className: 'ops-card' },
-                h('h2', { className: 'ops-section-title' },
-                  h('span', null, '高危动作与阶段门禁队列 (Lockout Guard + Four-Eyes + 一次性签名)'),
-                  h('span', { className: 'ops-badge', 'data-tone': pendingApprovals > 0 ? 'warn' : 'ok' },
-                    `${pendingApprovals} 待审批`),
-                ),
-                h('div', { className: 'ops-list' },
-                  approvals.length === 0
-                    ? h('div', { className: 'ops-muted' }, '当前没有挂起的高危命令。所有 L0 只读诊断自动放行，未登记能力默认拒绝。')
-                    : approvals.map(apr => h('div', { key: apr.id, className: 'ops-list-item' },
-                      h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' } },
-                        h('strong', null, `${apr.id} · ${apr.env} / ${apr.targetRef}`),
-                        h('span', {
-                          className: 'ops-badge',
-                          'data-tone': apr.status === 'approved' ? 'ok' : ((apr.status === 'pending' || apr.status === 'awaiting_second_approver') ? 'warn' : 'err'),
-                        }, `${apr.riskTier} · ${apr.status}${apr.requireFourEyes ? ` (四眼 ${(apr.confirmations || []).length}/2)` : ''}`),
-                      ),
-                      h('div', { style: { margin: '8px 0 6px' } }, h('span', { className: 'ops-code' }, apr.command)),
-                      h('div', { className: 'ops-muted' }, `原因：${apr.reason}`),
-                      apr.blastRadius ? h('div', { className: 'ops-muted', style: { fontSize: '11px', marginTop: '3px' } }, `爆炸半径：${apr.blastRadius}`) : null,
-                      apr.rollbackPlan ? h('div', { className: 'ops-muted', style: { fontSize: '11px', marginTop: '2px' } }, `回滚预案：${apr.rollbackPlan}`) : null,
-                      apr.displayDigestSha256 ? h('div', { className: 'ops-muted', style: { fontSize: '11px', marginTop: '2px' } }, `展示内容不可抵赖哈希：${apr.displayDigestSha256.slice(0, 20)}…`) : null,
-                      apr.snapshotDiff ? h('div', { style: { fontSize: '11.5px', marginTop: '4px', color: 'var(--dsw-alias-link)' } }, `前后快照 Diff：${apr.snapshotDiff.summary}`) : null,
-                      (apr.status === 'pending' || apr.status === 'awaiting_second_approver') ? h('div', { style: { marginTop: '10px', display: 'grid', gap: '8px' } },
-                        h('input', {
-                          className: 'ops-input',
-                          placeholder: '审批意见（若点击驳回，填写的理由将自动转化为 Agent 的排障纠偏案例！）',
-                          value: approvalNotes[apr.id] || '',
-                          onChange: e => setApprovalNotes({ ...approvalNotes, [apr.id]: e.target.value }),
-                        }),
-                        h('div', { style: { display: 'flex', gap: '8px' } },
-                          h('button', {
-                            type: 'button',
-                            className: 'ops-btn ops-btn-primary',
-                            disabled: busy,
-                            onClick: () => handleAction('签名批准执行', async () => {
-                              const r = await callRpc('decide-approval', {
-                                approvalId: apr.id,
-                                decision: 'approve',
-                                comment: approvalNotes[apr.id] || '',
-                              })
-                              return r.message
-                            }),
-                          }, apr.requireFourEyes ? '提交批准签名 (双人四眼)' : '签名批准并下发执行'),
-                          h('button', {
-                            type: 'button',
-                            className: 'ops-btn ops-btn-danger',
-                            disabled: busy,
-                            onClick: () => handleAction('驳回高危命令', async () => {
-                              const r = await callRpc('decide-approval', {
-                                approvalId: apr.id,
-                                decision: 'reject',
-                                comment: approvalNotes[apr.id] || '',
-                              })
-                              return r.message
-                            }),
-                          }, '驳回并沉淀纠偏'),
-                        ),
-                      ) : (
-                        apr.executionResult?.execution?.stdout
-                          ? h('pre', { className: 'ops-code', style: { marginTop: '8px', padding: '8px', whiteSpace: 'pre-wrap' } },
-                            apr.executionResult.execution.stdout)
-                          : null
-                      ),
-                    )),
-                ),
-              ),
-
-              h('div', { className: 'ops-card' },
-                h('h2', { className: 'ops-section-title' },
-                  h('span', null, '全生命周期 SHA-256 哈希链不可抵赖审计流'),
-                  h('div', { style: { display: 'flex', gap: '6px', alignItems: 'center' } },
-                    h('span', { className: 'ops-badge', 'data-tone': chainStatus.valid ? 'ok' : 'err' },
-                      chainStatus.valid ? `链校验通过 (${chainStatus.totalEvents} 条)` : '⚠️ 检测到篡改'),
-                    h('button', {
-                      type: 'button',
-                      className: 'ops-btn',
-                      style: { padding: '2px 8px', fontSize: '11px' },
-                      disabled: busy,
-                      onClick: () => handleAction('归档并交叉校验今日审计日志', async () => {
-                        const r = await callRpc('archive-audit', {})
-                        return `已归档 ${r.archived.manifest.eventCount} 条事件并完成 SHA-256 交叉校验 (${r.verified.valid ? 'VALID' : 'MISMATCH'})`
-                      }),
-                    }, '归档今日 JSONL'),
-                  ),
-                ),
-                h('div', { className: 'ops-list' },
-                  lifecycleEvents.slice(0, 14).map(ev => h('div', { key: ev.seq, className: 'ops-list-item' },
-                    h('div', { style: { display: 'flex', justifyContent: 'space-between', fontSize: '12px' } },
-                      h('strong', null, `#${ev.seq} ${ev.action}`),
-                      h('span', { className: 'ops-muted' }, `${ev.actor.id} · ${String(ev.createdAt || '').slice(11, 19)}`),
-                    ),
-                    h('div', { className: 'ops-muted', style: { marginTop: '3px', fontSize: '11px' } },
-                      `target=${ev.target.env || '-'}/${ev.target.ref || '-'} · hash=${ev.hash.slice(0, 14)}…`),
-                  )),
-                ),
-              ),
-            ),
-
-            h('div', { className: 'ops-two-col' },
-              h('div', { className: 'ops-card' },
-                h('h2', { className: 'ops-section-title' },
-                  h('span', null, 'SecretRef 下游凭据消费者台账（按消费者独立吊销 · 零明文）'),
-                  h('span', { className: 'ops-badge', 'data-tone': 'info' }, `${secretBindings.length} 项绑定`),
-                ),
-                h('div', { className: 'ops-list' },
-                  secretBindings.map(sb => h('div', { key: sb.id, className: 'ops-list-item', style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
-                    h('div', null,
-                      h('strong', { style: { fontSize: '12px' } }, `${sb.consumer} → ${sb.secretRef}`),
-                      h('div', { className: 'ops-muted', style: { fontSize: '11px' } }, `${sb.env} · ${sb.systemKind} · ${sb.permissionScope}`),
-                    ),
-                    sb.status === 'active'
-                      ? h('button', {
-                          type: 'button',
-                          className: 'ops-btn ops-btn-danger',
-                          style: { padding: '2px 8px', fontSize: '11px' },
-                          disabled: busy,
-                          onClick: () => handleAction('独立吊销消费者凭据授权', async () => {
-                            await callRpc('revoke-secret-consumer', { secretRef: sb.secretRef, consumer: sb.consumer })
-                            return `已独立吊销消费者 ${sb.consumer} 对 ${sb.secretRef} 的访问权限`
-                          }),
-                        }, '吊销该消费者')
-                      : h('span', { className: 'ops-badge', 'data-tone': 'err' }, '已吊销'),
-                  )),
-                ),
-              ),
-
-              h('div', { className: 'ops-card' },
-                h('h2', { className: 'ops-section-title' },
-                  h('span', null, 'Capability 最小权限白名单（未登记能力默认拒绝）'),
-                  h('span', { className: 'ops-badge', 'data-tone': 'ok' }, `${capabilities.length} 项能力`),
-                ),
-                h('div', { className: 'ops-list' },
-                  capabilities.map(cp => h('div', { key: cp.id, className: 'ops-list-item' },
-                    h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '6px' } },
-                      h('strong', { style: { fontSize: '12px' } }, cp.id),
-                      h('span', { className: 'ops-badge' }, `${cp.riskTier} · ${cp.requiresApproval ? '需审批' : '自动/SOP'}`),
-                    ),
-                    h('div', { className: 'ops-muted', style: { fontSize: '11px', marginTop: '3px' } },
-                      `${cp.description} | 允许环境: ${cp.allowedEnvs.join(', ')} | Namespace: ${cp.allowedNamespaces.join(', ')}`),
-                  )),
-                ),
-              ),
-            ),
-          )
-        }
-
-        const renderConfigTab = () => {
+        // ── TAB 3: Config (Model, Independent Workspace, Sandbox, Feishu) & Distilled Memory ──
+        const renderSettingsTab = () => {
           if (!draftSettings) return null
           const sbs = draftSettings.sandboxes || []
           const feishu = draftSettings.feishu || {}
+          const learning = data?.learning || { envFacts: [], cases: [], runbooks: [] }
+          const targets = data?.targets || []
+          const pendingFacts = (data?.targetFacts || []).filter(f => f.status === 'candidate' || f.status === 'conflict')
 
           const updateSandboxRow = (idx, patch) => {
-            const next = sbs.map((item, i) => (i === idx ? { ...item, ...patch } : item))
-            setDraftSettings({ ...draftSettings, sandboxes: next })
+            setDraftSettings({
+              ...draftSettings,
+              sandboxes: sbs.map((item, i) => (i === idx ? { ...item, ...patch } : item)),
+            })
           }
 
-          return h('div', { style: { display: 'grid', gap: '18px' } },
-            // 1. Autonomy & Attention-Budget Policy
-            h('div', { className: 'ops-card' },
-              h('h2', { className: 'ops-section-title' }, h('span', null, '1. 主动准入策略与静默巡检配置 (Attention Budget & Mandate)')),
-              h('div', { className: 'ops-form-grid' },
-                h('div', { className: 'ops-field' },
-                  h('label', null, '主动事件准入模式 (针对监控告警与定时巡检)'),
+          return h('div', { style: { display: 'grid', gap: '16px' } },
+            // 1. Model Selection, Independent DSH Workspace & Patrol Policy
+            h('div', { className: 'sre-panel' },
+              h('div', { className: 'sre-panel-head' },
+                h('h2', { className: 'sre-panel-title' }, '1. 运维智能体模型自选、DSH 独立工作目录与巡检策略'),
+              ),
+              h('div', { className: 'sre-form-grid' },
+                h('div', { className: 'sre-field' },
+                  h('label', null, '驾驶舱专属多模态/推理模型（支持独立于 DSH 默认会话自选）'),
                   h('select', {
-                    className: 'ops-select',
+                    className: 'sre-select',
+                    value: currentModelValue,
+                    onChange: e => onQuickModelChange(e.target.value),
+                  }, modelOptions.map(opt => h('option', { key: opt.value, value: opt.value }, opt.label))),
+                ),
+                h('div', { className: 'sre-field' },
+                  h('label', null, '飞书需求转 DSH 会话的独立工作目录 (与研发代码仓物理隔离)'),
+                  h('input', {
+                    className: 'sre-input',
+                    placeholder: data?.opsWorkspaceDir || '留空默认使用 ~/.dsh/ops-workspaces/feishu-ops',
+                    value: draftSettings.opsWorkspaceDir || '',
+                    onChange: e => setDraftSettings({ ...draftSettings, opsWorkspaceDir: e.target.value }),
+                  }),
+                ),
+                h('div', { className: 'sre-field' },
+                  h('label', null, '飞书运维需求自动创建独立工作区 DSH 对话'),
+                  h('select', {
+                    className: 'sre-select',
+                    value: draftSettings.autoCreateDshSession === false ? 'off' : 'on',
+                    onChange: e => setDraftSettings({ ...draftSettings, autoCreateDshSession: e.target.value !== 'off' }),
+                  },
+                  h('option', { value: 'on' }, 'on — 收到飞书需求即准备独立目录会话，随时一键介入协同（推荐）'),
+                  h('option', { value: 'off' }, 'off — 仅在点击「打开 DSH 运维对话」时按需创建'),
+                  ),
+                ),
+                h('div', { className: 'sre-field' },
+                  h('label', null, '监控告警与巡检准入模式'),
+                  h('select', {
+                    className: 'sre-select',
                     value: draftSettings.admissionMode,
                     onChange: e => setDraftSettings({ ...draftSettings, admissionMode: e.target.value }),
                   },
-                  h('option', { value: 'off' }, 'off — 关闭主动触发（仅响应飞书显式 @点名）'),
-                  h('option', { value: 'observe' }, 'observe — 观察模式（默认推荐：记录 would_accept 到驾驶舱，不打扰群聊）'),
-                  h('option', { value: 'auto' }, 'auto — 自动主动模式（告警/异常自动进沙箱初筛并推送飞书简报）'),
+                  h('option', { value: 'off' }, 'off — 关闭被动告警（仅响应飞书消息）'),
+                  h('option', { value: 'observe' }, 'observe — 观察模式（记录到监控大屏，不自动推群）'),
+                  h('option', { value: 'auto' }, 'auto — 自动响应模式（自动排障并推送飞书卡片）'),
                   ),
                 ),
-                h('div', { className: 'ops-field' },
-                  h('label', null, '白名单群内纯文本运维需求自动触发（无需 @ 机器人）'),
+                h('div', { className: 'sre-field' },
+                  h('label', null, '白名单群内未 @ 消息由智能体自主判断是否接话'),
                   h('select', {
-                    className: 'ops-select',
+                    className: 'sre-select',
                     value: feishu.demandAutoAdmit === false ? 'off' : 'on',
-                    onChange: e => setDraftSettings({
-                      ...draftSettings,
-                      feishu: { ...feishu, demandAutoAdmit: e.target.value !== 'off' },
-                    }),
+                    onChange: e => setDraftSettings({ ...draftSettings, feishu: { ...feishu, demandAutoAdmit: e.target.value !== 'off' } }),
                   },
-                  h('option', { value: 'on' }, 'on — 识别到检查/排查/重启等运维需求即按显式请求进入沙箱（推荐）'),
-                  h('option', { value: 'off' }, 'off — 仅 @ 机器人或私聊消息才触发，群内纯文本只记录不执行'),
+                  h('option', { value: 'on' }, 'on — 开启（日常闲聊自动静音跳过，运维诉求主动接话）'),
+                  h('option', { value: 'off' }, 'off — 仅 @机器人 或私聊才响应（群聊仍展示在对话流）'),
                   ),
                 ),
-                h('div', { className: 'ops-field' },
-                  h('label', null, '定时静默巡检间隔（秒，正常时零打扰）'),
-                  h('input', {
-                    type: 'number',
-                    min: 30,
-                    className: 'ops-input',
-                    value: draftSettings.patrolIntervalSec,
-                    onChange: e => setDraftSettings({ ...draftSettings, patrolIntervalSec: Number(e.target.value) || 180 }),
-                  }),
-                ),
-                h('div', { className: 'ops-field' },
-                  h('label', null, '外部监控告警 Webhook 鉴权 Token'),
-                  h('input', {
-                    type: 'password',
-                    className: 'ops-input',
-                    value: draftSettings.alertWebhookSecret || '',
-                    onChange: e => setDraftSettings({ ...draftSettings, alertWebhookSecret: e.target.value }),
-                  }),
-                  h('span', { className: 'ops-muted', style: { fontSize: '11px' } },
-                    '告警推送地址：POST /webhooks/feishu-ops/alerts (Header: X-Ops-Alert-Token)'),
+                h('div', { className: 'sre-field' },
+                  h('label', null, '静默巡检周期（秒） / 外部告警 Token'),
+                  h('div', { style: { display: 'flex', gap: '8px' } },
+                    h('input', {
+                      type: 'number',
+                      min: 30,
+                      className: 'sre-input',
+                      style: { width: '95px' },
+                      value: draftSettings.patrolIntervalSec,
+                      onChange: e => setDraftSettings({ ...draftSettings, patrolIntervalSec: Number(e.target.value) || 180 }),
+                    }),
+                    h('input', {
+                      type: 'password',
+                      className: 'sre-input',
+                      placeholder: 'X-Ops-Alert-Token',
+                      value: draftSettings.alertWebhookSecret || '',
+                      onChange: e => setDraftSettings({ ...draftSettings, alertWebhookSecret: e.target.value }),
+                    }),
+                  ),
                 ),
               ),
             ),
 
-            // 2. Isolated VM / Container Sandbox Fleet
-            h('div', { className: 'ops-card' },
-              h('div', { className: 'ops-section-title' },
-                h('span', null, '2. 独立沙箱环境节点管理（支持 Docker 容器沙箱 与 KVM/云主机 VM 沙箱）'),
-                h('button', {
-                  type: 'button',
-                  className: 'ops-btn',
-                  onClick: () => setDraftSettings({
-                    ...draftSettings,
-                    sandboxes: [
-                      ...sbs,
-                      {
-                        id: `sandbox-${Date.now().toString().slice(-4)}`,
-                        name: '新独立沙箱节点',
-                        kind: 'vm',
-                        endpointUrl: 'http://127.0.0.1:18791',
-                        sharedSecret: '',
-                        enabled: true,
-                      },
-                    ],
-                  }),
-                }, '+ 新增容器 / VM 沙箱节点'),
-              ),
-              h('div', { className: 'ops-list' },
-                sbs.map((sb, idx) => h('div', { key: sb.id, className: 'ops-list-item' },
-                  h('div', { className: 'ops-form-grid' },
-                    h('div', { className: 'ops-field' },
-                      h('label', null, '节点 ID 与名称'),
-                      h('input', {
-                        className: 'ops-input',
-                        value: sb.name,
-                        onChange: e => updateSandboxRow(idx, { name: e.target.value }),
-                      }),
-                    ),
-                    h('div', { className: 'ops-field' },
-                      h('label', null, '沙箱隔离形态'),
-                      h('select', {
-                        className: 'ops-select',
-                        value: sb.kind,
-                        onChange: e => updateSandboxRow(idx, { kind: e.target.value }),
-                      },
-                      h('option', { value: 'container' }, 'Container 容器沙箱 (Docker / Podman / K8s Pod)'),
-                      h('option', { value: 'vm' }, 'VM 虚拟机沙箱 (KVM / Firecracker / 独立云主机)'),
+            // 2. Sandbox Fleet & Feishu Residency
+            h('div', { className: 'sre-two-col' },
+              h('div', { className: 'sre-panel' },
+                h('div', { className: 'sre-panel-head' },
+                  h('h2', { className: 'sre-panel-title' }, '2. 独立容器 / VM 沙箱节点集群'),
+                  h('button', {
+                    type: 'button',
+                    className: 'sre-btn',
+                    onClick: () => setDraftSettings({
+                      ...draftSettings,
+                      sandboxes: [
+                        ...sbs,
+                        { id: `sandbox-${Date.now().toString().slice(-4)}`, name: '新沙箱节点', kind: 'vm', endpointUrl: 'http://127.0.0.1:18791', sharedSecret: '', enabled: true },
+                      ],
+                    }),
+                  }, '+ 新增节点'),
+                ),
+                h('div', { className: 'sre-incident-list' },
+                  sbs.map((sb, idx) => h('div', { key: sb.id, className: 'sre-chat-item' },
+                    h('div', { className: 'sre-form-grid' },
+                      h('div', { className: 'sre-field' },
+                        h('label', null, '节点名称'),
+                        h('input', { className: 'sre-input', value: sb.name, onChange: e => updateSandboxRow(idx, { name: e.target.value }) }),
+                      ),
+                      h('div', { className: 'sre-field' },
+                        h('label', null, '形态'),
+                        h('select', { className: 'sre-select', value: sb.kind, onChange: e => updateSandboxRow(idx, { kind: e.target.value }) },
+                          h('option', { value: 'container' }, 'Container 容器'),
+                          h('option', { value: 'vm' }, 'VM 虚拟机')),
+                      ),
+                      h('div', { className: 'sre-field' },
+                        h('label', null, 'Endpoint URL'),
+                        h('input', { className: 'sre-input', value: sb.endpointUrl, onChange: e => updateSandboxRow(idx, { endpointUrl: e.target.value }) }),
+                      ),
+                      h('div', { className: 'sre-field' },
+                        h('label', null, 'HMAC 共享密钥'),
+                        h('input', { type: 'password', className: 'sre-input', value: sb.sharedSecret, onChange: e => updateSandboxRow(idx, { sharedSecret: e.target.value }) }),
                       ),
                     ),
-                    h('div', { className: 'ops-field' },
-                      h('label', null, '沙箱守护进程地址 (Endpoint URL)'),
-                      h('input', {
-                        className: 'ops-input',
-                        value: sb.endpointUrl,
-                        onChange: e => updateSandboxRow(idx, { endpointUrl: e.target.value }),
-                      }),
-                    ),
-                    h('div', { className: 'ops-field' },
-                      h('label', null, '双向零信任 HMAC 共享密钥 (SANDBOX_SHARED_SECRET)'),
-                      h('input', {
-                        type: 'password',
-                        className: 'ops-input',
-                        value: sb.sharedSecret,
-                        onChange: e => updateSandboxRow(idx, { sharedSecret: e.target.value }),
-                      }),
-                    ),
+                  )),
+                ),
+              ),
+
+              h('div', { className: 'sre-panel' },
+                h('div', { className: 'sre-panel-head' },
+                  h('h2', { className: 'sre-panel-title' }, '3. 飞书机器人入驻凭证'),
+                  h('button', {
+                    type: 'button',
+                    className: 'sre-btn',
+                    disabled: busy,
+                    onClick: () => handleAction('发送飞书连通性测试卡片', async () => {
+                      const r = await callRpc('test-feishu', {})
+                      return r.delivered ? `已通过 ${r.channel} 送达飞书` : `演练完成 (${r.channel})`
+                    }),
+                  }, '发送测试卡片'),
+                ),
+                h('div', { className: 'sre-form-grid' },
+                  h('div', { className: 'sre-field' },
+                    h('label', null, 'App ID'),
+                    h('input', { className: 'sre-input', placeholder: 'cli_xxx', value: feishu.appId || '', onChange: e => setDraftSettings({ ...draftSettings, feishu: { ...feishu, appId: e.target.value } }) }),
                   ),
-                  h('div', { style: { marginTop: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
-                    h('button', {
-                      type: 'button',
-                      role: 'switch',
-                      'aria-checked': String(Boolean(sb.enabled)),
-                      className: 'ops-btn',
-                      onClick: () => updateSandboxRow(idx, { enabled: !sb.enabled }),
-                    }, sb.enabled ? '● 已启用该沙箱节点' : '○ 已停用该沙箱节点'),
-                    sbs.length > 1 ? h('button', {
-                      type: 'button',
-                      className: 'ops-btn ops-btn-danger',
-                      onClick: () => setDraftSettings({
-                        ...draftSettings,
-                        sandboxes: sbs.filter((_, i) => i !== idx),
-                      }),
-                    }, '移除节点') : null,
+                  h('div', { className: 'sre-field' },
+                    h('label', null, 'App Secret'),
+                    h('input', { type: 'password', className: 'sre-input', value: feishu.appSecret || '', onChange: e => setDraftSettings({ ...draftSettings, feishu: { ...feishu, appSecret: e.target.value } }) }),
                   ),
-                )),
+                  h('div', { className: 'sre-field' },
+                    h('label', null, 'Verification Token'),
+                    h('input', { className: 'sre-input', value: feishu.verificationToken || '', onChange: e => setDraftSettings({ ...draftSettings, feishu: { ...feishu, verificationToken: e.target.value } }) }),
+                  ),
+                  h('div', { className: 'sre-field' },
+                    h('label', null, '默认汇报群 Chat ID'),
+                    h('input', { className: 'sre-input', placeholder: 'oc_xxx', value: feishu.defaultChatId || '', onChange: e => setDraftSettings({ ...draftSettings, feishu: { ...feishu, defaultChatId: e.target.value } }) }),
+                  ),
+                  h('div', { className: 'sre-field' },
+                    h('label', null, '白名单发送人 OpenID（逗号分隔）'),
+                    h('input', {
+                      className: 'sre-input',
+                      value: Array.isArray(feishu.allowedOpenIds) ? feishu.allowedOpenIds.join(', ') : '',
+                      onChange: e => setDraftSettings({ ...draftSettings, feishu: { ...feishu, allowedOpenIds: e.target.value.split(',').map(s => s.trim()).filter(Boolean) } }),
+                    }),
+                  ),
+                  h('div', { className: 'sre-field' },
+                    h('label', null, '白名单群 Chat ID（逗号分隔）'),
+                    h('input', {
+                      className: 'sre-input',
+                      value: Array.isArray(feishu.allowedChatIds) ? feishu.allowedChatIds.join(', ') : '',
+                      onChange: e => setDraftSettings({ ...draftSettings, feishu: { ...feishu, allowedChatIds: e.target.value.split(',').map(s => s.trim()).filter(Boolean) } }),
+                    }),
+                  ),
+                ),
+                h('div', { style: { marginTop: '14px' } },
+                  h('button', {
+                    type: 'button',
+                    className: 'sre-btn sre-btn-primary',
+                    disabled: busy,
+                    onClick: () => handleAction('保存驾驶舱配置', async () => {
+                      const saved = await callRpc('save-settings', { patch: draftSettings })
+                      setDraftSettings(saved)
+                      return '所有配置已持久化生效'
+                    }),
+                  }, '保存全部配置'),
+                ),
               ),
             ),
 
-            // 3. Feishu Bot Residency Config
-            h('div', { className: 'ops-card' },
-              h('div', { className: 'ops-section-title' },
-                h('span', null, '3. 飞书机器人入驻配置 (事件回调 URL: POST /webhooks/feishu-ops/events)'),
+            // 3. Compact Collapsible Environment Memory & Knowledge Distillation Drawer (Tucked cleanly away from Big-Screen)
+            h('div', { className: 'sre-panel' },
+              h('div', { className: 'sre-panel-head', style: { marginBottom: showMemoryDrawer ? '12px' : 0 } },
+                h('div', { className: 'sre-panel-title' },
+                  h('span', null, '🧠 智能体沉淀的环境拓扑记忆、运维铁律与预案'),
+                  h('span', { className: 'sre-badge' },
+                    `拓扑 ${targets.length} · 铁律 ${learning.envFacts.length} · 案例 ${learning.cases.length} · SOP ${learning.runbooks.length}`),
+                  pendingFacts.length > 0
+                    ? h('span', { className: 'sre-badge', 'data-tone': 'warn' }, `${pendingFacts.length} 项待确认记忆`)
+                    : null,
+                ),
                 h('button', {
                   type: 'button',
-                  className: 'ops-btn',
-                  disabled: busy,
-                  onClick: () => handleAction('发送飞书连通性测试卡片', async () => {
-                    const r = await callRpc('test-feishu', {})
-                    return r.delivered
-                      ? `测试卡片已成功通过 ${r.channel} 送达飞书`
-                      : `已生成测试卡片演练记录 (${r.channel}，填入飞书凭证保存后即可真实推送)`
-                  }),
-                }, '发送飞书测试卡片'),
+                  className: 'sre-btn',
+                  onClick: () => setShowMemoryDrawer(!showMemoryDrawer),
+                }, showMemoryDrawer ? '收起记忆面板' : '展开查看 / 人工补充铁律'),
               ),
-              h('div', { className: 'ops-form-grid' },
-                h('div', { className: 'ops-field' },
-                  h('label', null, '飞书接入模式'),
-                  h('select', {
-                    className: 'ops-select',
-                    value: feishu.mode || 'long_connection',
-                    onChange: e => setDraftSettings({ ...draftSettings, feishu: { ...feishu, mode: e.target.value } }),
-                  },
-                  h('option', { value: 'long_connection' }, '官方长连接 / 应用机器人 API 模式'),
-                  h('option', { value: 'webhook_callback' }, 'HTTP 事件订阅回调 (/webhooks/feishu-ops/events)'),
-                  h('option', { value: 'custom_bot_only' }, '仅群自定义机器人签名 Webhook 推送'),
-                  ),
+
+              showMemoryDrawer ? h('div', { className: 'sre-two-col' },
+                h('div', { style: { display: 'grid', gap: '8px' } },
+                  pendingFacts.map(fc => h('div', { key: fc.id, className: 'sre-chat-item' },
+                    h('div', { style: { display: 'flex', justifyContent: 'space-between' } },
+                      h('strong', null, `${fc.subjectName} · ${fc.factKey} = ${JSON.stringify(fc.factValue)}`),
+                      h('span', { className: 'sre-badge', 'data-tone': fc.status === 'conflict' ? 'err' : 'warn' }, fc.status),
+                    ),
+                    h('div', { style: { display: 'flex', gap: '6px' } },
+                      h('button', {
+                        type: 'button',
+                        className: 'sre-btn sre-btn-primary',
+                        style: { padding: '2px 8px', fontSize: '11px' },
+                        onClick: () => handleAction('确认拓扑记忆', () => callRpc('review-target-fact', { factId: fc.id, decision: 'verify' })),
+                      }, '确认采纳'),
+                      h('button', {
+                        type: 'button',
+                        className: 'sre-btn sre-btn-danger',
+                        style: { padding: '2px 8px', fontSize: '11px' },
+                        onClick: () => handleAction('忽略候选记忆', () => callRpc('review-target-fact', { factId: fc.id, decision: 'reject' })),
+                      }, '忽略'),
+                    ),
+                  )),
+                  learning.envFacts.map(f => h('div', { key: f.id, className: 'sre-chat-item' },
+                    h('div', { style: { fontSize: '12px' } }, `📌 ${f.ruleText}`),
+                  )),
+                  targets.map(tg => h('div', { key: tg.id, className: 'sre-chat-item' },
+                    h('div', { style: { fontSize: '12px' } }, `🗺️ [${tg.kind}] ${tg.name} (${tg.env}) — 别名: ${(tg.aliases || []).join(', ') || '无'}`),
+                  )),
                 ),
-                h('div', { className: 'ops-field' },
-                  h('label', null, '飞书自建应用 App ID'),
-                  h('input', {
-                    className: 'ops-input',
-                    placeholder: 'cli_a6xxxxxxxxxxxx',
-                    value: feishu.appId || '',
-                    onChange: e => setDraftSettings({ ...draftSettings, feishu: { ...feishu, appId: e.target.value } }),
-                  }),
-                ),
-                h('div', { className: 'ops-field' },
-                  h('label', null, '飞书自建应用 App Secret'),
-                  h('input', {
-                    type: 'password',
-                    className: 'ops-input',
-                    value: feishu.appSecret || '',
-                    onChange: e => setDraftSettings({ ...draftSettings, feishu: { ...feishu, appSecret: e.target.value } }),
-                  }),
-                ),
-                h('div', { className: 'ops-field' },
-                  h('label', null, '事件订阅 Verification Token'),
-                  h('input', {
-                    className: 'ops-input',
-                    value: feishu.verificationToken || '',
-                    onChange: e => setDraftSettings({ ...draftSettings, feishu: { ...feishu, verificationToken: e.target.value } }),
-                  }),
-                ),
-                h('div', { className: 'ops-field' },
-                  h('label', null, '默认汇报飞书群 Chat ID (oc_xxx)'),
-                  h('input', {
-                    className: 'ops-input',
-                    placeholder: 'oc_xxxxxxxxxxxxxxxx',
-                    value: feishu.defaultChatId || '',
-                    onChange: e => setDraftSettings({ ...draftSettings, feishu: { ...feishu, defaultChatId: e.target.value } }),
-                  }),
-                ),
-                h('div', { className: 'ops-field' },
-                  h('label', null, '可选：飞书群自定义机器人 Webhook URL (免建应用快速推送)'),
-                  h('input', {
-                    className: 'ops-input',
-                    placeholder: 'https://open.feishu.cn/open-apis/bot/v2/hook/...',
-                    value: feishu.customWebhookUrl || '',
-                    onChange: e => setDraftSettings({ ...draftSettings, feishu: { ...feishu, customWebhookUrl: e.target.value } }),
-                  }),
-                ),
-                h('div', { className: 'ops-field' },
-                  h('label', null, '可选：群自定义机器人签名密钥'),
-                  h('input', {
-                    type: 'password',
-                    className: 'ops-input',
-                    value: feishu.customWebhookSecret || '',
-                    onChange: e => setDraftSettings({ ...draftSettings, feishu: { ...feishu, customWebhookSecret: e.target.value } }),
-                  }),
-                ),
-                h('div', { className: 'ops-field' },
-                  h('label', null, '授权触发人 OpenID 白名单（逗号分隔，留空不限）'),
-                  h('input', {
-                    className: 'ops-input',
-                    placeholder: 'ou_xxx1, ou_xxx2',
-                    value: Array.isArray(feishu.allowedOpenIds) ? feishu.allowedOpenIds.join(', ') : '',
-                    onChange: e => setDraftSettings({
-                      ...draftSettings,
-                      feishu: {
-                        ...feishu,
-                        allowedOpenIds: e.target.value.split(',').map(s => s.trim()).filter(Boolean),
-                      },
+
+                h('div', { style: { display: 'grid', gap: '8px', alignContent: 'start' } },
+                  h('select', { className: 'sre-select', value: learnKind, onChange: e => setLearnKind(e.target.value) },
+                    h('option', { value: 'env_fact' }, '录入运维禁忌铁律 / 环境约定'),
+                    h('option', { value: 'case_lesson' }, '录入排障纠偏经验')),
+                  learnKind === 'env_fact'
+                    ? h('textarea', {
+                        className: 'sre-textarea',
+                        placeholder: '也可直接在飞书发 /teach <规则> 或在 DSH 会话里口头告诉智能体…',
+                        value: learnForm.ruleText,
+                        onChange: e => setLearnForm({ ...learnForm, ruleText: e.target.value }),
+                      })
+                    : h('div', { style: { display: 'grid', gap: '6px' } },
+                        h('input', { className: 'sre-input', placeholder: '故障现象', value: learnForm.symptom, onChange: e => setLearnForm({ ...learnForm, symptom: e.target.value }) }),
+                        h('textarea', { className: 'sre-textarea', placeholder: '处置要领', value: learnForm.humanCorrection, onChange: e => setLearnForm({ ...learnForm, humanCorrection: e.target.value }) }),
+                      ),
+                  h('button', {
+                    type: 'button',
+                    className: 'sre-btn sre-btn-primary',
+                    disabled: busy,
+                    onClick: () => handleAction('保存运维记忆', async () => {
+                      await callRpc('record-learning', { kind: learnKind, ...learnForm })
+                      setLearnForm({ ...learnForm, ruleText: '', symptom: '', humanCorrection: '' })
+                      return '已写入运维智能体记忆库'
                     }),
-                  }),
+                  }, '保存至记忆库'),
                 ),
-                h('div', { className: 'ops-field' },
-                  h('label', null, '授权飞书群 Chat ID 白名单（逗号分隔，留空不限）'),
-                  h('input', {
-                    className: 'ops-input',
-                    placeholder: 'oc_xxx1, oc_xxx2',
-                    value: Array.isArray(feishu.allowedChatIds) ? feishu.allowedChatIds.join(', ') : '',
-                    onChange: e => setDraftSettings({
-                      ...draftSettings,
-                      feishu: {
-                        ...feishu,
-                        allowedChatIds: e.target.value.split(',').map(s => s.trim()).filter(Boolean),
-                      },
-                    }),
-                  }),
-                ),
-              ),
-              h('div', { style: { marginTop: '14px' } },
-                h('button', {
-                  type: 'button',
-                  className: 'ops-btn ops-btn-primary',
-                  disabled: busy,
-                  onClick: () => handleAction('保存全部配置', async () => {
-                    const saved = await callRpc('save-settings', { patch: draftSettings })
-                    setDraftSettings(saved)
-                    return '沙箱节点、准入策略与飞书配置已持久化生效'
-                  }),
-                }, '保存配置并重载巡检策略'),
-              ),
+              ) : null,
             ),
           )
         }
 
-        return h('div', { className: 'ops-cockpit-root' },
+        const u = data?.tokenUsageToday
+
+        return h('div', { className: 'sre-root' },
           h('style', null, STYLES),
-          h('header', { className: 'ops-cockpit-header' },
-            h('div', { className: 'ops-cockpit-title-row' },
+
+          // Sticky SRE Top Command Bar (with Node Switcher + Live Independent Model Selector!)
+          h('header', { className: 'sre-topbar' },
+            h('div', { className: 'sre-brand' },
               h('button', {
                 type: 'button',
-                className: 'ops-btn',
+                className: 'sre-btn',
                 onClick: () => ctx.layout.selectPanel(null),
               }, `← ${t('backToChat')}`),
-              h('div', null,
-                h('h1', null, cockpit?.spec?.title || '飞书主动运维驾驶舱'),
-                h('p', { className: 'ops-cockpit-sub' },
-                  cockpit?.spec?.subtitle || '独立容器/VM 沙箱隔离 · Agent 自演进视图 · 人机协同持续成长'),
-              ),
+              h('h1', null, cockpit?.spec?.title || 'SRE 主动运维监控大屏'),
+              h('span', { className: 'sre-beacon', 'data-status': globalStatus },
+                h('span', { className: 'sre-dot' }),
+                globalStatusLabel),
             ),
-            h('div', { className: 'ops-cockpit-actions' },
+
+            h('div', { className: 'sre-controls' },
+              // Node selector
+              sandboxes.length > 0 ? h('select', {
+                className: 'sre-select sre-select-compact',
+                title: '切换监控沙箱节点',
+                value: currentNode?.id || '',
+                onChange: e => setSelectedSandboxId(e.target.value),
+              }, sandboxes.map(s => h('option', { key: s.id, value: s.id }, `🖥 ${s.name} [${s.kind.toUpperCase()}]`))) : null,
+
+              // Independent Cockpit Model Selector right on the Big-Screen!
+              h('select', {
+                className: 'sre-select sre-select-compact',
+                title: '选择运维驾驶舱驱动模型（支持多模态视觉模型与推理模型）',
+                disabled: busy,
+                value: currentModelValue,
+                onChange: e => onQuickModelChange(e.target.value),
+              }, modelOptions.map(opt => h('option', { key: opt.value, value: opt.value }, `🤖 ${opt.label}`))),
+
               h('button', {
                 type: 'button',
-                className: 'ops-btn',
+                className: 'sre-btn',
                 disabled: busy || loading,
                 onClick: () => void loadOverview(true),
               }, t('refresh')),
               h('button', {
                 type: 'button',
-                className: 'ops-btn',
+                className: 'sre-btn',
                 disabled: busy,
                 onClick: () => handleAction('执行静默巡检', async () => {
                   const r = await callRpc('run-patrol', {})
-                  return r.healthy
-                    ? '静默巡检完成：所有沙箱指标均在阈值内，保持零打扰（已记入审计日志）'
-                    : `巡检发现 ${r.breaches.length} 项阈值越界，已按准入策略处理`
+                  return r.healthy ? '静默巡检通过：全部指标在正常水位，零打扰' : `发现 ${r.breaches.length} 项阈值越界，已介入`
                 }),
               }, t('runPatrol')),
               h('button', {
                 type: 'button',
-                className: 'ops-btn ops-btn-primary',
+                className: 'sre-btn sre-btn-primary',
                 disabled: busy,
-                onClick: () => handleAction('模拟外部告警演练', async () => {
+                onClick: () => handleAction('演练外部监控告警', async () => {
                   const r = await callRpc('simulate-alert', {
                     sandboxId: currentNode?.id,
-                    title: 'Alertmanager: DiskAndVarLogGrowth (/var/log 日志快速增长告警)',
+                    title: 'Alertmanager: /var/log 日志空间快速增长告警',
                   })
                   return r.observeRecorded
-                    ? `当前处于 observe 观察模式：已记录 would_accept 工单 ${r.ticketId}（可在配置切为 auto 体验自动排障与驾驶舱自进化）`
-                    : `告警已准入派单 (${r.ticketId})，沙箱已完成取证分析`
+                    ? `观察模式已记录候选单 ${r.ticketId}（切为 auto 可体验全自动排障）`
+                    : `告警已由智能体接单处置 (${r.ticketId})`
                 }),
               }, t('simAlert')),
             ),
           ),
 
-          h('nav', { className: 'ops-tabs', role: 'tablist' },
-            [
-              { id: 'cockpit', label: t('tabCockpit'), badge: cockpit ? `v${cockpit.version}` : null },
-              {
-                id: 'orchestration',
-                label: t('tabOrchestration'),
-                badge: `${(data?.tasks || []).length} 任务 / ${(data?.targets || []).length} 资产`,
+          // Sub-bar: 3 Crisp SRE Views + Compact Telemetry Pill
+          h('nav', { className: 'sre-nav', role: 'tablist' },
+            h('div', { className: 'sre-tabs' },
+              [
+                {
+                  id: 'screen',
+                  label: t('tabScreen'),
+                  badge: data?.activeIncidentsCount > 0 ? `${data.activeIncidentsCount} 活跃` : '黄金指标',
+                  tone: data?.activeIncidentsCount > 0 ? 'err' : 'ok',
+                },
+                {
+                  id: 'guardrails',
+                  label: t('tabGuardrails'),
+                  badge: pendingApprovals > 0 ? `${pendingApprovals} 待批` : '哈希链正常',
+                  tone: pendingApprovals > 0 ? 'warn' : undefined,
+                },
+                {
+                  id: 'settings',
+                  label: t('tabSettings'),
+                  badge: `${sandboxes.length} 节点`,
+                },
+              ].map(tab => h('button', {
+                key: tab.id,
+                type: 'button',
+                role: 'tab',
+                className: 'sre-tab',
+                'aria-selected': String(activeTab === tab.id),
+                onClick: () => setActiveTab(tab.id),
               },
-              {
-                id: 'learning',
-                label: t('tabLearning'),
-                badge: data?.learning ? `${data.learning.runbooks.length} SOP` : null,
-              },
-              {
-                id: 'security',
-                label: t('tabSecurity'),
-                badge: pendingApprovals > 0 ? `${pendingApprovals} 待批` : null,
-                tone: pendingApprovals > 0 ? 'warn' : null,
-              },
-              { id: 'config', label: t('tabConfig'), badge: `${sandboxes.length} 节点` },
-            ].map(tab => h('button', {
-              key: tab.id,
-              type: 'button',
-              role: 'tab',
-              className: 'ops-tab',
-              'aria-selected': String(activeTab === tab.id),
-              onClick: () => setActiveTab(tab.id),
-            },
-            h('span', null, tab.label),
-            tab.badge ? h('span', { className: 'ops-badge', 'data-tone': tab.tone || undefined }, tab.badge) : null)),
+              h('span', null, tab.label),
+              tab.badge ? h('span', { className: 'sre-badge', 'data-tone': tab.tone }, tab.badge) : null)),
+            ),
+            u ? h('div', { className: 'sre-muted sre-mono', style: { fontSize: '11.5px', padding: '6px 0' } },
+              `今日驾驶舱 ${u.events} 次调用 · ${u.totalTokens.toLocaleString('en-US')} tokens${u.workbuddyCredits > 0 ? ` · ${u.workbuddyCredits} 积分` : ''}`) : null,
           ),
 
-          h('main', { className: 'ops-body' },
-            notice ? h('div', { className: 'ops-banner' },
+          h('main', { className: 'sre-main' },
+            notice ? h('div', { className: 'sre-toast' },
               h('span', null, notice),
-              h('button', {
-                type: 'button',
-                className: 'ops-btn',
-                style: { padding: '2px 8px' },
-                onClick: () => setNotice(''),
-              }, '关闭'),
+              h('button', { type: 'button', className: 'sre-btn', style: { padding: '2px 8px', fontSize: '11px' }, onClick: () => setNotice('') }, '关闭'),
             ) : null,
-            loading && !data ? h('div', { className: 'ops-muted' }, '正在同步独立沙箱探针与驾驶舱版本...') : null,
-            activeTab === 'cockpit' && renderCockpitTab(),
-            activeTab === 'orchestration' && renderOrchestrationTab(),
-            activeTab === 'learning' && renderLearningTab(),
-            activeTab === 'security' && renderSecurityTab(),
-            activeTab === 'config' && renderConfigTab(),
+            loading && !data ? h('div', { className: 'sre-muted' }, '正在连接隔离沙箱采集黄金四大指标与飞书实时消息流...') : null,
+            activeTab === 'screen' && renderScreenTab(),
+            activeTab === 'guardrails' && renderGuardrailsTab(),
+            activeTab === 'settings' && renderSettingsTab(),
           ),
         )
       }

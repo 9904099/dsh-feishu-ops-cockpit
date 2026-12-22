@@ -43,23 +43,14 @@ export async function buildOpsTools(service) {
         cockpitVersion: overview.cockpit.version,
         cockpitSpec: overview.cockpit.spec,
         recentRevisions: overview.cockpitHistory.slice(0, 5),
+        activeModel: overview.modelCatalog?.activeSelection || null,
+        opsWorkspaceDir: overview.opsWorkspaceDir,
         sandboxes: overview.sandboxStates,
+        activeIncidentsCount: overview.activeIncidentsCount,
         pendingApprovalsCount: overview.pendingApprovalsCount,
         admissionMode: overview.settings.admissionMode,
-        targetsSummary: {
-          totalTargets: (overview.targets || []).length,
-          environments: (overview.targets || []).filter(t => t.kind === 'environment').map(t => ({ id: t.id, env: t.env, name: t.name, aliases: t.aliases })),
-          pendingOrConflictFacts: (overview.targetFacts || []).filter(f => f.status === 'candidate' || f.status === 'conflict').length,
-        },
-        activeWorkflowTasks: (overview.tasks || []).slice(0, 5).map(tk => ({
-          id: tk.id,
-          templateId: tk.templateId,
-          env: tk.env,
-          targetRef: tk.targetRef,
-          status: tk.status,
-          currentStepIndex: tk.currentStepIndex,
-          totalSteps: tk.steps.length,
-        })),
+        recentFeishuChatStream: (overview.feishuMessages || []).slice(-10),
+        distilledTargetsCount: (overview.targets || []).length,
         auditChainStatus: overview.auditChainStatus,
         tokenUsageToday: overview.tokenUsageToday,
       }, null, 2)
@@ -471,15 +462,11 @@ export async function buildOpsTools(service) {
       mode: {
         type: 'string',
         required: true,
-        description: '"events" (search lifecycle events), "verify_chain" (verify SHA-256 hash chain), "postmortem" (export full postmortem for ticketId), or "workflows" (inspect multi-step tasks & before/after diffs).',
+        description: '"events" (search lifecycle events), "verify_chain" (verify SHA-256 hash chain), or "postmortem" (export full postmortem for ticketId).',
       },
       ticketId: {
         type: 'string',
         description: 'Ticket ID filter (required for mode="postmortem").',
-      },
-      taskId: {
-        type: 'string',
-        description: 'Workflow Task ID filter.',
       },
       env: {
         type: 'string',
@@ -528,12 +515,6 @@ export async function buildOpsTools(service) {
           markdownPath: pm.markdownPath,
           bundle: pm.bundle,
         }, null, 2)
-      }
-      if (args.mode === 'workflows') {
-        const tasks = args.taskId
-          ? [service.store.workflows.getTask(args.taskId)].filter(Boolean)
-          : service.store.workflows.listTasks(args.limit || 10)
-        return JSON.stringify({ tasks }, null, 2)
       }
       if (args.mode === 'events') {
         const events = service.store.auditLedger.queryEvents({

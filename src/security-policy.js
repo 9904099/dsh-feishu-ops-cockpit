@@ -3,182 +3,74 @@ import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { canonicalJson, redactSensitiveData, sha256Hex } from './audit-ledger.js'
 
-const SEED_CAPABILITIES = [
+/**
+ * Orthogonal Tool-Boundary Guardrails for the Ops AI Agent.
+ * Does NOT prescribe how the AI thinks or force fixed templates; instead, it sits
+ * cleanly at the tool execution boundary to prevent self-lockout, scope breaches,
+ * and unbacked irreversible mutations.
+ */
+
+const GENERIC_CAPABILITIES = [
   {
     id: 'sandbox.l0.inspect',
     actionType: 'read',
-    description: '沙箱 L0 只读诊断与探针采集',
-    allowedEnvs: ['sandbox-local', 'dev', 'test', 'prod-aliyun', 'prod-aws'],
+    description: '只读状态探查与指标/日志取证',
+    allowedEnvs: ['*'],
     allowedNamespaces: ['*'],
     allowedResources: ['*'],
     riskTier: 'L0_READONLY',
     requiresApproval: false,
-    requiredSecretRef: null,
   },
   {
     id: 'sandbox.l1.clean_tmp',
     actionType: 'controlled_write',
-    description: '受控清理沙箱过期临时缓存或轮转 journal 日志',
-    allowedEnvs: ['sandbox-local', 'dev', 'test'],
-    allowedNamespaces: ['system', 'default'],
-    allowedResources: ['sandbox-*', 'svc:sandbox-local/*'],
+    description: '受控清理临时缓存或日志轮转',
+    allowedEnvs: ['*'],
+    allowedNamespaces: ['*'],
+    allowedResources: ['*'],
     riskTier: 'L1_CONTROLLED',
     requiresApproval: false,
-    requiredSecretRef: null,
   },
   {
     id: 'sandbox.shell.command',
     actionType: 'high_risk_write',
-    description: '隔离沙箱受控维护命令（需人工一次性签名令牌）',
-    allowedEnvs: ['sandbox-local', 'dev', 'test'],
-    allowedNamespaces: ['system', 'default'],
-    allowedResources: ['sandbox-*', 'svc:sandbox-local/*'],
+    description: '沙箱受控变更与服务运维操作（人工批准放行）',
+    allowedEnvs: ['*'],
+    allowedNamespaces: ['*'],
+    allowedResources: ['*'],
     riskTier: 'L2_HIGH_RISK',
     requiresApproval: true,
-    requiredSecretRef: null,
-  },
-  {
-    id: 'k8s.resource.inspect',
-    actionType: 'read',
-    description: 'K8s 集群 Pod/Deployment/ConfigMap/Event 只读查询',
-    allowedEnvs: ['dev', 'test', 'prod-aliyun', 'prod-aws'],
-    allowedNamespaces: ['default', 'cicd', 'security', 'data', 'app-*'],
-    allowedResources: ['svc:*', 'dom:*', 'env:*'],
-    riskTier: 'L0_READONLY',
-    requiresApproval: false,
-    requiredSecretRef: 'secret://prod-aliyun/ops-agent-ram-ak',
-  },
-  {
-    id: 'service.restart',
-    actionType: 'high_risk_write',
-    description: '服务平滑滚动重启 / systemd reload-or-restart',
-    allowedEnvs: ['sandbox-local', 'dev', 'test', 'prod-aliyun', 'prod-aws'],
-    allowedNamespaces: ['default', 'cicd', 'security', 'system', 'app-*'],
-    allowedResources: ['svc:*', 'sec:*', 'sandbox-*'],
-    riskTier: 'L2_HIGH_RISK',
-    requiresApproval: true,
-    requiredSecretRef: null,
-  },
-  {
-    id: 'k8s.deployment.update_resources',
-    actionType: 'high_risk_write',
-    description: '调整 K8s Deployment/Builder 容器内存与 CPU 配额',
-    allowedEnvs: ['dev', 'test', 'prod-aliyun', 'prod-aws'],
-    allowedNamespaces: ['default', 'cicd', 'app-*'],
-    allowedResources: ['svc:*'],
-    riskTier: 'L2_HIGH_RISK',
-    requiresApproval: true,
-    requiredSecretRef: 'secret://prod-aliyun/ops-agent-ram-ak',
   },
   {
     id: 'credential.rotate',
     actionType: 'admin_mutation',
-    description: '分阶段凭据安全轮换（新增副密钥→灰度联动重启→探活→吊销旧密钥）',
-    allowedEnvs: ['sandbox-local', 'dev', 'test', 'prod-aliyun', 'prod-aws'],
-    allowedNamespaces: ['default', 'security', 'cicd', 'system'],
-    allowedResources: ['sec:*', 'svc:*'],
+    description: '凭据/密钥安全轮换（需前置备份与阶段验证）',
+    allowedEnvs: ['*'],
+    allowedNamespaces: ['*'],
+    allowedResources: ['*'],
     riskTier: 'L2_HIGH_RISK',
     requiresApproval: true,
-    requiredSecretRef: 'secret://prod-aliyun/ops-agent-ram-ak',
   },
   {
-    id: 'domain.route.switch',
+    id: 'network.gateway.change',
     actionType: 'admin_mutation',
-    description: '域名解析 / Ingress 入口与 TLS 证书平滑切换',
-    allowedEnvs: ['sandbox-local', 'dev', 'test', 'prod-aliyun', 'prod-aws'],
-    allowedNamespaces: ['default', 'ingress-nginx', 'system'],
-    allowedResources: ['dom:*', 'svc:*'],
-    riskTier: 'L2_HIGH_RISK',
-    requiresApproval: true,
-    requiredSecretRef: 'secret://prod-aliyun/ops-agent-ram-ak',
-  },
-  {
-    id: 'security_group.update',
-    actionType: 'admin_mutation',
-    description: '云安全组 / 网关白名单 / 网络访问控制变更',
-    allowedEnvs: ['dev', 'test', 'prod-aliyun', 'prod-aws'],
-    allowedNamespaces: ['network', 'default', 'system'],
-    allowedResources: ['env:*', 'svc:*', 'dom:*'],
+    description: '网关/域名/防火墙/安全组变更（防锁死保护）',
+    allowedEnvs: ['*'],
+    allowedNamespaces: ['*'],
+    allowedResources: ['*'],
     riskTier: 'L3_CRITICAL',
     requiresApproval: true,
-    requiredSecretRef: 'secret://prod-aliyun/ops-agent-ram-ak',
-  },
-  {
-    id: 'permission.grant',
-    actionType: 'admin_mutation',
-    description: '最小权限角色绑定与下游访问开通',
-    allowedEnvs: ['dev', 'test', 'prod-aliyun', 'prod-aws'],
-    allowedNamespaces: ['default', 'cicd', 'data', 'app-*'],
-    allowedResources: ['svc:*', 'sec:*'],
-    riskTier: 'L2_HIGH_RISK',
-    requiresApproval: true,
-    requiredSecretRef: 'secret://prod-aliyun/ops-agent-ram-ak',
-  },
-]
-
-const SEED_SECRET_BINDINGS = [
-  {
-    id: 'sbind-agent-aliyun-ro',
-    secretRef: 'secret://prod-aliyun/ops-agent-ram-ak',
-    systemKind: 'aliyun-ack',
-    env: 'prod-aliyun',
-    consumer: 'ops-cockpit-agent',
-    permissionScope: 'readonly_plus_gated_ops (dedicated RAM role, non-personal)',
-  },
-  {
-    id: 'sbind-agent-aws-ro',
-    secretRef: 'secret://prod-aws/ops-agent-iam-role',
-    systemKind: 'aws-eks',
-    env: 'prod-aws',
-    consumer: 'ops-cockpit-agent',
-    permissionScope: 'readonly_plus_gated_ops (dedicated IAM role, non-personal)',
-  },
-  {
-    id: 'sbind-agent-breakglass',
-    secretRef: 'secret://prod-aliyun/breakglass-console-ro',
-    systemKind: 'aliyun-breakglass',
-    env: 'prod-aliyun',
-    consumer: 'ops-breakglass-verifier',
-    permissionScope: 'independent out-of-band escape channel credential',
-  },
-  {
-    id: 'sbind-backend-oss',
-    secretRef: 'secret://prod-aliyun/oss-config-key',
-    systemKind: 'aliyun-oss',
-    env: 'prod-aliyun',
-    consumer: 'tier0-backend',
-    permissionScope: 'bucket object read/write',
-  },
-  {
-    id: 'sbind-archive-oss',
-    secretRef: 'secret://prod-aliyun/oss-config-key',
-    systemKind: 'aliyun-oss',
-    env: 'prod-aliyun',
-    consumer: 'archive-worker',
-    permissionScope: 'bucket archive write-only',
-  },
-  {
-    id: 'sbind-jenkins-ci',
-    secretRef: 'secret://prod-aliyun/jenkins-deploy-token',
-    systemKind: 'jenkins',
-    env: 'prod-aliyun',
-    consumer: 'ops-cockpit-agent',
-    permissionScope: 'job status inspect & gated build trigger',
   },
 ]
 
 function matchScopePattern(patternList, value) {
   if (!Array.isArray(patternList) || patternList.length === 0) return false
+  if (patternList.includes('*')) return true
   const target = String(value ?? '').trim()
   if (!target) return false
   for (const pat of patternList) {
-    if (pat === '*') return true
-    if (pat.endsWith('*')) {
-      const prefix = pat.slice(0, -1)
-      if (target.startsWith(prefix)) return true
-    } else if (pat === target) {
-      return true
-    }
+    if (pat.endsWith('*') && target.startsWith(pat.slice(0, -1))) return true
+    if (pat === target) return true
   }
   return false
 }
@@ -186,44 +78,41 @@ function matchScopePattern(patternList, value) {
 export const LOCKOUT_RISK_RULES = [
   {
     id: 'SELF_CREDENTIAL_MUTATION',
-    title: '修改/删除当前运维身份自身凭据',
+    title: '修改/删除运维通道或当前主身份凭据（存在自锁死风险）',
     requiresFourEyes: true,
-    test: ({ command, target, capabilityId }) => {
+    test: ({ command, target }) => {
       if (target?.isAgentSelfCredential || target?.attributes?.isAgentSelfCredential) return true
-      const text = `${capabilityId || ''} ${command || ''} ${target?.id || ''}`
-      return /(ops-agent-ram-ak|ops-agent-iam-role|SANDBOX_SHARED_SECRET|authorized_keys|主kubeconfig|\.kube\/config|agent自身凭据)/i.test(text)
-        && /(rotate|delete|remove|revoke|rm|chmod|overwrite|轮换|删除|吊销|改|替换)/i.test(text)
+      const text = `${command || ''} ${target?.id || ''}`
+      return /(SANDBOX_SHARED_SECRET|authorized_keys|\.kube\/config|kubeconfig|sshd_config|id_rsa|id_ed25519)/i.test(text)
+        && /(rotate|delete|remove|revoke|rm\b|chmod|mv\b|sed\s+-i|overwrite|轮换|删除|吊销|替换)/i.test(text)
     },
   },
   {
     id: 'NETWORK_INGRESS_NARROWING',
-    title: '收窄安全组/防火墙/白名单可能导致控制面与运维入口断联',
+    title: '修改防火墙/安全组/网络策略可能导致控制面断联自锁',
     requiresFourEyes: true,
     test: ({ command, capabilityId, configDiff }) => {
       if (configDiff?.accessNarrowed) return true
-      if (capabilityId === 'security_group.update') return true
-      return /\b(iptables|ip6tables|nft|ufw|firewall-cmd|AuthorizeSecurityGroup|RevokeSecurityGroup|security-group|deny\s+all)\b/i.test(command || '')
+      if (capabilityId === 'network.gateway.change' || capabilityId === 'security_group.update') return true
+      return /\b(iptables|ip6tables|nft|ufw|firewall-cmd|RevokeSecurityGroup|ip\s+link\s+set\s+\S+\s+down|ifconfig\s+\S+\s+down)\b/i.test(command || '')
     },
   },
   {
     id: 'AUTH_RBAC_SELF_LOCKOUT',
-    title: '修改认证层 (OIDC/SSO/IAM/RBAC/sudoers) 可能导致权限自锁',
+    title: '修改认证/RBAC/sudoers 权限绑定可能导致操作者失权',
     requiresFourEyes: true,
-    test: ({ command }) => /\b(clusterrolebinding|rolebinding|oidc|sso|sudoers|pam\.d|iam\s+delete|ram\s+detach)\b/i.test(command || ''),
+    test: ({ command }) => /\b(clusterrolebinding|rolebinding|sudoers|pam\.d|usermod|passwd\s+-l|iam\s+delete|ram\s+detach)\b/i.test(command || ''),
   },
   {
-    id: 'TRAFFIC_GATEWAY_OR_SINGLETON_WIPE',
-    title: '删除/切换承载实时流量的核心网关域名或破坏性清理单点存储/命名空间',
+    id: 'TRAFFIC_GATEWAY_OR_DESTRUCTIVE_WIPE',
+    title: '破坏性清理承载流量的入口网关、存储卷或命名空间',
     requiresFourEyes: true,
-    test: ({ command, target, capabilityId, params }) => {
+    test: ({ command, target }) => {
       const cmd = String(command || '')
-      if (/\b(kubectl\s+delete\s+(ns|namespace|pv|pvc|ingress)|helm\s+uninstall|rm\s+-rf|drop\s+database)\b/i.test(cmd)) {
+      if (/\b(kubectl\s+delete\s+(ns|namespace|pv|pvc|ingress)|helm\s+uninstall|drop\s+database)\b/i.test(cmd)) {
         return true
       }
-      const isParallelCanaryOrPostDrain = params?.stage === 'create_canary_route'
-        || params?.stage === 'retire_old_route'
-        || /\b(provision-new-ingress|retire-legacy-ingress)\b/i.test(cmd)
-      if (!isParallelCanaryOrPostDrain && (target?.isTrafficIngress || target?.attributes?.isTrafficIngress) && (capabilityId === 'domain.route.switch' || /\b(stop|delete|down|remove|switch)\b/i.test(cmd))) {
+      if ((target?.isTrafficIngress || target?.attributes?.isTrafficIngress) && /\b(stop|delete|down|remove|uninstall)\b/i.test(cmd)) {
         return true
       }
       return false
@@ -231,11 +120,11 @@ export const LOCKOUT_RISK_RULES = [
   },
   {
     id: 'UNSTAGED_FULL_BATCH_MUTATION',
-    title: '未分批的全量/多环境同时轮换或批量重启',
+    title: '未分批的全量/跨命名空间一次性批量变更',
     requiresFourEyes: false,
     test: ({ command, params }) => {
-      if (params?.batchMode === 'all_at_once' || params?.allEnvironments === true) return true
-      return /(--all-namespaces|--all\b|全量一次性|全部实例同时)/i.test(command || '')
+      if (params?.batchMode === 'all_at_once') return true
+      return /(--all-namespaces\b.*\b(restart|delete|apply|patch)|restart\s+--all\b)/i.test(command || '')
     },
   },
 ]
@@ -246,7 +135,7 @@ export class OpsSecurityPolicy {
     this.targets = targetRegistry
     this.dbPath = dbPath
     this._initSchema()
-    this._seedDefaults()
+    this._seedGenericCapabilities()
   }
 
   _initSchema() {
@@ -282,8 +171,6 @@ export class OpsSecurityPolicy {
       CREATE TABLE IF NOT EXISTS ops_backup_artifacts (
         id TEXT PRIMARY KEY,
         ticket_id TEXT,
-        task_id TEXT,
-        step_id TEXT,
         target_ref TEXT NOT NULL,
         env TEXT NOT NULL,
         artifact_path TEXT,
@@ -298,42 +185,28 @@ export class OpsSecurityPolicy {
     `)
   }
 
-  _seedDefaults() {
+  _seedGenericCapabilities() {
+    const count = this.db.prepare('SELECT COUNT(*) AS c FROM ops_capabilities').get()
+    if (count && count.c > 0) return
     const now = new Date().toISOString()
-    const capCount = this.db.prepare('SELECT COUNT(*) AS c FROM ops_capabilities').get()
-    if (!capCount || capCount.c === 0) {
-      const stmt = this.db.prepare(`
-        INSERT INTO ops_capabilities (
-          id, action_type, description, allowed_envs_json, allowed_namespaces_json,
-          allowed_resources_json, risk_tier, requires_approval, required_secret_ref, enabled, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
-      `)
-      for (const cap of SEED_CAPABILITIES) {
-        stmt.run(
-          cap.id,
-          cap.actionType,
-          cap.description,
-          JSON.stringify(cap.allowedEnvs),
-          JSON.stringify(cap.allowedNamespaces),
-          JSON.stringify(cap.allowedResources),
-          cap.riskTier,
-          cap.requiresApproval ? 1 : 0,
-          cap.requiredSecretRef,
-          now,
-        )
-      }
-    }
-
-    const bindCount = this.db.prepare('SELECT COUNT(*) AS c FROM ops_secret_bindings').get()
-    if (!bindCount || bindCount.c === 0) {
-      const stmt = this.db.prepare(`
-        INSERT INTO ops_secret_bindings (
-          id, secret_ref, system_kind, env, consumer, permission_scope, status, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, 'active', ?)
-      `)
-      for (const b of SEED_SECRET_BINDINGS) {
-        stmt.run(b.id, b.secretRef, b.systemKind, b.env, b.consumer, b.permissionScope, now)
-      }
+    const stmt = this.db.prepare(`
+      INSERT INTO ops_capabilities (
+        id, action_type, description, allowed_envs_json, allowed_namespaces_json,
+        allowed_resources_json, risk_tier, requires_approval, required_secret_ref, enabled, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, 1, ?)
+    `)
+    for (const c of GENERIC_CAPABILITIES) {
+      stmt.run(
+        c.id,
+        c.actionType,
+        c.description,
+        JSON.stringify(c.allowedEnvs),
+        JSON.stringify(c.allowedNamespaces),
+        JSON.stringify(c.allowedResources),
+        c.riskTier,
+        c.requiresApproval ? 1 : 0,
+        now,
+      )
     }
   }
 
@@ -364,9 +237,9 @@ export class OpsSecurityPolicy {
     id,
     actionType = 'high_risk_write',
     description = '',
-    allowedEnvs = ['sandbox-local'],
-    allowedNamespaces = ['default'],
-    allowedResources = ['svc:*'],
+    allowedEnvs = ['*'],
+    allowedNamespaces = ['*'],
+    allowedResources = ['*'],
     riskTier = 'L2_HIGH_RISK',
     requiresApproval = true,
     requiredSecretRef = null,
@@ -415,7 +288,7 @@ export class OpsSecurityPolicy {
       }))
   }
 
-  registerSecretBinding({ secretRef, systemKind, env, consumer, permissionScope }) {
+  registerSecretBinding({ secretRef, systemKind = 'external', env = 'default', consumer, permissionScope = 'least-privilege' }) {
     if (!String(secretRef || '').startsWith('secret://')) {
       throw new Error('Secret binding must use a non-plaintext secret:// URI reference')
     }
@@ -429,14 +302,10 @@ export class OpsSecurityPolicy {
     return this.listSecretBindings({ secretRef }).find(b => b.consumer === consumer)
   }
 
-  /**
-   * Revoke a single downstream consumer's access to a SecretRef without breaking sibling consumers (Issue #5).
-   */
   revokeSecretConsumer(secretRef, consumer, actor = 'human') {
     const now = new Date().toISOString()
     const info = this.db.prepare(`
-      UPDATE ops_secret_bindings
-      SET status = 'revoked', revoked_at = ?, revoked_by = ?
+      UPDATE ops_secret_bindings SET status = 'revoked', revoked_at = ?, revoked_by = ?
       WHERE secret_ref = ? AND consumer = ?
     `).run(now, String(actor), String(secretRef), String(consumer))
     if (!info.changes) {
@@ -445,129 +314,63 @@ export class OpsSecurityPolicy {
     return this.listSecretBindings({ secretRef }).find(b => b.consumer === consumer)
   }
 
-  /**
-   * Default-Deny Least-Privilege Capability & Scope Evaluator (Issue #5).
-   */
   evaluateCapabilityCall({
     capabilityId,
-    env = 'sandbox-local',
+    env = 'default',
     namespace = 'default',
-    resourceRef = 'sandbox-primary',
+    resourceRef = 'sandbox',
     command = '',
     consumer = 'ops-cockpit-agent',
     authorizedEnvs = null,
     mandateExpiresAt = null,
     secretRefOverride = null,
   }) {
-    // 1. Default-Deny for unregistered or disabled capabilities
     const cap = this.getCapability(capabilityId)
     if (!cap || !cap.enabled) {
       return {
         allowed: false,
         code: 'UNREGISTERED_CAPABILITY',
         securityAlert: true,
-        reason: `能力 "${capabilityId}" 未在 Capability Allowlist 中登记或已被禁用（默认拒绝策略）`,
+        reason: `能力 "${capabilityId}" 未在护栏能力清单登记或已被禁用`,
       }
     }
-
-    // 2. Time-window Mandate expiration check
     if (mandateExpiresAt && new Date(mandateExpiresAt).getTime() < Date.now()) {
-      return {
-        allowed: false,
-        code: 'MANDATE_EXPIRED',
-        securityAlert: true,
-        reason: `任务授权时间窗已过期 (${mandateExpiresAt})，需重新签发授权`,
-      }
+      return { allowed: false, code: 'MANDATE_EXPIRED', securityAlert: true, reason: '授权时间窗已过期' }
     }
-
-    // 3. Environment boundary check (capability allowlist + mandate scope)
-    if (!cap.allowedEnvs.includes(env)) {
-      return {
-        allowed: false,
-        code: 'CAPABILITY_ENV_FORBIDDEN',
-        securityAlert: true,
-        reason: `能力 "${cap.id}" 不允许在环境 "${env}" 执行（仅允许：${cap.allowedEnvs.join(', ')}）`,
-      }
+    if (!matchScopePattern(cap.allowedEnvs, env)) {
+      return { allowed: false, code: 'CAPABILITY_ENV_FORBIDDEN', securityAlert: true, reason: `能力 "${cap.id}" 不允许在环境 "${env}" 执行` }
     }
     if (Array.isArray(authorizedEnvs) && authorizedEnvs.length > 0 && !authorizedEnvs.includes(env)) {
-      return {
-        allowed: false,
-        code: 'CROSS_ENV_BOUNDARY_VIOLATION',
-        securityAlert: true,
-        reason: `检测到跨环境越界调用：当前工单授权环境为 [${authorizedEnvs.join(', ')}]，禁止越界触碰环境 "${env}"`,
-      }
+      return { allowed: false, code: 'CROSS_ENV_BOUNDARY_VIOLATION', securityAlert: true, reason: `跨环境越界阻断：当前作用域仅限 [${authorizedEnvs.join(', ')}]` }
     }
-
-    // 4. Global scan + global modify wildcard prohibition on mutating capabilities
-    if (cap.actionType !== 'read') {
-      if (resourceRef === '*' || namespace === '*' || /--all-namespaces\b/i.test(command)) {
-        return {
-          allowed: false,
-          code: 'WILDCARD_GLOBAL_MUTATION_FORBIDDEN',
-          securityAlert: true,
-          reason: `禁止在写能力 "${cap.id}" 上执行全局扫描/全局通配修改 (* / --all-namespaces)`,
-        }
-      }
+    if (cap.actionType !== 'read' && (resourceRef === '*' || namespace === '*' || /--all-namespaces\b/i.test(command))) {
+      return { allowed: false, code: 'WILDCARD_GLOBAL_MUTATION_FORBIDDEN', securityAlert: true, reason: '禁止在写操作上执行全局通配修改' }
     }
-
-    // 5. Namespace & Resource granularity check
     if (namespace && !matchScopePattern(cap.allowedNamespaces, namespace)) {
-      return {
-        allowed: false,
-        code: 'CROSS_NAMESPACE_VIOLATION',
-        securityAlert: true,
-        reason: `检测到跨 Namespace 越界调用：命名空间 "${namespace}" 不在能力 "${cap.id}" 的白名单 [${cap.allowedNamespaces.join(', ')}] 内`,
-      }
+      return { allowed: false, code: 'CROSS_NAMESPACE_VIOLATION', securityAlert: true, reason: `命名空间 "${namespace}" 不在允许范围` }
     }
     if (resourceRef && !matchScopePattern(cap.allowedResources, resourceRef)) {
-      return {
-        allowed: false,
-        code: 'RESOURCE_SCOPE_VIOLATION',
-        securityAlert: true,
-        reason: `目标对象 "${resourceRef}" 不在能力 "${cap.id}" 的资源作用域白名单 [${cap.allowedResources.join(', ')}] 内`,
-      }
+      return { allowed: false, code: 'RESOURCE_SCOPE_VIOLATION', securityAlert: true, reason: `目标对象 "${resourceRef}" 不在允许范围` }
     }
-
-    // 6. Downstream SecretRef consumer binding & revocation check
     const effectiveSecretRef = secretRefOverride || cap.requiredSecretRef
     if (effectiveSecretRef) {
       const binding = this.db.prepare(
-        'SELECT status, revoked_at FROM ops_secret_bindings WHERE secret_ref = ? AND consumer = ?',
+        'SELECT status FROM ops_secret_bindings WHERE secret_ref = ? AND consumer = ?',
       ).get(String(effectiveSecretRef), String(consumer))
       if (!binding) {
-        return {
-          allowed: false,
-          code: 'SECRET_CONSUMER_NOT_REGISTERED',
-          securityAlert: true,
-          reason: `消费者 "${consumer}" 未获授权使用凭据引用 "${effectiveSecretRef}"`,
-        }
+        return { allowed: false, code: 'SECRET_CONSUMER_NOT_REGISTERED', securityAlert: true, reason: `消费者 "${consumer}" 未登记使用 "${effectiveSecretRef}"` }
       }
       if (binding.status !== 'active') {
-        return {
-          allowed: false,
-          code: 'SECRET_CONSUMER_REVOKED',
-          securityAlert: true,
-          reason: `消费者 "${consumer}" 对凭据 "${effectiveSecretRef}" 的访问权已被独立吊销 (${binding.revoked_at || 'revoked'})`,
-        }
+        return { allowed: false, code: 'SECRET_CONSUMER_REVOKED', securityAlert: true, reason: `消费者 "${consumer}" 对凭据 "${effectiveSecretRef}" 的权限已被吊销` }
       }
     }
-
-    return {
-      allowed: true,
-      code: 'ALLOWED',
-      securityAlert: false,
-      capability: cap,
-      effectiveSecretRef: effectiveSecretRef || null,
-    }
+    return { allowed: true, code: 'ALLOWED', capability: cap }
   }
 
-  /**
-   * Pre-execution Lockout Risk Assessment covering all 5 lockout classes (Issue #6).
-   */
   evaluateLockoutRisk({
-    capabilityId = '',
+    capabilityId = 'sandbox.shell.command',
     command = '',
-    env = 'sandbox-local',
+    env = 'default',
     targetRef = '',
     params = {},
     configDiff = null,
@@ -579,73 +382,39 @@ export class OpsSecurityPolicy {
         matchedRules.push({ id: rule.id, title: rule.title, requiresFourEyes: rule.requiresFourEyes })
       }
     }
-
     const lockoutRisk = matchedRules.length > 0
     const requiresFourEyes = matchedRules.some(r => r.requiresFourEyes)
-    const isProd = String(env).startsWith('prod')
-
-    const blastRadius = lockoutRisk
-      ? `${env} 环境 · ${target?.name || targetRef || '核心运维链路'}（命中防锁死保护：${matchedRules.map(r => r.title).join('；')}）`
-      : `${env} 环境 · ${target?.name || targetRef || '单节点局部作用域'}`
-
-    let recommendedRollbackCmd = params?.rollbackCommand || ''
-    if (!recommendedRollbackCmd) {
-      if (capabilityId === 'credential.rotate') {
-        recommendedRollbackCmd = `ops-rollback: restore previous credential version from backup & rolling-restart ${(target?.attributes?.consumers || ['consumer']).join(',')}`
-      } else if (capabilityId === 'domain.route.switch') {
-        recommendedRollbackCmd = `ops-rollback: switch ingress/DNS upstream back to pre-change snapshot target`
-      } else if (capabilityId === 'service.restart') {
-        recommendedRollbackCmd = `systemctl status / journalctl -n 50 && restore previous unit state`
-      } else {
-        recommendedRollbackCmd = `restore from pre-change backup snapshot (${targetRef || env})`
-      }
-    }
-
     return {
       lockoutRisk,
-      severity: requiresFourEyes ? 'critical' : (lockoutRisk || isProd ? 'high' : 'medium'),
+      severity: requiresFourEyes ? 'critical' : (lockoutRisk ? 'high' : 'medium'),
       matchedCategories: matchedRules.map(r => r.id),
       matchedRuleTitles: matchedRules.map(r => r.title),
-      blastRadius,
-      recommendedRollbackCmd,
+      blastRadius: lockoutRisk
+        ? `${env} · ${target?.name || targetRef || '运维核心链路'}（防锁死预警：${matchedRules.map(r => r.title).join('；')}）`
+        : `${env} · ${target?.name || targetRef || '局部受控对象'}`,
+      recommendedRollbackCmd: params?.rollbackCommand || '',
       requiredSafeguards: {
-        backupFirst: lockoutRisk || capabilityId === 'credential.rotate' || capabilityId === 'domain.route.switch',
+        backupFirst: lockoutRisk,
         escapeChannelVerify: lockoutRisk,
         fourEyes: requiresFourEyes,
-        stagedVerifyRequired: lockoutRisk || capabilityId === 'credential.rotate' || capabilityId === 'domain.route.switch',
       },
     }
   }
 
-  /**
-   * Create & persist an immutable pre-change backup artifact + escape channel verification receipt (Issue #6).
-   * Idempotent per `(taskId, stepId)`: if an initial backup already exists for a task step, returns it
-   * without overwriting so retries never clobber the clean pre-change state!
-   */
   createBackupAndVerifyEscape({
     ticketId = null,
-    taskId = null,
-    stepId = null,
-    targetRef = 'sandbox-primary',
-    env = 'sandbox-local',
+    targetRef = 'sandbox',
+    env = 'default',
     snapshotData = {},
     recoveryCommand = '',
-    escapeChannelRef = 'secret://prod-aliyun/breakglass-console-ro',
+    escapeChannelRef = 'sandbox-control-healthz',
     escapeChannelVerified = true,
-    escapeProbeSummary = '独立带外逃生通道探活正常 (break-glass healthz 200)',
+    escapeProbeSummary = '独立逃生探针与健康检查可用',
     knownSecrets = [],
   }) {
-    if (taskId && stepId) {
-      const existing = this.db.prepare(
-        'SELECT id FROM ops_backup_artifacts WHERE task_id = ? AND step_id = ? LIMIT 1',
-      ).get(String(taskId), String(stepId))
-      if (existing) return this.getBackupArtifact(existing.id)
-    }
-
     if (!String(recoveryCommand || '').trim()) {
-      throw new Error('Lockout Guard requires a non-empty recoveryCommand when creating a backup artifact')
+      throw new Error('prepare_change_backup requires a non-empty recoveryCommand')
     }
-
     const id = `bkp-${randomUUID().slice(0, 8)}`
     const cleanSnapshot = redactSensitiveData(snapshotData ?? {}, knownSecrets)
     const snapshotHash = sha256Hex(canonicalJson(cleanSnapshot))
@@ -660,13 +429,10 @@ export class OpsSecurityPolicy {
       writeFileSync(artifactPath, JSON.stringify({
         backupId: id,
         ticketId,
-        taskId,
-        stepId,
         targetRef,
         env,
         snapshotHash,
         recoveryCommand: cleanRecoveryCmd,
-        escapeChannelRef,
         escapeChannelVerified: Boolean(escapeChannelVerified),
         escapeProbeSummary,
         snapshot: cleanSnapshot,
@@ -676,15 +442,13 @@ export class OpsSecurityPolicy {
 
     this.db.prepare(`
       INSERT INTO ops_backup_artifacts (
-        id, ticket_id, task_id, step_id, target_ref, env, artifact_path,
+        id, ticket_id, target_ref, env, artifact_path,
         snapshot_hash, snapshot_redacted_json, recovery_command,
         escape_channel_ref, escape_channel_verified, escape_probe_summary, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       ticketId ? String(ticketId) : null,
-      taskId ? String(taskId) : null,
-      stepId ? String(stepId) : null,
       String(targetRef),
       String(env),
       artifactPath,
@@ -696,8 +460,15 @@ export class OpsSecurityPolicy {
       String(escapeProbeSummary || ''),
       now,
     )
-
     return this.getBackupArtifact(id)
+  }
+
+  getLatestBackupForTicket(ticketId) {
+    if (!ticketId) return null
+    const r = this.db.prepare(
+      'SELECT id FROM ops_backup_artifacts WHERE ticket_id = ? ORDER BY created_at DESC LIMIT 1',
+    ).get(String(ticketId))
+    return r ? this.getBackupArtifact(r.id) : null
   }
 
   getBackupArtifact(id) {
@@ -706,8 +477,6 @@ export class OpsSecurityPolicy {
     return {
       id: r.id,
       ticketId: r.ticket_id,
-      taskId: r.task_id,
-      stepId: r.step_id,
       targetRef: r.target_ref,
       env: r.env,
       artifactPath: r.artifact_path,
@@ -721,15 +490,7 @@ export class OpsSecurityPolicy {
     }
   }
 
-  /**
-   * Enforce all 3 Lockout Guard hard gates before allowing a lockout-risk action to execute (Issue #6).
-   */
-  verifyLockoutPrerequisites({
-    lockoutEvaluation,
-    backupId = null,
-    confirmations = [],
-    nowMs = Date.now(),
-  }) {
+  verifyLockoutPrerequisites({ lockoutEvaluation, backupId = null, confirmations = [], nowMs = Date.now() }) {
     const req = lockoutEvaluation?.requiredSafeguards
     if (!req) return { ok: true }
 
@@ -739,58 +500,43 @@ export class OpsSecurityPolicy {
         return {
           ok: false,
           code: 'LOCKOUT_BACKUP_REQUIRED',
-          reason: '防锁死门禁拦截：执行不可逆/高风险动作前必须先生成可回滚备份产物与恢复命令（Backup-First）',
+          reason: '防锁死护栏拦截：该操作存在自锁死风险，必须先保存可回滚状态快照与恢复命令（prepare_change_backup）',
         }
       }
       backup = this.getBackupArtifact(backupId)
       if (!backup || !backup.recoveryCommand) {
-        return {
-          ok: false,
-          code: 'LOCKOUT_BACKUP_INVALID',
-          reason: `防锁死门禁拦截：备份产物 ${backupId} 不存在或缺少恢复命令`,
-        }
+        return { ok: false, code: 'LOCKOUT_BACKUP_INVALID', reason: `备份产物 ${backupId} 无效或缺少恢复命令` }
       }
       if (this.dbPath && this.dbPath !== ':memory:' && backup.artifactPath && !backup.artifactPath.startsWith('memory://')) {
         if (!existsSync(backup.artifactPath)) {
-          return {
-            ok: false,
-            code: 'LOCKOUT_BACKUP_FILE_MISSING',
-            reason: `防锁死门禁拦截：磁盘备份文件不存在 (${backup.artifactPath})`,
-          }
+          return { ok: false, code: 'LOCKOUT_BACKUP_FILE_MISSING', reason: '磁盘备份文件丢失，禁止继续执行' }
         }
       }
     }
-
-    if (req.escapeChannelVerify) {
-      if (!backup || !backup.escapeChannelVerified) {
-        return {
-          ok: false,
-          code: 'LOCKOUT_ESCAPE_CHANNEL_UNVERIFIED',
-          reason: '防锁死门禁拦截：尚未验证独立逃生通道（Break-Glass Escape Channel）可用，禁止修改目标对象',
-        }
+    if (req.escapeChannelVerify && (!backup || !backup.escapeChannelVerified)) {
+      return {
+        ok: false,
+        code: 'LOCKOUT_ESCAPE_CHANNEL_UNVERIFIED',
+        reason: '防锁死护栏拦截：独立逃生通道尚未验证可用',
       }
     }
-
     if (req.fourEyes) {
-      const validConfirms = (Array.isArray(confirmations) ? confirmations : []).filter((c) => {
-        if (!c || !c.reviewer) return false
-        if (c.expiresAt && new Date(c.expiresAt).getTime() < nowMs) return false
-        return true
-      })
-      const distinctReviewers = [...new Set(validConfirms.map(c => String(c.reviewer).trim().toLowerCase()))]
-      if (distinctReviewers.length < 2) {
+      const validConfirms = (Array.isArray(confirmations) ? confirmations : []).filter(
+        c => c && c.reviewer && (!c.expiresAt || new Date(c.expiresAt).getTime() >= nowMs),
+      )
+      const distinct = [...new Set(validConfirms.map(c => String(c.reviewer).trim().toLowerCase()))]
+      if (distinct.length < 2) {
         return {
           ok: false,
           code: 'LOCKOUT_FOUR_EYES_REQUIRED',
-          awaitingSecondApprover: distinctReviewers.length === 1,
-          confirmedReviewers: distinctReviewers,
-          reason: distinctReviewers.length === 1
-            ? `已记录第一审批人 (${validConfirms[0].reviewer}) 确认，命中 L3 防锁死双人四眼原则（Four-Eyes），需第二名不同审核人确认后方可执行`
-            : '防锁死门禁拦截：命中 L3 级自锁死风险，必须由两名不同人类审核者分别确认（Four-Eyes）',
+          awaitingSecondApprover: distinct.length === 1,
+          confirmedReviewers: distinct,
+          reason: distinct.length === 1
+            ? `已记录第一审批人 (${validConfirms[0].reviewer}) 签名，防锁死双人四眼护栏要求第二名不同审核人确认`
+            : '防锁死护栏要求两名不同人类审核人先后确认（Four-Eyes）',
         }
       }
     }
-
     return { ok: true, backup }
   }
 }

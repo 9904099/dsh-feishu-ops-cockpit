@@ -40,12 +40,17 @@ export async function apply(ctx) {
   const service = new OpsCockpitService(store, ctx.logger ?? console)
   service.startBackgroundLoops()
 
-  // 0. Bind the DSH host LLM gateway so the cockpit acts as a real model-driven Ops employee.
-  // Only availability is probed here; model calls happen per demand/diagnosis and every
-  // call's provider-reported usage is written to the cockpit-owned `token_usage` ledger.
+  // 0. Bind the DSH host LLM & Multimodal Attachment gateway plus Workspace/Session controllers
+  //    so the Ops Cockpit can freely select models, inspect Feishu images natively, and spawn
+  //    dedicated independent-directory DSH Conversations for human SRE collaboration.
   service.attachModelGateway({
     getLlm: () => ctx.get?.('llm') ?? null,
     getSelection: () => ctx.get?.('agentDefaultModel')?.currentSelection?.() ?? null,
+    getAttachments: () => ctx.get?.('attachments') ?? null,
+  })
+  service.attachDshControllers({
+    getWorkspaceController: () => ctx.get?.('workspaceController') ?? null,
+    getSessionController: () => ctx.get?.('sessionController') ?? null,
   })
 
   ctx.effect(() => () => {
@@ -155,6 +160,27 @@ export async function apply(ctx) {
           const res = store.verifyEnvFact(args.factId, Boolean(args.verified), 'human')
           return { ok: true, value: res }
         }
+        if (endpoint === 'select-cockpit-model') {
+          const cockpitModel = {
+            mode: args.mode === 'custom' && args.provider && args.model ? 'custom' : 'default',
+            provider: String(args.provider || ''),
+            model: String(args.model || ''),
+            reasoningEffort: String(args.reasoningEffort || ''),
+          }
+          store.updateSettings({ cockpitModel }, 'human')
+          return { ok: true, value: await service.modelOps.listAvailableModels() }
+        }
+        if (endpoint === 'open-dsh-ops-session') {
+          if (args.feishuRecordId) {
+            const res = await service.dshBridge.createSessionFromFeishuMessage(args.feishuRecordId, service)
+            return { ok: true, value: res }
+          }
+          if (args.ticketId) {
+            const res = await service.dshBridge.ensureSessionForTicket(args.ticketId, { seedPrompt: true })
+            return { ok: true, value: { ticketId: args.ticketId, ...res } }
+          }
+          throw new Error('ticketId or feishuRecordId is required')
+        }
         if (endpoint === 'targets') {
           if (args.action === 'resolve') {
             return { ok: true, value: store.targets.resolveOpsTarget(args.text || '') }
@@ -171,9 +197,6 @@ export async function apply(ctx) {
                 capturedBy: 'human-cockpit-ui',
               }),
             }
-          }
-          if (args.action === 'export-catalog') {
-            return { ok: true, value: { markdown: store.targets.exportCatalogMarkdown(), targets: store.targets.listTargets() } }
           }
           return {
             ok: true,
@@ -193,52 +216,6 @@ export async function apply(ctx) {
             result: { ok: true, status: res.status },
           })
           return { ok: true, value: res }
-        }
-        if (endpoint === 'start-workflow') {
-          const env = args.env || 'sandbox-local'
-          const targetRef = args.targetRef || 'sandbox-primary'
-          const admission = store.admitTrigger({
-            source: 'cockpit-ui',
-            isExplicitMention: true,
-            title: args.title || `[编排任务] ${args.templateId} (${targetRef})`,
-            observedPayload: { requestedBy: 'human-cockpit-ui', templateId: args.templateId },
-            demandOrder: {
-              isOpsDemand: true,
-              intent: args.templateId === 'tpl-credential-rotation' ? 'rotate_credential' : 'change',
-              category: args.templateId === 'tpl-domain-switch' ? 'certificate' : 'security',
-              environment: [env],
-              targets: [{ kind: 'target', ref: targetRef, name: targetRef }],
-              impact: 'reversible',
-              skipDefaultDiagnosisOutbox: true,
-            },
-          })
-          const task = await service.orchestrator.startTemplateTask({
-            ticketId: admission.ticketId,
-            templateId: args.templateId || 'tpl-generic-guarded-change',
-            title: args.title || `${args.templateId} · ${targetRef}`,
-            env,
-            targetRef,
-            authorizedEnvs: [env],
-            commandOverride: args.command || '',
-            params: args.params || {},
-          })
-          return { ok: true, value: { ticketId: admission.ticketId, task } }
-        }
-        if (endpoint === 'resume-workflow') {
-          const task = await service.orchestrator.advanceTask(args.taskId)
-          return { ok: true, value: task }
-        }
-        if (endpoint === 'intervene-workflow') {
-          const task = await service.orchestrator.interveneTask({
-            taskId: args.taskId,
-            stepId: args.stepId || '',
-            action: args.action,
-            newCommand: args.newCommand || '',
-            newParams: args.newParams || null,
-            operator: args.operator || 'human-cockpit-ui',
-            comment: args.comment || '',
-          })
-          return { ok: true, value: task }
         }
         if (endpoint === 'revoke-secret-consumer') {
           const binding = store.securityPolicy.revokeSecretConsumer(args.secretRef, args.consumer, 'human-cockpit-ui')

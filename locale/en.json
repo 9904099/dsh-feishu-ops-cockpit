@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Feishu proactive ops cockpit",
-    "description": "Connects isolated container/VM sandbox Ops Agents and resides in Feishu. Open Ops cockpit from the left sidebar to configure sandboxes and Feishu access, monitor the Agent-defined self-evolving cockpit, approve high-risk commands, and curate human-agent SOP lessons. External alerts and patrols trigger sandbox probes and optional model calls; disabling stops background patrols, webhooks, and the sidebar page."
+    "title": "Feishu SRE Live Cockpit & Multimodal Ops Agent",
+    "description": "Autonomous multimodal SRE AI Agent for Feishu & DSH featuring independent Cockpit model selection, Four Golden Signals live monitoring screen, active incident war-room, live Feishu group chat stream, isolated-workspace DSH session handoff, and orthogonal tool-boundary guardrails."
   }
 }

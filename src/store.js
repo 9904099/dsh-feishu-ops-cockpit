@@ -10,13 +10,22 @@ import {
 } from './audit-ledger.js'
 import { OpsTargetRegistry } from './targets-model.js'
 import { OpsSecurityPolicy } from './security-policy.js'
-import { OpsWorkflowStore } from './workflow-orchestrator.js'
 
 const DEFAULT_SETTINGS = {
   admissionMode: 'observe', // 'off' | 'observe' | 'auto'
   policyVersion: 1,
   patrolEnabled: true,
   patrolIntervalSec: 180,
+  // Independent Cockpit Model Selection ("follow DSH default" or pin any configured provider/model)
+  cockpitModel: {
+    mode: 'default', // 'default' | 'custom'
+    provider: '',
+    model: '',
+    reasoningEffort: '',
+  },
+  // Independent DSH Workspace directory for human-AI interactive Ops sessions created from Feishu demands
+  opsWorkspaceDir: '',
+  autoCreateDshSession: true,
   feishu: {
     mode: 'long_connection', // 'long_connection' | 'webhook_callback' | 'custom_bot_only'
     appId: '',
@@ -27,8 +36,6 @@ const DEFAULT_SETTINGS = {
     defaultChatId: '',
     allowedOpenIds: [],
     allowedChatIds: [],
-    // Auto-admit classified ops demands from whitelisted senders in whitelisted chats
-    // even when admissionMode resolves the trigger as inferred.
     demandAutoAdmit: true,
   },
   alertWebhookSecret: '',
@@ -143,12 +150,36 @@ export class OpsCockpitStore {
     this.db.exec('PRAGMA journal_mode = WAL;')
     this.db.exec('PRAGMA synchronous = NORMAL;')
     this.latestSnapshots = new Map()
+    this.metricHistory = new Map() // sandboxId -> Array<MetricPoint> (ring buffer of last 28 points for sparklines)
     this._initSchema()
     this._seedDefaults()
     this.auditLedger = new OpsAuditLedger(this.db, dbPath, () => this.collectKnownSecrets())
     this.targets = new OpsTargetRegistry(this.db, () => this.collectKnownSecrets())
     this.securityPolicy = new OpsSecurityPolicy(this.db, this.targets, dbPath)
-    this.workflows = new OpsWorkflowStore(this.db)
+  }
+
+  recordMetricHistoryPoint(sandboxId, metrics) {
+    if (!sandboxId || !metrics) return
+    const list = this.metricHistory.get(sandboxId) || []
+    list.push({
+      at: new Date().toISOString(),
+      latencyMs: Number(metrics['golden.rtt_ms'] ?? metrics['golden.latency_ms'] ?? 0),
+      trafficConns: Number(metrics['golden.traffic_conns'] ?? 0),
+      listeningSockets: Number(metrics['net.listening_sockets'] ?? 0),
+      rxKbps: Number(metrics['golden.traffic_rx_kbps'] ?? 0),
+      txKbps: Number(metrics['golden.traffic_tx_kbps'] ?? 0),
+      errors: Number(metrics['golden.error_signals'] ?? 0),
+      saturationPct: Number(metrics['golden.saturation_pct'] ?? 0),
+      cpuPct: Number(metrics['cpu.load_pct'] ?? 0),
+      memPct: Number(metrics['mem.used_pct'] ?? 0),
+      diskPct: Number(metrics['disk.root_used_pct'] ?? 0),
+    })
+    if (list.length > 28) list.splice(0, list.length - 28)
+    this.metricHistory.set(sandboxId, list)
+  }
+
+  getMetricHistory(sandboxId) {
+    return this.metricHistory.get(sandboxId) || []
   }
 
   collectKnownSecrets() {
@@ -318,10 +349,47 @@ export class OpsCockpitStore {
         duration_ms INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS feishu_messages (
+        id TEXT PRIMARY KEY,
+        message_id TEXT NOT NULL DEFAULT '',
+        reply_to_id TEXT NOT NULL DEFAULT '',
+        chat_id TEXT NOT NULL,
+        chat_type TEXT NOT NULL DEFAULT 'group',
+        direction TEXT NOT NULL,
+        sender_id TEXT NOT NULL,
+        sender_name TEXT NOT NULL,
+        msg_type TEXT NOT NULL DEFAULT 'text',
+        content_text TEXT NOT NULL,
+        image_keys_json TEXT NOT NULL DEFAULT '[]',
+        agent_action TEXT NOT NULL DEFAULT 'observed',
+        ticket_id TEXT,
+        dsh_session_id TEXT,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_feishu_msgs_created ON feishu_messages (created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_feishu_msgs_chat ON feishu_messages (chat_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS suspended_agent_runs (
+        approval_id TEXT PRIMARY KEY,
+        ticket_id TEXT NOT NULL,
+        sandbox_id TEXT NOT NULL,
+        chat_id TEXT NOT NULL DEFAULT '',
+        progress_message_id TEXT NOT NULL DEFAULT '',
+        selection_json TEXT NOT NULL,
+        system_prompt TEXT NOT NULL,
+        messages_json TEXT NOT NULL,
+        pending_call_json TEXT NOT NULL,
+        executed_steps_json TEXT NOT NULL,
+        backup_id TEXT,
+        created_at TEXT NOT NULL
+      );
+
       CREATE INDEX IF NOT EXISTS idx_token_usage_created_at ON token_usage (created_at);
     `)
 
-    // Idempotent column migrations for existing pre-RFC SQLite databases
+    // Idempotent column migrations for existing SQLite databases
+    this._ensureColumn('tickets', 'dsh_session_id', 'TEXT')
+    this._ensureColumn('tickets', 'dsh_workspace_path', 'TEXT')
     this._ensureColumn('approvals', 'task_id', 'TEXT')
     this._ensureColumn('approvals', 'step_id', 'TEXT')
     this._ensureColumn('approvals', 'env', "TEXT NOT NULL DEFAULT 'sandbox-local'")
@@ -969,6 +1037,161 @@ export class OpsCockpitStore {
     ).run(status, JSON.stringify(diagnosis ?? {}), now, ticketId)
   }
 
+  bindTicketDshSession(ticketId, { dshSessionId, dshWorkspacePath = '' }) {
+    if (!ticketId || !dshSessionId) return
+    const now = new Date().toISOString()
+    this.db.prepare(`
+      UPDATE tickets SET dsh_session_id = ?, dsh_workspace_path = ?, updated_at = ? WHERE id = ?
+    `).run(String(dshSessionId), String(dshWorkspacePath || ''), now, String(ticketId))
+    this.db.prepare(`
+      UPDATE feishu_messages SET dsh_session_id = ? WHERE ticket_id = ?
+    `).run(String(dshSessionId), String(ticketId))
+  }
+
+  recordFeishuMessage({
+    messageId = '',
+    replyToId = '',
+    chatId = 'default-chat',
+    chatType = 'group',
+    direction = 'inbound',
+    senderId = 'user',
+    senderName = '',
+    msgType = 'text',
+    contentText = '',
+    imageKeys = [],
+    agentAction = 'observed',
+    ticketId = null,
+    dshSessionId = null,
+  }) {
+    const id = `fmsg-${randomUUID().slice(0, 10)}`
+    const now = new Date().toISOString()
+    const cleanText = redactSensitiveData(String(contentText ?? ''), this.collectKnownSecrets())
+    this.db.prepare(`
+      INSERT INTO feishu_messages (
+        id, message_id, reply_to_id, chat_id, chat_type, direction,
+        sender_id, sender_name, msg_type, content_text, image_keys_json,
+        agent_action, ticket_id, dsh_session_id, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id,
+      String(messageId || ''),
+      String(replyToId || ''),
+      String(chatId || 'default-chat'),
+      String(chatType || 'group'),
+      String(direction),
+      String(senderId),
+      String(senderName || senderId),
+      String(msgType || 'text'),
+      cleanText.slice(0, 2000),
+      JSON.stringify(Array.isArray(imageKeys) ? imageKeys : []),
+      String(agentAction),
+      ticketId ? String(ticketId) : null,
+      dshSessionId ? String(dshSessionId) : null,
+      now,
+    )
+    return this.getFeishuMessage(id)
+  }
+
+  updateFeishuMessageState(id, { agentAction, ticketId, dshSessionId }) {
+    if (!id) return
+    const cur = this.getFeishuMessage(id)
+    if (!cur) return
+    this.db.prepare(`
+      UPDATE feishu_messages
+      SET agent_action = ?, ticket_id = ?, dsh_session_id = ?
+      WHERE id = ?
+    `).run(
+      agentAction ?? cur.agentAction,
+      ticketId !== undefined ? ticketId : cur.ticketId,
+      dshSessionId !== undefined ? dshSessionId : cur.dshSessionId,
+      id,
+    )
+  }
+
+  getFeishuMessage(id) {
+    const r = this.db.prepare('SELECT * FROM feishu_messages WHERE id = ?').get(String(id))
+    if (!r) return null
+    return {
+      id: r.id,
+      messageId: r.message_id,
+      replyToId: r.reply_to_id,
+      chatId: r.chat_id,
+      chatType: r.chat_type,
+      direction: r.direction,
+      senderId: r.sender_id,
+      senderName: r.sender_name,
+      msgType: r.msg_type,
+      contentText: r.content_text,
+      imageKeys: JSON.parse(r.image_keys_json),
+      agentAction: r.agent_action,
+      ticketId: r.ticket_id,
+      dshSessionId: r.dsh_session_id,
+      createdAt: r.created_at,
+    }
+  }
+
+  listFeishuMessages({ chatId = '', limit = 50 } = {}) {
+    const safeLimit = Math.max(1, Math.min(200, Number(limit) || 50))
+    const rows = chatId
+      ? this.db.prepare('SELECT id FROM feishu_messages WHERE chat_id = ? ORDER BY created_at DESC LIMIT ?').all(String(chatId), safeLimit)
+      : this.db.prepare('SELECT id FROM feishu_messages ORDER BY created_at DESC LIMIT ?').all(safeLimit)
+    return rows.map(r => this.getFeishuMessage(r.id)).reverse()
+  }
+
+  saveSuspendedAgentRun({
+    approvalId,
+    ticketId,
+    sandboxId,
+    chatId = '',
+    progressMessageId = '',
+    selection,
+    systemPrompt,
+    messages,
+    pendingCall,
+    executedSteps = [],
+    backupId = null,
+  }) {
+    this.db.prepare(`
+      INSERT OR REPLACE INTO suspended_agent_runs (
+        approval_id, ticket_id, sandbox_id, chat_id, progress_message_id,
+        selection_json, system_prompt, messages_json, pending_call_json,
+        executed_steps_json, backup_id, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      String(approvalId),
+      String(ticketId),
+      String(sandboxId),
+      String(chatId || ''),
+      String(progressMessageId || ''),
+      JSON.stringify(selection),
+      String(systemPrompt),
+      JSON.stringify(messages),
+      JSON.stringify(pendingCall),
+      JSON.stringify(executedSteps),
+      backupId ? String(backupId) : null,
+      new Date().toISOString(),
+    )
+  }
+
+  consumeSuspendedAgentRun(approvalId) {
+    const r = this.db.prepare('SELECT * FROM suspended_agent_runs WHERE approval_id = ?').get(String(approvalId))
+    if (!r) return null
+    this.db.prepare('DELETE FROM suspended_agent_runs WHERE approval_id = ?').run(String(approvalId))
+    return {
+      approvalId: r.approval_id,
+      ticketId: r.ticket_id,
+      sandboxId: r.sandbox_id,
+      chatId: r.chat_id,
+      progressMessageId: r.progress_message_id,
+      selection: JSON.parse(r.selection_json),
+      systemPrompt: r.system_prompt,
+      messages: JSON.parse(r.messages_json),
+      pendingCall: JSON.parse(r.pending_call_json),
+      executedSteps: JSON.parse(r.executed_steps_json),
+      backupId: r.backup_id,
+    }
+  }
+
   getTicket(ticketId) {
     const r = this.db.prepare('SELECT * FROM tickets WHERE id = ?').get(ticketId)
     if (!r) return null
@@ -982,6 +1205,8 @@ export class OpsCockpitStore {
       title: r.title,
       senderId: r.sender_id,
       chatId: r.chat_id,
+      dshSessionId: r.dsh_session_id || null,
+      dshWorkspacePath: r.dsh_workspace_path || null,
       mandate: JSON.parse(r.mandate_json),
       observedPayload: r.observed_payload_json ? JSON.parse(r.observed_payload_json) : null,
       diagnosis: r.diagnosis_json ? JSON.parse(r.diagnosis_json) : null,
@@ -1000,7 +1225,10 @@ export class OpsCockpitStore {
       status: r.status,
       sandboxId: r.sandbox_id,
       title: r.title,
+      senderId: r.sender_id,
       chatId: r.chat_id,
+      dshSessionId: r.dsh_session_id || null,
+      dshWorkspacePath: r.dsh_workspace_path || null,
       diagnosis: r.diagnosis_json ? JSON.parse(r.diagnosis_json) : null,
       tokenUsage: this.getTicketTokenUsage(r.id),
       createdAt: r.created_at,
