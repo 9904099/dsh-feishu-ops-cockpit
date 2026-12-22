@@ -6,12 +6,40 @@ export function signControlPlanePayload(secret, timestamp, nonce, rawBody) {
     .digest('hex')
 }
 
-export function createApprovalGrantToken(secret, { approvalId, command, sandboxId, ttlMs = 15 * 60 * 1000 }) {
+export function createApprovalGrantToken(secret, {
+  approvalId,
+  command,
+  sandboxId,
+  env = '',
+  capabilityId = '',
+  targetRef = '',
+  displayDigestSha256 = '',
+  version = 'V2',
+  ttlMs = 15 * 60 * 1000,
+}) {
   const expiresAt = Date.now() + ttlMs
+  const nonce = randomUUID()
+  if (version === 'V1') {
+    const signature = createHmac('sha256', secret)
+      .update(`APPROVAL_V1|${approvalId}|${sandboxId}|${expiresAt}|${command.trim()}`)
+      .digest('hex')
+    return { version: 'V1', approvalId, sandboxId, expiresAt, signature }
+  }
   const signature = createHmac('sha256', secret)
-    .update(`APPROVAL_V1|${approvalId}|${sandboxId}|${expiresAt}|${command.trim()}`)
+    .update(`APPROVAL_V2|${approvalId}|${sandboxId}|${env}|${capabilityId}|${targetRef}|${displayDigestSha256}|${nonce}|${expiresAt}|${command.trim()}`)
     .digest('hex')
-  return { approvalId, sandboxId, expiresAt, signature }
+  return {
+    version: 'V2',
+    approvalId,
+    sandboxId,
+    env,
+    capabilityId,
+    targetRef,
+    displayDigestSha256,
+    nonce,
+    expiresAt,
+    signature,
+  }
 }
 
 export class SandboxNodeClient {
@@ -69,6 +97,34 @@ export class SandboxNodeClient {
       verifiedRunbookAuto,
       timeoutMs,
     }, timeoutMs + 3000)
+  }
+
+  executeGuardedApply({
+    guardId,
+    command,
+    verifyCommand = '',
+    rollbackCommand,
+    rollbackDeadlineMs = 15000,
+    approvalGrant = null,
+    timeoutMs = 12000,
+  }) {
+    return this.signedPost('/v1/guarded/apply', {
+      guardId,
+      command,
+      verifyCommand,
+      rollbackCommand,
+      rollbackDeadlineMs,
+      approvalGrant,
+      timeoutMs,
+    }, timeoutMs + 12000)
+  }
+
+  confirmGuardedApply(guardId) {
+    return this.signedPost('/v1/guarded/confirm', { guardId }, 6000)
+  }
+
+  getGuardedStatus(guardId) {
+    return this.signedPost('/v1/guarded/status', { guardId }, 6000)
   }
 
   runAutonomousDiagnosis({ triggerSummary, observedPayload, cockpitSpec, memoryContext, llmConfig }) {

@@ -10,6 +10,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { callModel, extractJsonObject } from './model-client.js'
+import { analyzeStructuredDemand, buildSemanticDemandOrder } from './demand-analyzer.js'
 
 const DEMAND_SYSTEM_PROMPT = [
   'You are the virtual Ops/SRE employee of the Feishu Ops Cockpit.',
@@ -130,75 +131,60 @@ export class ModelOpsEmployee {
   }
 
   /**
-   * Ask the model whether a free-form message is an actionable ops demand.
-   * Uses a 5-minute TTL cache and hourly soft budget cap; returns null when
-   * unavailable/over-budget/failed so callers fall back to deterministic heuristics.
+   * Analyze a free-form Feishu message into a full Structured Demand Order (Issue #4).
+   * Uses a 5-minute TTL cache and hourly soft budget cap; falls back to target-grounded
+   * semantic decomposition when LLM is unavailable or over budget.
    */
-  async classifyDemand({ text, isExplicitMention, fromAllowedSender, chatType }) {
-    if (!this.available) return null
-    const selection = this._selection()
-    if (!selection) return null
-
-    const normalizedKey = `${Boolean(isExplicitMention)}|${Boolean(fromAllowedSender)}|${String(text ?? '').trim().toLowerCase()}`
+  async classifyDemand({ text, isExplicitMention, fromAllowedSender, chatType, hasImageAttachment = false }) {
+    const normalizedKey = `${Boolean(isExplicitMention)}|${Boolean(fromAllowedSender)}|${Boolean(hasImageAttachment)}|${String(text ?? '').trim().toLowerCase()}`
     const now = Date.now()
     const cached = this._demandCache.get(normalizedKey)
     if (cached && cached.expiresAt > now) {
       return { ...cached.value, cached: true }
     }
 
-    if (!this._withinHourlyClassifyBudget()) {
-      this.logger.warn?.('[feishu-ops-cockpit] hourly demand classification budget reached; falling back to heuristic')
-      return null
+    const canCallModel = this.available && this._withinHourlyClassifyBudget()
+    const selection = canCallModel ? this._selection() : null
+    if (canCallModel && selection) {
+      this._classifyTimestamps.push(now)
     }
-    this._classifyTimestamps.push(now)
 
     const callStarted = Date.now()
-    try {
-      const { blocks } = await callModel({
-        llm: this._llm(),
+    const demandOrder = await analyzeStructuredDemand({
+      text,
+      llm: canCallModel ? this._llm() : null,
+      selection,
+      targetRegistry: this.store.targets ?? null,
+      securityPolicy: this.store.securityPolicy ?? null,
+      isExplicitMention,
+      fromAllowedSender,
+      chatType,
+      hasImageAttachment,
+      knownSecrets: this.store.collectKnownSecrets?.() || [],
+      onUsage: (usage, meta) => this._record(usage, {
+        kind: 'demand_classify',
+        ticketId: null,
         selection,
-        system: DEMAND_SYSTEM_PROMPT,
-        sessionId: 'ops-cockpit:demand-classifier',
-        maxTokens: 400,
-        timeoutMs: 15000,
-        messages: [{
-          role: 'user',
-          content: [{
-            type: 'text',
-            text: compactJson({
-              messageText: text,
-              chatType: chatType || '',
-              explicitMention: Boolean(isExplicitMention),
-              trustedWhitelistedOperator: Boolean(fromAllowedSender),
-            }, 3000),
-          }],
-        }],
-        onUsage: (usage, meta) => this._record(usage, {
-          kind: 'demand_classify',
-          ticketId: null,
-          selection,
-          durationMs: meta?.durationMs ?? (Date.now() - callStarted),
-        }),
-      })
-      const parsed = extractJsonObject(lastAssistantText(blocks))
-      if (!parsed || typeof parsed.isOpsDemand !== 'boolean') return null
-      const value = {
-        isDemand: parsed.isOpsDemand,
-        reason: `model:${String(parsed.reason || parsed.category || 'classified').slice(0, 120)}`,
-        source: 'model',
-        confidence: typeof parsed.confidence === 'number' ? parsed.confidence : null,
-        category: typeof parsed.category === 'string' ? parsed.category : '',
-      }
-      if (this._demandCache.size >= DEMAND_CACHE_MAX_ENTRIES) {
-        const oldestKey = this._demandCache.keys().next().value
-        if (oldestKey !== undefined) this._demandCache.delete(oldestKey)
-      }
-      this._demandCache.set(normalizedKey, { value, expiresAt: Date.now() + DEMAND_CACHE_TTL_MS })
-      return value
-    } catch (err) {
-      this.logger.warn?.(`[feishu-ops-cockpit] model demand classification failed: ${String(err?.message ?? err)}`)
-      return null
+        durationMs: meta?.durationMs ?? (Date.now() - callStarted),
+      }),
+    })
+
+    // Backward-compatible envelope (`isDemand`, `reason`, `source`) + full `demandOrder`
+    const value = {
+      isDemand: Boolean(demandOrder.isOpsDemand),
+      reason: demandOrder.reason || `${demandOrder.source}:${demandOrder.intent}`,
+      source: demandOrder.source === 'model' ? 'model' : 'heuristic',
+      confidence: demandOrder.confidence,
+      category: demandOrder.category,
+      demandOrder,
     }
+
+    if (this._demandCache.size >= DEMAND_CACHE_MAX_ENTRIES) {
+      const oldestKey = this._demandCache.keys().next().value
+      if (oldestKey !== undefined) this._demandCache.delete(oldestKey)
+    }
+    this._demandCache.set(normalizedKey, { value, expiresAt: Date.now() + DEMAND_CACHE_TTL_MS })
+    return value
   }
 
   /**
@@ -234,6 +220,15 @@ export class ModelOpsEmployee {
         parameters: {
           type: 'object',
           properties: { query: { type: 'string', description: 'Symptom keywords.' } },
+          required: ['query'],
+        },
+      },
+      {
+        name: 'resolve_ops_target',
+        description: 'Resolve colloquial environment/service/domain/secret aliases against the unified Ops Target & Environment Model and inspect target ownership, network policy, dependencies, and config snapshots.',
+        parameters: {
+          type: 'object',
+          properties: { query: { type: 'string', description: 'Environment, service, domain, or alias text.' } },
           required: ['query'],
         },
       },
@@ -394,11 +389,35 @@ export class ModelOpsEmployee {
             riskTier: 'L0_READONLY',
             stdout: `命中铁律 ${recalled.envFacts?.length ?? 0} 条 / 案例 ${recalled.cases?.length ?? 0} 条 / SOP ${recalled.runbooks?.length ?? 0} 条`,
           })
+        } else if (call.name === 'resolve_ops_target') {
+          const queryText = String(args.query || ticket.title)
+          const resolved = this.store.targets ? this.store.targets.resolveOpsTarget(queryText) : { environments: [], targets: [] }
+          const fullTargets = (resolved.targets || []).map(t => this.store.targets.getTarget(t.id)).filter(Boolean)
+          resultText = truncate(compactJson({ resolved, targetDetails: fullTargets }, 4000))
+          executedSteps.push({
+            command: `[目标资产解析] ${queryText.slice(0, 48)}`,
+            reason: '查询统一运维目标与环境配置模型',
+            ok: true,
+            riskTier: 'L0_READONLY',
+            stdout: `环境 ${(resolved.environments || []).join(',') || '默认'} | 命中对象 ${fullTargets.map(t => t.name).join(', ') || '无'}`,
+          })
         } else {
           resultText = `Unknown tool: ${call.name}`
           isError = true
         }
         messages.push(toolResultMessage(call.id, resultText, isError))
+
+        const latestStep = executedSteps[executedSteps.length - 1]
+        if (latestStep && this.store.auditLedger) {
+          this.store.auditLedger.append({
+            actor: { type: 'model', id: `${selection.provider}/${selection.model}`, name: 'ModelOpsEmployee' },
+            action: 'diagnosis.step',
+            target: { env: ticket.mandate?.authorizedEnvs?.[0] || 'sandbox-local', kind: 'diagnosis_probe', ref: client.id },
+            ticketId: ticket.id,
+            params: { step: step + 1, tool: call.name, command: latestStep.command },
+            result: { ok: latestStep.ok, summary: String(latestStep.stdout || '').slice(0, 180) },
+          })
+        }
 
         if (typeof onProgress === 'function') {
           try {
@@ -425,7 +444,8 @@ export class ModelOpsEmployee {
       : []
 
     let proposedAction = null
-    if (report.proposedAction && typeof report.proposedAction.command === 'string' && report.proposedAction.command.trim()) {
+    const readOnlyInquiryOnly = Boolean(ticket.mandate?.readOnlyInquiryOnly)
+    if (!readOnlyInquiryOnly && report.proposedAction && typeof report.proposedAction.command === 'string' && report.proposedAction.command.trim()) {
       const command = report.proposedAction.command.trim()
       const cls = await client.classifyCommand(command)
       const tier = cls?.classification?.tier || 'L2_HIGH_RISK'

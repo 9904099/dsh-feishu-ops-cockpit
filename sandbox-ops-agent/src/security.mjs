@@ -49,34 +49,89 @@ export function verifyControlPlaneRequest(headers, rawBody, sharedSecret) {
   return { ok: true }
 }
 
+const consumedGrantTokens = new Map()
+
+function pruneConsumedGrants(now) {
+  for (const [key, exp] of consumedGrantTokens) {
+    if (exp <= now) consumedGrantTokens.delete(key)
+  }
+}
+
 /**
  * Cryptographic human approval grant token:
- * Signed by the DSH control plane ONLY when a human clicks Approve in DSH UI or Feishu.
+ * Signed by the DSH control plane ONLY when human reviewer(s) approve in DSH UI or Feishu.
+ * Supports both V1 and scoped V2 (which binds env, capabilityId, targetRef, displayDigestSha256 & one-time nonce).
  */
-export function signApprovalGrant(secret, { approvalId, command, sandboxId, expiresAt }) {
+export function signApprovalGrant(secret, {
+  version = 'V1',
+  approvalId,
+  command,
+  sandboxId,
+  expiresAt,
+  nonce = '',
+  env = '',
+  capabilityId = '',
+  targetRef = '',
+  displayDigestSha256 = '',
+}) {
+  if (version === 'V2') {
+    return createHmac('sha256', secret)
+      .update(`APPROVAL_V2|${approvalId}|${sandboxId}|${env}|${capabilityId}|${targetRef}|${displayDigestSha256}|${nonce}|${expiresAt}|${command.trim()}`)
+      .digest('hex')
+  }
   return createHmac('sha256', secret)
     .update(`APPROVAL_V1|${approvalId}|${sandboxId}|${expiresAt}|${command.trim()}`)
     .digest('hex')
 }
 
-export function verifyApprovalGrant(secret, grant, command, sandboxId) {
+export function verifyApprovalGrant(secret, grant, command, sandboxId, { consume = true } = {}) {
   if (!grant || typeof grant !== 'object') {
     return { ok: false, reason: 'Missing human approval grant token.' }
   }
-  const { approvalId, expiresAt, signature } = grant
+  const {
+    version = 'V1',
+    approvalId,
+    expiresAt,
+    signature,
+    nonce = '',
+    env = '',
+    capabilityId = '',
+    targetRef = '',
+    displayDigestSha256 = '',
+  } = grant
   if (!approvalId || !expiresAt || !signature) {
     return { ok: false, reason: 'Malformed approval grant fields.' }
   }
-  if (Number(expiresAt) < Date.now()) {
+  const now = Date.now()
+  if (Number(expiresAt) < now) {
     return { ok: false, reason: 'Approval grant has expired.' }
   }
-  const expected = signApprovalGrant(secret, { approvalId, command, sandboxId, expiresAt })
+  pruneConsumedGrants(now)
+  const consumeKey = `${approvalId}:${nonce || signature.slice(0, 16)}`
+  if (consumedGrantTokens.has(consumeKey)) {
+    return { ok: false, reason: 'Approval grant token has already been used (strictly one-time token).' }
+  }
+  const expected = signApprovalGrant(secret, {
+    version,
+    approvalId,
+    command,
+    sandboxId,
+    expiresAt,
+    nonce,
+    env,
+    capabilityId,
+    targetRef,
+    displayDigestSha256,
+  })
   const a = Buffer.from(String(signature), 'utf8')
   const b = Buffer.from(expected, 'utf8')
   if (a.length !== b.length || !timingSafeEqual(a, b)) {
     return { ok: false, reason: 'Approval grant cryptographic signature mismatch.' }
   }
-  return { ok: true, approvalId }
+  if (consume) {
+    consumedGrantTokens.set(consumeKey, Number(expiresAt) + 60_000)
+  }
+  return { ok: true, approvalId, version }
 }
 
 // L3 monotonic hard-deny patterns: escape, destructive wipe, reverse shell, credential dump

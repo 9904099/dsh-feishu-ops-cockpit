@@ -3,6 +3,14 @@ import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { homedir } from 'node:os'
 import { randomUUID } from 'node:crypto'
+import {
+  OpsAuditLedger,
+  buildApprovalDisplayDigest,
+  redactSensitiveData,
+} from './audit-ledger.js'
+import { OpsTargetRegistry } from './targets-model.js'
+import { OpsSecurityPolicy } from './security-policy.js'
+import { OpsWorkflowStore } from './workflow-orchestrator.js'
 
 const DEFAULT_SETTINGS = {
   admissionMode: 'observe', // 'off' | 'observe' | 'auto'
@@ -137,6 +145,32 @@ export class OpsCockpitStore {
     this.latestSnapshots = new Map()
     this._initSchema()
     this._seedDefaults()
+    this.auditLedger = new OpsAuditLedger(this.db, dbPath, () => this.collectKnownSecrets())
+    this.targets = new OpsTargetRegistry(this.db, () => this.collectKnownSecrets())
+    this.securityPolicy = new OpsSecurityPolicy(this.db, this.targets, dbPath)
+    this.workflows = new OpsWorkflowStore(this.db)
+  }
+
+  collectKnownSecrets() {
+    try {
+      const s = this.getSettings({ maskSecrets: false })
+      return [
+        s.alertWebhookSecret,
+        s.feishu?.appSecret,
+        s.feishu?.customWebhookSecret,
+        s.feishu?.verificationToken,
+        ...(s.sandboxes || []).map(sb => sb.sharedSecret),
+      ].filter(v => typeof v === 'string' && v.trim().length >= 6)
+    } catch {
+      return []
+    }
+  }
+
+  _ensureColumn(table, column, definition) {
+    const cols = this.db.prepare(`PRAGMA table_info(${table})`).all()
+    if (!cols.some(c => c.name === column)) {
+      this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition};`)
+    }
   }
 
   _initSchema() {
@@ -186,17 +220,46 @@ export class OpsCockpitStore {
       CREATE TABLE IF NOT EXISTS approvals (
         id TEXT PRIMARY KEY,
         ticket_id TEXT,
+        task_id TEXT,
+        step_id TEXT,
         sandbox_id TEXT NOT NULL,
+        env TEXT NOT NULL DEFAULT 'sandbox-local',
+        capability_id TEXT NOT NULL DEFAULT 'sandbox.shell.command',
+        target_ref TEXT NOT NULL DEFAULT '',
         command TEXT NOT NULL,
         risk_tier TEXT NOT NULL,
         reason TEXT NOT NULL,
         status TEXT NOT NULL,
+        require_four_eyes INTEGER NOT NULL DEFAULT 0,
+        backup_id TEXT,
+        lockout_risk INTEGER NOT NULL DEFAULT 0,
+        blast_radius TEXT NOT NULL DEFAULT '',
+        rollback_plan TEXT NOT NULL DEFAULT '',
+        display_digest_sha256 TEXT NOT NULL DEFAULT '',
+        display_summary_json TEXT,
+        confirmations_json TEXT NOT NULL DEFAULT '[]',
+        snapshot_diff_json TEXT,
         reviewer TEXT,
         review_comment TEXT,
         execution_result_json TEXT,
         created_at TEXT NOT NULL,
         decided_at TEXT
       );
+
+      CREATE TABLE IF NOT EXISTS ops_clarifications (
+        id TEXT PRIMARY KEY,
+        ticket_id TEXT NOT NULL,
+        chat_id TEXT NOT NULL,
+        sender_id TEXT NOT NULL,
+        original_text TEXT NOT NULL,
+        demand_order_json TEXT NOT NULL,
+        feishu_message_id TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'pending',
+        expires_at TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_ops_clarify_lookup ON ops_clarifications (chat_id, sender_id, status);
 
       CREATE TABLE IF NOT EXISTS env_facts (
         id TEXT PRIMARY KEY,
@@ -257,6 +320,22 @@ export class OpsCockpitStore {
       );
       CREATE INDEX IF NOT EXISTS idx_token_usage_created_at ON token_usage (created_at);
     `)
+
+    // Idempotent column migrations for existing pre-RFC SQLite databases
+    this._ensureColumn('approvals', 'task_id', 'TEXT')
+    this._ensureColumn('approvals', 'step_id', 'TEXT')
+    this._ensureColumn('approvals', 'env', "TEXT NOT NULL DEFAULT 'sandbox-local'")
+    this._ensureColumn('approvals', 'capability_id', "TEXT NOT NULL DEFAULT 'sandbox.shell.command'")
+    this._ensureColumn('approvals', 'target_ref', "TEXT NOT NULL DEFAULT ''")
+    this._ensureColumn('approvals', 'require_four_eyes', 'INTEGER NOT NULL DEFAULT 0')
+    this._ensureColumn('approvals', 'backup_id', 'TEXT')
+    this._ensureColumn('approvals', 'lockout_risk', 'INTEGER NOT NULL DEFAULT 0')
+    this._ensureColumn('approvals', 'blast_radius', "TEXT NOT NULL DEFAULT ''")
+    this._ensureColumn('approvals', 'rollback_plan', "TEXT NOT NULL DEFAULT ''")
+    this._ensureColumn('approvals', 'display_digest_sha256', "TEXT NOT NULL DEFAULT ''")
+    this._ensureColumn('approvals', 'display_summary_json', 'TEXT')
+    this._ensureColumn('approvals', 'confirmations_json', "TEXT NOT NULL DEFAULT '[]'")
+    this._ensureColumn('approvals', 'snapshot_diff_json', 'TEXT')
   }
 
   _inTransaction(fn) {
@@ -325,9 +404,29 @@ export class OpsCockpitStore {
   }
 
   appendAudit(category, actor, action, detail) {
+    const cleanDetail = redactSensitiveData(detail ?? {}, this.collectKnownSecrets())
+    const now = new Date().toISOString()
     this.db.prepare(
       'INSERT INTO audit_logs (category, actor, action, detail_json, created_at) VALUES (?, ?, ?, ?, ?)',
-    ).run(category, actor, action, JSON.stringify(detail ?? {}), new Date().toISOString())
+    ).run(category, actor, action, JSON.stringify(cleanDetail), now)
+
+    if (this.auditLedger) {
+      this.auditLedger.append({
+        actor: String(actor || 'system'),
+        action: `${category}.${action}`,
+        target: {
+          env: cleanDetail?.env || '',
+          kind: category,
+          ref: cleanDetail?.targetRef || cleanDetail?.sandboxId || '',
+        },
+        ticketId: cleanDetail?.ticketId || null,
+        taskId: cleanDetail?.taskId || null,
+        approvalId: cleanDetail?.approvalId || null,
+        params: cleanDetail,
+        result: { ok: !String(action).includes('failed') && !String(action).includes('denied') && !String(action).includes('blocked') },
+        createdAt: now,
+      })
+    }
   }
 
   getSettings({ maskSecrets = false } = {}) {
@@ -552,6 +651,8 @@ export class OpsCockpitStore {
     sandboxId = '',
     title,
     observedPayload,
+    demandOrder = null,
+    existingTicketId = '',
   }) {
     return this._inTransaction(() => {
       const settings = this.getSettings({ maskSecrets: false })
@@ -584,21 +685,35 @@ export class OpsCockpitStore {
         return { admitted: false, decision: 'ignored_mode_off', reason: 'Inferred triggers are disabled in off mode.' }
       }
 
-      const ticketId = `tkt-${randomUUID().slice(0, 8)}`
+      const readOnlyInquiryOnly = Boolean(demandOrder && demandOrder.impact === 'read_only' && ['inspect', 'confirm_ownership', 'provide_info'].includes(demandOrder.intent))
+      const authorizedEnvs = Array.isArray(demandOrder?.environment) && demandOrder.environment.length > 0
+        ? demandOrder.environment
+        : null
+
+      const ticketId = existingTicketId || `tkt-${randomUUID().slice(0, 8)}`
       const mandate = {
         mandateId: `mnd-${randomUUID().slice(0, 8)}`,
         policyVersion: settings.policyVersion || 1,
         requestStrength,
         admissionMode: mode,
-        allowedAutoTier: mode === 'auto' ? 'L1_WITH_VERIFIED_RUNBOOK' : 'L0_READONLY',
+        allowedAutoTier: readOnlyInquiryOnly
+          ? 'L0_READONLY'
+          : (mode === 'auto' ? 'L1_WITH_VERIFIED_RUNBOOK' : 'L0_READONLY'),
+        readOnlyInquiryOnly,
+        authorizedEnvs,
         issuedAt: now,
         expiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
       }
 
+      const cleanPayload = redactSensitiveData(
+        demandOrder ? { ...(observedPayload ?? {}), demandOrder } : (observedPayload ?? {}),
+        this.collectKnownSecrets(),
+      )
+
       // In `observe` mode, inferred events record "would_accept" in Cockpit without running disruptive actions or spamming Feishu!
       if (requestStrength === 'inferred' && mode === 'observe') {
         this.db.prepare(`
-          INSERT INTO tickets (
+          INSERT OR REPLACE INTO tickets (
             id, source, request_strength, admission_mode, status, sandbox_id, title,
             sender_id, chat_id, mandate_json, observed_payload_json, diagnosis_json, created_at, updated_at
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -613,7 +728,7 @@ export class OpsCockpitStore {
           senderId,
           chatId,
           JSON.stringify(mandate),
-          JSON.stringify(observedPayload ?? {}),
+          JSON.stringify(cleanPayload),
           JSON.stringify({ note: '处于 observe 观察模式：已记录主动触发候选（would accept），未执行沙箱排障与群打扰。' }),
           now,
           now,
@@ -624,7 +739,7 @@ export class OpsCockpitStore {
 
       // Admitted! Atomically write Ticket AND Effects row in the exact same SQLite transaction
       this.db.prepare(`
-        INSERT INTO tickets (
+        INSERT OR REPLACE INTO tickets (
           id, source, request_strength, admission_mode, status, sandbox_id, title,
           sender_id, chat_id, mandate_json, observed_payload_json, diagnosis_json, created_at, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -639,27 +754,179 @@ export class OpsCockpitStore {
         senderId,
         chatId,
         JSON.stringify(mandate),
-        JSON.stringify(observedPayload ?? {}),
+        JSON.stringify(cleanPayload),
         null,
         now,
         now,
       )
 
-      const effectId = `eff-${randomUUID().slice(0, 8)}`
-      this.db.prepare(`
-        INSERT INTO effects (id, kind, payload_json, status, attempts, created_at, updated_at)
-        VALUES (?, ?, ?, 'pending', 0, ?, ?)
-      `).run(
-        effectId,
-        'dispatch_sandbox_diagnosis',
-        JSON.stringify({ ticketId, sandboxId: targetSandbox.id }),
-        now,
-        now,
-      )
+      const shouldQueueOutboxDiagnosis = !demandOrder?.skipDefaultDiagnosisOutbox
+      let effectId = null
+      if (shouldQueueOutboxDiagnosis) {
+        effectId = `eff-${randomUUID().slice(0, 8)}`
+        this.db.prepare(`
+          INSERT INTO effects (id, kind, payload_json, status, attempts, created_at, updated_at)
+          VALUES (?, ?, ?, 'pending', 0, ?, ?)
+        `).run(
+          effectId,
+          'dispatch_sandbox_diagnosis',
+          JSON.stringify({ ticketId, sandboxId: targetSandbox.id }),
+          now,
+          now,
+        )
+      }
+
+      if (this.auditLedger) {
+        this.auditLedger.append({
+          actor: { type: 'system', id: source, name: source },
+          action: 'ticket.created',
+          target: { env: authorizedEnvs?.[0] || 'sandbox-local', kind: 'ticket', ref: targetSandbox.id },
+          ticketId,
+          params: { requestStrength, mode, mandate },
+          result: { ok: true, summary: String(title).slice(0, 140) },
+          createdAt: now,
+        })
+      }
 
       this.appendAudit('admission', source, 'ticket_admitted', { ticketId, effectId, requestStrength, mode })
       return { admitted: true, decision: 'accepted', ticketId, effectId, sandboxId: targetSandbox.id, mandate }
     })
+  }
+
+  createClarificationTicket({
+    source = 'feishu',
+    senderId = '',
+    chatId = '',
+    sandboxId = '',
+    title,
+    originalText,
+    demandOrder,
+    feishuMessageId = '',
+    ttlMs = 30 * 60 * 1000,
+  }) {
+    return this._inTransaction(() => {
+      const settings = this.getSettings({ maskSecrets: false })
+      const targetSandbox = settings.sandboxes.find(s => s.enabled && (!sandboxId || s.id === sandboxId))
+        || settings.sandboxes[0]
+      const ticketId = `tkt-${randomUUID().slice(0, 8)}`
+      const clarifyId = `clr-${randomUUID().slice(0, 8)}`
+      const now = new Date().toISOString()
+      const expiresAt = new Date(Date.now() + ttlMs).toISOString()
+      const mandate = {
+        mandateId: `mnd-${randomUUID().slice(0, 8)}`,
+        policyVersion: settings.policyVersion || 1,
+        requestStrength: 'explicit',
+        admissionMode: settings.admissionMode || 'observe',
+        allowedAutoTier: 'NONE_AWAITING_CLARIFICATION',
+        issuedAt: now,
+        expiresAt,
+      }
+      const cleanOrder = redactSensitiveData(demandOrder ?? {}, this.collectKnownSecrets())
+
+      this.db.prepare(`
+        INSERT INTO tickets (
+          id, source, request_strength, admission_mode, status, sandbox_id, title,
+          sender_id, chat_id, mandate_json, observed_payload_json, diagnosis_json, created_at, updated_at
+        ) VALUES (?, ?, 'explicit', ?, 'awaiting_clarification', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        ticketId,
+        source,
+        settings.admissionMode || 'observe',
+        targetSandbox?.id || 'sandbox-primary',
+        String(title || originalText).slice(0, 200),
+        senderId,
+        chatId,
+        JSON.stringify(mandate),
+        JSON.stringify({ observed_text: originalText, demandOrder: cleanOrder, feishuMessageId }),
+        JSON.stringify({
+          stage: 'awaiting_clarification',
+          missing: cleanOrder.missing || [],
+          clarifyQuestion: cleanOrder.clarifyQuestion || '',
+        }),
+        now,
+        now,
+      )
+
+      this.db.prepare(`
+        INSERT INTO ops_clarifications (
+          id, ticket_id, chat_id, sender_id, original_text, demand_order_json,
+          feishu_message_id, status, expires_at, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)
+      `).run(
+        clarifyId,
+        ticketId,
+        chatId,
+        senderId,
+        redactSensitiveData(String(originalText), this.collectKnownSecrets()),
+        JSON.stringify(cleanOrder),
+        String(feishuMessageId || ''),
+        expiresAt,
+        now,
+        now,
+      )
+
+      this.auditLedger?.append({
+        actor: { type: 'system', id: 'demand-clarifier', name: 'DemandClarifier' },
+        action: 'ticket.awaiting_clarification',
+        target: { env: cleanOrder.environment?.[0] || '', kind: 'clarification', ref: ticketId },
+        ticketId,
+        params: { missing: cleanOrder.missing, clarifyQuestion: cleanOrder.clarifyQuestion },
+        result: { ok: true, summary: 'Paused for human clarification before executing' },
+        createdAt: now,
+      })
+
+      return { ticketId, clarifyId, expiresAt }
+    })
+  }
+
+  bindClarificationCardMessage(clarifyId, feishuMessageId) {
+    if (!clarifyId || !feishuMessageId) return
+    this.db.prepare('UPDATE ops_clarifications SET feishu_message_id = ?, updated_at = ? WHERE id = ?')
+      .run(String(feishuMessageId), new Date().toISOString(), String(clarifyId))
+  }
+
+  findPendingClarification({ chatId = '', senderId = '', replyToMessageId = '' }) {
+    const nowIso = new Date().toISOString()
+    if (replyToMessageId) {
+      const byMsg = this.db.prepare(`
+        SELECT * FROM ops_clarifications
+        WHERE feishu_message_id = ? AND status = 'pending' AND expires_at > ?
+        ORDER BY created_at DESC LIMIT 1
+      `).get(String(replyToMessageId), nowIso)
+      if (byMsg) {
+        return {
+          id: byMsg.id,
+          ticketId: byMsg.ticket_id,
+          chatId: byMsg.chat_id,
+          senderId: byMsg.sender_id,
+          originalText: byMsg.original_text,
+          demandOrder: JSON.parse(byMsg.demand_order_json),
+        }
+      }
+    }
+    if (chatId && senderId) {
+      const bySender = this.db.prepare(`
+        SELECT * FROM ops_clarifications
+        WHERE chat_id = ? AND sender_id = ? AND status = 'pending' AND expires_at > ?
+        ORDER BY created_at DESC LIMIT 1
+      `).get(String(chatId), String(senderId), nowIso)
+      if (bySender) {
+        return {
+          id: bySender.id,
+          ticketId: bySender.ticket_id,
+          chatId: bySender.chat_id,
+          senderId: bySender.sender_id,
+          originalText: bySender.original_text,
+          demandOrder: JSON.parse(bySender.demand_order_json),
+        }
+      }
+    }
+    return null
+  }
+
+  markClarificationResolved(clarifyId) {
+    this.db.prepare(`UPDATE ops_clarifications SET status = 'resolved', updated_at = ? WHERE id = ?`)
+      .run(new Date().toISOString(), String(clarifyId))
   }
 
   claimPendingEffects(limit = 5) {
@@ -741,35 +1008,139 @@ export class OpsCockpitStore {
     }))
   }
 
-  // ── High-Risk Command Approval Queue ───────────────────────────────────────
+  // ── High-Risk Command Approval Queue (with Display Hash & Four-Eyes) ──────
 
-  createApprovalRequest({ ticketId = null, sandboxId, command, riskTier, reason }) {
+  createApprovalRequest({
+    ticketId = null,
+    taskId = null,
+    stepId = null,
+    sandboxId,
+    env = 'sandbox-local',
+    capabilityId = 'sandbox.shell.command',
+    targetRef = '',
+    command,
+    riskTier,
+    reason,
+    requireFourEyes = false,
+    backupId = null,
+    lockoutRisk = false,
+    blastRadius = '',
+    rollbackPlan = '',
+    displayDigestSha256 = '',
+    displaySummary = null,
+  }) {
     return this._inTransaction(() => {
       const id = `apr-${randomUUID().slice(0, 8)}`
       const now = new Date().toISOString()
+      const knownSecrets = this.collectKnownSecrets()
+      const lockoutAuto = this.securityPolicy
+        ? this.securityPolicy.evaluateLockoutRisk({ capabilityId, command, env, targetRef })
+        : { lockoutRisk: false, blastRadius: `${env}/${targetRef || sandboxId}`, recommendedRollbackCmd: '', requiredSafeguards: {} }
+
+      const effectiveLockout = Boolean(lockoutRisk || lockoutAuto.lockoutRisk)
+      const effectiveFourEyes = Boolean(requireFourEyes || lockoutAuto.requiredSafeguards?.fourEyes)
+      const effectiveBlast = blastRadius || lockoutAuto.blastRadius || `${env}/${targetRef || sandboxId}`
+      const effectiveRollback = rollbackPlan || lockoutAuto.recommendedRollbackCmd || '人工从前置快照恢复'
+
+      const computedDigest = buildApprovalDisplayDigest({
+        command,
+        capabilityId,
+        env,
+        targetRef: targetRef || sandboxId,
+        riskTier,
+        blastRadius: effectiveBlast,
+        rollbackPlan: effectiveRollback,
+        lockoutRisk: effectiveLockout,
+        knownSecrets,
+      })
+      const finalDigest = displayDigestSha256 || computedDigest.displayDigestSha256
+      const finalSummary = displaySummary || computedDigest.displaySummary
+
       this.db.prepare(`
-        INSERT INTO approvals (id, ticket_id, sandbox_id, command, risk_tier, reason, status, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)
-      `).run(id, ticketId, sandboxId, command.trim(), riskTier, reason, now)
+        INSERT INTO approvals (
+          id, ticket_id, task_id, step_id, sandbox_id, env, capability_id, target_ref,
+          command, risk_tier, reason, status, require_four_eyes, backup_id, lockout_risk,
+          blast_radius, rollback_plan, display_digest_sha256, display_summary_json, confirmations_json, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, '[]', ?)
+      `).run(
+        id,
+        ticketId,
+        taskId,
+        stepId,
+        sandboxId,
+        env,
+        capabilityId,
+        targetRef || sandboxId,
+        command.trim(),
+        riskTier,
+        reason,
+        effectiveFourEyes ? 1 : 0,
+        backupId,
+        effectiveLockout ? 1 : 0,
+        effectiveBlast,
+        effectiveRollback,
+        finalDigest,
+        JSON.stringify(finalSummary),
+        now,
+      )
       if (ticketId) {
         this.db.prepare(`UPDATE tickets SET status = 'awaiting_approval', updated_at = ? WHERE id = ?`).run(now, ticketId)
       }
-      this.appendAudit('security', 'agent', 'approval_requested', { approvalId: id, ticketId, sandboxId, command, riskTier })
+      this.auditLedger?.append({
+        actor: { type: 'model', id: 'ops-agent', name: 'OpsAgent' },
+        action: 'approval.requested',
+        target: { env, kind: 'approval', ref: targetRef || sandboxId },
+        ticketId,
+        taskId,
+        approvalId: id,
+        params: {
+          command,
+          capabilityId,
+          riskTier,
+          requireFourEyes: effectiveFourEyes,
+          lockoutRisk: effectiveLockout,
+          displayDigestSha256: finalDigest,
+        },
+        result: { ok: true, summary: reason },
+        createdAt: now,
+      })
+      this.appendAudit('security', 'agent', 'approval_requested', {
+        approvalId: id,
+        ticketId,
+        taskId,
+        sandboxId,
+        command,
+        riskTier,
+        displayDigestSha256: finalDigest,
+      })
       return this.getApproval(id)
     })
   }
 
-  getApproval(id) {
-    const r = this.db.prepare('SELECT * FROM approvals WHERE id = ?').get(id)
+  _hydrateApprovalRow(r) {
     if (!r) return null
     return {
       id: r.id,
       ticketId: r.ticket_id,
+      taskId: r.task_id,
+      stepId: r.step_id,
       sandboxId: r.sandbox_id,
+      env: r.env || 'sandbox-local',
+      capabilityId: r.capability_id || 'sandbox.shell.command',
+      targetRef: r.target_ref || r.sandbox_id,
       command: r.command,
       riskTier: r.risk_tier,
       reason: r.reason,
       status: r.status,
+      requireFourEyes: Boolean(r.require_four_eyes),
+      backupId: r.backup_id || null,
+      lockoutRisk: Boolean(r.lockout_risk),
+      blastRadius: r.blast_radius || '',
+      rollbackPlan: r.rollback_plan || '',
+      displayDigestSha256: r.display_digest_sha256 || '',
+      displaySummary: r.display_summary_json ? JSON.parse(r.display_summary_json) : null,
+      confirmations: r.confirmations_json ? JSON.parse(r.confirmations_json) : [],
+      snapshotDiff: r.snapshot_diff_json ? JSON.parse(r.snapshot_diff_json) : null,
       reviewer: r.reviewer,
       reviewComment: r.review_comment,
       executionResult: r.execution_result_json ? JSON.parse(r.execution_result_json) : null,
@@ -778,40 +1149,97 @@ export class OpsCockpitStore {
     }
   }
 
-  listApprovals(limit = 30) {
-    return this.db.prepare('SELECT * FROM approvals ORDER BY created_at DESC LIMIT ?').all(limit).map(r => ({
-      id: r.id,
-      ticketId: r.ticket_id,
-      sandboxId: r.sandbox_id,
-      command: r.command,
-      riskTier: r.risk_tier,
-      reason: r.reason,
-      status: r.status,
-      reviewer: r.reviewer,
-      reviewComment: r.review_comment,
-      executionResult: r.execution_result_json ? JSON.parse(r.execution_result_json) : null,
-      createdAt: r.created_at,
-      decidedAt: r.decided_at,
-    }))
+  getApproval(id) {
+    const r = this.db.prepare('SELECT * FROM approvals WHERE id = ?').get(id)
+    return this._hydrateApprovalRow(r)
   }
 
-  settleApprovalRecord({ approvalId, status, reviewer, reviewComment, executionResult }) {
+  listApprovals(limit = 30) {
+    return this.db.prepare('SELECT * FROM approvals ORDER BY created_at DESC LIMIT ?').all(limit)
+      .map(r => this._hydrateApprovalRow(r))
+  }
+
+  addApprovalConfirmation({ approvalId, reviewer, comment = '', ttlMs = 30 * 60 * 1000 }) {
+    return this._inTransaction(() => {
+      const apr = this.getApproval(approvalId)
+      if (!apr) throw new Error(`Approval ${approvalId} not found`)
+      const nowMs = Date.now()
+      const nowIso = new Date(nowMs).toISOString()
+      const expiresAt = new Date(nowMs + ttlMs).toISOString()
+      const normReviewer = String(reviewer || 'human').trim()
+
+      const active = (apr.confirmations || []).filter(c => !c.expiresAt || new Date(c.expiresAt).getTime() > nowMs)
+      const withoutSameReviewer = active.filter(c => String(c.reviewer).trim().toLowerCase() !== normReviewer.toLowerCase())
+      const nextConfirmations = [
+        ...withoutSameReviewer,
+        {
+          reviewer: normReviewer,
+          comment: String(comment || ''),
+          confirmedAt: nowIso,
+          expiresAt,
+          displayDigestSha256: apr.displayDigestSha256,
+        },
+      ]
+
+      const distinctCount = new Set(nextConfirmations.map(c => c.reviewer.toLowerCase())).size
+      const awaitingSecond = apr.requireFourEyes && distinctCount < 2
+      const nextStatus = awaitingSecond ? 'awaiting_second_approver' : apr.status
+
+      this.db.prepare(`
+        UPDATE approvals SET confirmations_json = ?, status = ? WHERE id = ?
+      `).run(JSON.stringify(nextConfirmations), nextStatus, approvalId)
+
+      if (awaitingSecond) {
+        this.auditLedger?.append({
+          actor: { type: 'human', id: normReviewer, name: normReviewer },
+          action: 'approval.first_confirmed',
+          target: { env: apr.env, kind: 'approval', ref: apr.targetRef },
+          ticketId: apr.ticketId,
+          taskId: apr.taskId,
+          approvalId,
+          params: { displayDigestSha256: apr.displayDigestSha256, comment },
+          result: { ok: true, summary: 'First four-eyes confirmation recorded; awaiting distinct second approver' },
+          createdAt: nowIso,
+        })
+      }
+
+      return {
+        awaitingSecondApprover: awaitingSecond,
+        readyToExecute: !awaitingSecond,
+        confirmations: nextConfirmations,
+        approval: this.getApproval(approvalId),
+      }
+    })
+  }
+
+  supersedeApproval(approvalId, actor, reason = '') {
+    const now = new Date().toISOString()
+    this.db.prepare(`
+      UPDATE approvals SET status = 'superseded', reviewer = ?, review_comment = ?, decided_at = ? WHERE id = ?
+    `).run(String(actor), String(reason), now, String(approvalId))
+  }
+
+  settleApprovalRecord({ approvalId, status, reviewer, reviewComment, executionResult, snapshotDiff = null }) {
     return this._inTransaction(() => {
       const now = new Date().toISOString()
+      const knownSecrets = this.collectKnownSecrets()
+      const cleanExec = executionResult ? redactSensitiveData(executionResult, knownSecrets) : null
+      const cleanDiff = snapshotDiff ? redactSensitiveData(snapshotDiff, knownSecrets) : null
       this.db.prepare(`
         UPDATE approvals
-        SET status = ?, reviewer = ?, review_comment = ?, execution_result_json = ?, decided_at = ?
+        SET status = ?, reviewer = ?, review_comment = ?, execution_result_json = ?, snapshot_diff_json = ?, decided_at = ?
         WHERE id = ?
       `).run(
         status,
         reviewer,
         reviewComment || '',
-        executionResult ? JSON.stringify(executionResult) : null,
+        cleanExec ? JSON.stringify(cleanExec) : null,
+        cleanDiff ? JSON.stringify(cleanDiff) : null,
         now,
         approvalId,
       )
       const apr = this.getApproval(approvalId)
-      if (apr?.ticketId) {
+      if (apr?.ticketId && !apr.taskId) {
         const nextTicketStatus = status === 'approved' ? 'resolved' : 'rejected_by_human'
         this.db.prepare(`UPDATE tickets SET status = ?, updated_at = ? WHERE id = ?`).run(nextTicketStatus, now, apr.ticketId)
       }
@@ -825,9 +1253,28 @@ export class OpsCockpitStore {
           author: reviewer || 'human-reviewer',
         })
       }
+      this.auditLedger?.append({
+        actor: { type: 'human', id: String(reviewer || 'human'), name: String(reviewer || 'human') },
+        action: `approval.${status}`,
+        target: { env: apr?.env || 'sandbox-local', kind: 'approval', ref: apr?.targetRef || apr?.sandboxId || '' },
+        ticketId: apr?.ticketId || null,
+        taskId: apr?.taskId || null,
+        approvalId,
+        params: {
+          command: apr?.command,
+          displayDigestSha256: apr?.displayDigestSha256,
+          confirmationsCount: apr?.confirmations?.length || 0,
+          reviewComment,
+        },
+        result: { ok: status === 'approved', diffSummary: cleanDiff?.summary || null },
+        createdAt: now,
+      })
       this.appendAudit('security', reviewer || 'human', `approval_${status}`, {
         approvalId,
+        ticketId: apr?.ticketId,
+        taskId: apr?.taskId,
         command: apr?.command,
+        displayDigestSha256: apr?.displayDigestSha256,
         reviewComment,
       })
       return apr

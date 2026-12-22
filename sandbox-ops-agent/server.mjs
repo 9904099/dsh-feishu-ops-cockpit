@@ -44,6 +44,8 @@ function readRawBody(req, maxBytes = 1024 * 1024) {
   })
 }
 
+const activeDeadManWatches = new Map()
+
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`)
@@ -113,6 +115,156 @@ const server = http.createServer(async (req, res) => {
         sandboxId: SANDBOX_ID,
         risk,
         execution,
+      })
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/guarded/apply') {
+      const command = String(body.command ?? '').trim()
+      const rollbackCommand = String(body.rollbackCommand ?? '').trim()
+      const verifyCommand = String(body.verifyCommand ?? '').trim()
+      const rollbackDeadlineMs = Math.max(800, Math.min(300_000, Number(body.rollbackDeadlineMs) || 15_000))
+      const risk = classifyCommandRisk(command)
+
+      if (risk.tier === 'L3_FORBIDDEN') {
+        return sendJson(res, 403, {
+          ok: false,
+          sandboxId: SANDBOX_ID,
+          blockedBySandbox: true,
+          risk,
+          message: `Blocked by sandbox L3 monotonic guard: ${risk.reason}`,
+        })
+      }
+      if (!rollbackCommand) {
+        return sendJson(res, 400, {
+          ok: false,
+          sandboxId: SANDBOX_ID,
+          message: 'Guarded apply requires a non-empty rollbackCommand for Dead-Man-Switch safety.',
+        })
+      }
+      if (classifyCommandRisk(rollbackCommand).tier === 'L3_FORBIDDEN') {
+        return sendJson(res, 403, {
+          ok: false,
+          sandboxId: SANDBOX_ID,
+          blockedBySandbox: true,
+          message: 'rollbackCommand triggered L3 forbidden guard.',
+        })
+      }
+      if (risk.tier !== 'L0_READONLY') {
+        const grantCheck = verifyApprovalGrant(SHARED_SECRET, body.approvalGrant, command, SANDBOX_ID)
+        if (!grantCheck.ok) {
+          return sendJson(res, 403, {
+            ok: false,
+            sandboxId: SANDBOX_ID,
+            requiresApproval: true,
+            risk,
+            message: `Sandbox refused unapproved guarded command: ${grantCheck.reason}`,
+          })
+        }
+      }
+
+      const guardId = String(body.guardId || `guard-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`)
+      const beforeSnapshot = await collectSandboxSnapshot([])
+      const applyExecution = await runSafeShell(command, Number(body.timeoutMs) || 10000)
+
+      // Immediate local verification inside sandbox if verifyCommand is provided
+      let localVerifyExecution = null
+      let localVerifyOk = applyExecution.exitCode === 0
+      if (localVerifyOk && verifyCommand) {
+        localVerifyExecution = await runSafeShell(verifyCommand, 8000)
+        localVerifyOk = localVerifyExecution.exitCode === 0
+      }
+
+      if (!localVerifyOk) {
+        const rollbackExecution = await runSafeShell(rollbackCommand, 10000)
+        const afterRollbackSnapshot = await collectSandboxSnapshot([])
+        const record = {
+          guardId,
+          status: 'auto_rolled_back_on_verify_failure',
+          applyExecution,
+          localVerifyExecution,
+          rollbackExecution,
+          beforeSnapshot,
+          afterSnapshot: afterRollbackSnapshot,
+          updatedAt: new Date().toISOString(),
+        }
+        activeDeadManWatches.set(guardId, record)
+        return sendJson(res, 200, { ok: false, sandboxId: SANDBOX_ID, autoRolledBack: true, ...record })
+      }
+
+      // Arm local Dead-Man's Switch timer: if control plane loses connection and fails to confirm in time, auto-rollback!
+      const watchState = {
+        guardId,
+        status: 'awaiting_control_plane_confirm',
+        rollbackCommand,
+        applyExecution,
+        localVerifyExecution,
+        rollbackExecution: null,
+        beforeSnapshot,
+        afterSnapshot: null,
+        deadlineAt: new Date(Date.now() + rollbackDeadlineMs).toISOString(),
+        timer: null,
+      }
+      watchState.timer = setTimeout(async () => {
+        if (watchState.status !== 'awaiting_control_plane_confirm') return
+        watchState.status = 'auto_rolled_back_on_deadman_timeout'
+        watchState.rollbackExecution = await runSafeShell(rollbackCommand, 10000)
+        watchState.afterSnapshot = await collectSandboxSnapshot([])
+        watchState.timer = null
+      }, rollbackDeadlineMs)
+      watchState.timer.unref?.()
+      activeDeadManWatches.set(guardId, watchState)
+
+      const postApplySnapshot = await collectSandboxSnapshot([])
+      return sendJson(res, 200, {
+        ok: true,
+        sandboxId: SANDBOX_ID,
+        guardId,
+        status: watchState.status,
+        deadlineAt: watchState.deadlineAt,
+        applyExecution,
+        localVerifyExecution,
+        beforeSnapshot,
+        afterSnapshot: postApplySnapshot,
+      })
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/guarded/confirm') {
+      const guardId = String(body.guardId ?? '')
+      const watchState = activeDeadManWatches.get(guardId)
+      if (!watchState) {
+        return sendJson(res, 404, { ok: false, sandboxId: SANDBOX_ID, message: `Unknown guardId ${guardId}` })
+      }
+      if (watchState.timer) {
+        clearTimeout(watchState.timer)
+        watchState.timer = null
+      }
+      if (watchState.status === 'awaiting_control_plane_confirm') {
+        watchState.status = 'confirmed_committed'
+        watchState.afterSnapshot = await collectSandboxSnapshot([])
+      }
+      return sendJson(res, 200, {
+        ok: watchState.status === 'confirmed_committed',
+        sandboxId: SANDBOX_ID,
+        guardId,
+        status: watchState.status,
+        rollbackExecution: watchState.rollbackExecution,
+        afterSnapshot: watchState.afterSnapshot,
+      })
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/guarded/status') {
+      const guardId = String(body.guardId ?? '')
+      const watchState = activeDeadManWatches.get(guardId)
+      if (!watchState) {
+        return sendJson(res, 404, { ok: false, sandboxId: SANDBOX_ID, message: `Unknown guardId ${guardId}` })
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        sandboxId: SANDBOX_ID,
+        guardId,
+        status: watchState.status,
+        rollbackExecution: watchState.rollbackExecution,
+        afterSnapshot: watchState.afterSnapshot,
       })
     }
 

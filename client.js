@@ -17,6 +17,7 @@ window.__ModuleLoader__.load({
         simAlert: '模拟告警演练',
         askAgentEvolve: '在会话中让 Agent 进化驾驶舱',
         tabCockpit: '自演进驾驶舱',
+        tabOrchestration: '多步编排与资产目标',
         tabLearning: '人机交互学习',
         tabSecurity: '安全门禁与审批',
         tabConfig: '沙箱与飞书配置',
@@ -29,6 +30,7 @@ window.__ModuleLoader__.load({
         simAlert: 'Simulate alert',
         askAgentEvolve: 'Ask agent to evolve cockpit',
         tabCockpit: 'Self-evolving cockpit',
+        tabOrchestration: 'Workflows & targets',
         tabLearning: 'Human-agent learning',
         tabSecurity: 'Security & approvals',
         tabConfig: 'Sandbox & Feishu config',
@@ -278,6 +280,7 @@ window.__ModuleLoader__.load({
           remediationCommand: '',
         })
         const [draftSettings, setDraftSettings] = useState(null)
+        const [postmortemPreview, setPostmortemPreview] = useState(null)
 
         const callRpc = useCallback(async (method, payload = {}) => {
           const res = await ctx.connection.rpc.call('/ops-cockpit', method, payload)
@@ -515,13 +518,30 @@ window.__ModuleLoader__.load({
                   (data?.tickets || []).length === 0
                     ? h('div', { className: 'ops-muted' }, '暂无工单记录。可点击上方「模拟告警演练」或通过飞书 @机器人 触发。')
                     : (data?.tickets || []).slice(0, 8).map(tk => h('div', { key: tk.id, className: 'ops-list-item' },
-                      h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' } },
+                      h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', alignItems: 'center' } },
                         h('strong', null, `[${tk.source}] ${tk.title}`),
-                        h('span', {
-                          className: 'ops-badge',
-                          'data-tone': tk.status === 'resolved' ? 'ok' : (tk.status === 'awaiting_approval' ? 'warn' : 'info'),
-                        }, `${tk.status} · ${tk.requestStrength}`),
+                        h('div', { style: { display: 'flex', gap: '6px', alignItems: 'center' } },
+                          h('span', {
+                            className: 'ops-badge',
+                            'data-tone': tk.status === 'resolved' ? 'ok' : (tk.status === 'awaiting_approval' || tk.status === 'awaiting_clarification' ? 'warn' : 'info'),
+                          }, `${tk.status} · ${tk.requestStrength}`),
+                          h('button', {
+                            type: 'button',
+                            className: 'ops-btn',
+                            style: { padding: '2px 7px', fontSize: '11px' },
+                            disabled: busy,
+                            onClick: () => handleAction(`导出工单 ${tk.id} 事后复盘`, async () => {
+                              const pm = await callRpc('export-postmortem', { ticketId: tk.id })
+                              setPostmortemPreview(pm)
+                              return `工单 ${tk.id} 全链路复盘材料已导出（凭据扫描：${pm.secretScan?.clean ? '零明文通过' : '告警'}）`
+                            }),
+                          }, '📑 导出复盘'),
+                        ),
                       ),
+                      tk.diagnosis?.clarifyQuestion
+                        ? h('div', { style: { marginTop: '6px', fontSize: '12px', color: 'var(--dsw-alias-state-warn-primary)' } },
+                          `🤔 待澄清追问：${tk.diagnosis.clarifyQuestion}`)
+                        : null,
                       tk.diagnosis?.rootCause
                         ? h('div', { style: { marginTop: '6px', fontSize: '12px' } }, `根因：${tk.diagnosis.rootCause}`)
                         : (tk.diagnosis?.note ? h('div', { className: 'ops-muted', style: { marginTop: '6px' } }, tk.diagnosis.note) : null),
@@ -534,7 +554,7 @@ window.__ModuleLoader__.load({
                             ? h('span', null, `🧮 本单 ${tk.tokenUsage.totalTokens.toLocaleString('en-US')} tokens (${tk.tokenUsage.calls} 次模型调用)`)
                             : null,
                           tk.diagnosis?.evidenceFile
-                            ? h('span', { className: 'ops-code', style: { fontSize: '10.5px' } }, '已归档完整取证证据')
+                            ? h('span', { className: 'ops-code', style: { fontSize: '10.5px' } }, '已归档脱敏证据')
                             : null)
                         : null,
                       tk.diagnosis?.evolvedCockpitVersion
@@ -543,6 +563,14 @@ window.__ModuleLoader__.load({
                         : null,
                     )),
                 ),
+                postmortemPreview ? h('div', { style: { marginTop: '12px', borderTop: '0.5px solid var(--dsw-alias-border-l1)', paddingTop: '10px' } },
+                  h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' } },
+                    h('strong', { style: { fontSize: '12px' } }, `📑 事后复盘预览 (${postmortemPreview.bundle?.ticketId})`),
+                    h('button', { type: 'button', className: 'ops-btn', style: { padding: '2px 7px', fontSize: '11px' }, onClick: () => setPostmortemPreview(null) }, '收起'),
+                  ),
+                  h('pre', { className: 'ops-code', style: { padding: '10px', whiteSpace: 'pre-wrap', maxHeight: '260px', overflow: 'auto' } },
+                    postmortemPreview.markdown),
+                ) : null,
               ),
 
               h('div', { className: 'ops-card' },
@@ -783,88 +811,318 @@ window.__ModuleLoader__.load({
           )
         }
 
-        const renderSecurityTab = () => {
-          const approvals = data?.approvals || []
-          const audits = data?.auditLogs || []
+        const renderOrchestrationTab = () => {
+          const tasks = data?.tasks || []
+          const targets = data?.targets || []
+          const targetFacts = data?.targetFacts || []
+          const pendingFacts = targetFacts.filter(f => f.status === 'candidate' || f.status === 'conflict')
+
           return h('div', { className: 'ops-two-col' },
             h('div', { className: 'ops-card' },
               h('h2', { className: 'ops-section-title' },
-                h('span', null, '高危沙箱命令人工审批队列 (HMAC 一次性签名门禁)'),
-                h('span', { className: 'ops-badge', 'data-tone': pendingApprovals > 0 ? 'warn' : 'ok' },
-                  `${pendingApprovals} 待审批`),
+                h('span', null, '多步任务编排、阶段门禁与断点续跑 (Task / Step DAG)'),
+                h('span', { className: 'ops-badge', 'data-tone': 'info' }, `${tasks.length} 个任务`),
+              ),
+              h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' } },
+                h('button', {
+                  type: 'button',
+                  className: 'ops-btn ops-btn-primary',
+                  disabled: busy,
+                  onClick: () => handleAction('启动凭据安全轮换多步编排', async () => {
+                    const r = await callRpc('start-workflow', {
+                      templateId: 'tpl-credential-rotation',
+                      env: 'prod-aliyun',
+                      targetRef: 'sec:prod-aliyun/oss-config-key',
+                      title: '轮换阿里云生产 OSS 对象存储访问密钥 (新增→灰度→探活→退役)',
+                    })
+                    return `已启动 5 步凭据安全轮换流水线 ${r.task.id}（已完成前置备份并停在阶段门禁）`
+                  }),
+                }, '🔑 启动凭据安全轮换模板'),
+                h('button', {
+                  type: 'button',
+                  className: 'ops-btn',
+                  disabled: busy,
+                  onClick: () => handleAction('启动域名平滑切换多步编排', async () => {
+                    const r = await callRpc('start-workflow', {
+                      templateId: 'tpl-domain-switch',
+                      env: 'prod-aliyun',
+                      targetRef: 'dom:prod-aliyun/api-gateway',
+                      title: '生产 API 主域名与 TLS 证书平滑切换 (新入口→探活→切流→退役)',
+                    })
+                    return `已启动 5 步域名切换流水线 ${r.task.id}（当前状态：${r.task.status}）`
+                  }),
+                }, '🌐 启动域名/证书切换模板'),
               ),
               h('div', { className: 'ops-list' },
-                approvals.length === 0
-                  ? h('div', { className: 'ops-muted' }, '当前没有挂起的高危命令。所有 L0 只读诊断自动放行，L3 破坏性命令已在沙箱静态阻断。')
-                  : approvals.map(apr => h('div', { key: apr.id, className: 'ops-list-item' },
-                    h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '8px' } },
-                      h('strong', null, `${apr.id} · 沙箱 ${apr.sandboxId}`),
+                tasks.length === 0
+                  ? h('div', { className: 'ops-muted' }, '暂无多步编排任务。可通过飞书发送“轮转 oss 配置密钥”或点击上方标准模板启动。')
+                  : tasks.map(tsk => h('div', { key: tsk.id, className: 'ops-list-item' },
+                    h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' } },
+                      h('strong', null, `${tsk.id} · ${tsk.title}`),
                       h('span', {
                         className: 'ops-badge',
-                        'data-tone': apr.status === 'approved' ? 'ok' : (apr.status === 'pending' ? 'warn' : 'err'),
-                      }, `${apr.riskTier} · ${apr.status}`),
+                        'data-tone': tsk.status === 'completed' ? 'ok' : (tsk.status === 'waiting_human' ? 'warn' : (tsk.status === 'rolled_back' || tsk.status === 'failed' ? 'err' : 'info')),
+                      }, `${tsk.status} · ${tsk.env}`),
                     ),
-                    h('div', { style: { margin: '8px 0 6px' } }, h('span', { className: 'ops-code' }, apr.command)),
-                    h('div', { className: 'ops-muted' }, `原因：${apr.reason}`),
-                    apr.status === 'pending' ? h('div', { style: { marginTop: '10px', display: 'grid', gap: '8px' } },
-                      h('input', {
-                        className: 'ops-input',
-                        placeholder: '审批意见（若点击驳回，填写的理由将自动转化为 Agent 的排障纠偏案例！）',
-                        value: approvalNotes[apr.id] || '',
-                        onChange: e => setApprovalNotes({ ...approvalNotes, [apr.id]: e.target.value }),
-                      }),
-                      h('div', { style: { display: 'flex', gap: '8px' } },
+                    h('div', { style: { marginTop: '8px', display: 'grid', gap: '5px' } },
+                      (tsk.steps || []).map(st => h('div', { key: st.id, style: { fontSize: '12px', padding: '5px 8px', borderRadius: '6px', background: 'var(--dsw-alias-bg-layer-1)' } },
+                        h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '6px' } },
+                          h('span', null, `Step ${st.stepIndex} [${st.phase}] ${st.name}`),
+                          h('span', { className: 'ops-code', style: { fontSize: '10.5px' } }, `${st.gateType} · ${st.status}`),
+                        ),
+                        st.snapshotDiff
+                          ? h('div', { className: 'ops-muted', style: { fontSize: '11px', marginTop: '2px' } }, `快照 Diff：${st.snapshotDiff.summary}`)
+                          : null,
+                      )),
+                    ),
+                    tsk.status !== 'completed' && tsk.status !== 'rolled_back'
+                      ? h('div', { style: { marginTop: '8px', display: 'flex', flexWrap: 'wrap', gap: '6px' } },
                         h('button', {
                           type: 'button',
-                          className: 'ops-btn ops-btn-primary',
+                          className: 'ops-btn',
+                          style: { padding: '2px 8px', fontSize: '11px' },
                           disabled: busy,
-                          onClick: () => handleAction('签名批准执行', async () => {
-                            const r = await callRpc('decide-approval', {
-                              approvalId: apr.id,
-                              decision: 'approve',
-                              comment: approvalNotes[apr.id] || '',
-                            })
-                            return r.message
+                          onClick: () => handleAction('从 Checkpoint 断点续跑', async () => {
+                            const r = await callRpc('resume-workflow', { taskId: tsk.id })
+                            return `任务 ${r.id} 已从断点续跑，当前状态：${r.status}`
                           }),
-                        }, '签名批准并下发沙箱'),
+                        }, '▶ 断点续跑'),
+                        h('button', {
+                          type: 'button',
+                          className: 'ops-btn',
+                          style: { padding: '2px 8px', fontSize: '11px' },
+                          disabled: busy,
+                          onClick: () => handleAction('人工接管任务', async () => {
+                            await callRpc('intervene-workflow', { taskId: tsk.id, action: 'takeover', comment: '驾驶舱人工接管' })
+                            return `任务 ${tsk.id} 已切换至人工接管暂停状态`
+                          }),
+                        }, '✋ 人工接管'),
                         h('button', {
                           type: 'button',
                           className: 'ops-btn ops-btn-danger',
+                          style: { padding: '2px 8px', fontSize: '11px' },
                           disabled: busy,
-                          onClick: () => handleAction('驳回高危命令', async () => {
-                            const r = await callRpc('decide-approval', {
-                              approvalId: apr.id,
-                              decision: 'reject',
-                              comment: approvalNotes[apr.id] || '',
-                            })
-                            return r.message
+                          onClick: () => handleAction('执行逆序回滚', async () => {
+                            await callRpc('intervene-workflow', { taskId: tsk.id, action: 'rollback', comment: '驾驶舱人工触发回滚' })
+                            return `任务 ${tsk.id} 已按备份恢复命令完成回滚`
                           }),
-                        }, '驳回并沉淀纠偏'),
-                      ),
-                    ) : (
-                      apr.executionResult?.execution?.stdout
-                        ? h('pre', { className: 'ops-code', style: { marginTop: '8px', padding: '8px', whiteSpace: 'pre-wrap' } },
-                          apr.executionResult.execution.stdout)
-                        : null
-                    ),
+                        }, '↩ 一键回滚'),
+                      )
+                      : null,
                   )),
               ),
             ),
 
             h('div', { className: 'ops-card' },
               h('h2', { className: 'ops-section-title' },
-                h('span', null, '全链路不可篡改安全审计账本 (SQLite Audit Ledger)'),
-                h('span', { className: 'ops-badge' }, `最近 ${audits.length} 条`),
+                h('span', null, '统一运维目标与环境资产模型 (别名归一 & 候选事实晋升)'),
+                h('span', { className: 'ops-badge', 'data-tone': pendingFacts.length > 0 ? 'warn' : 'ok' },
+                  `${targets.length} 对象 · ${pendingFacts.length} 待审事实`),
               ),
+              pendingFacts.length > 0 ? h('div', { className: 'ops-list', style: { marginBottom: '14px' } },
+                pendingFacts.map(fc => h('div', { key: fc.id, className: 'ops-list-item' },
+                  h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' } },
+                    h('strong', { style: { fontSize: '12px' } }, `${fc.subjectName} · ${fc.factKey} = ${JSON.stringify(fc.factValue)}`),
+                    h('span', { className: 'ops-badge', 'data-tone': fc.status === 'conflict' ? 'err' : 'warn' },
+                      fc.status === 'conflict' ? '⚠️ 冲突待裁决' : '候选待确认'),
+                  ),
+                  fc.conflictWith
+                    ? h('div', { style: { fontSize: '11.5px', marginTop: '4px', color: 'var(--dsw-alias-state-error-primary)' } },
+                      `与现有已验证值冲突：当前为 ${JSON.stringify(fc.conflictWith.existingValue)}`)
+                    : null,
+                  h('div', { style: { marginTop: '6px', display: 'flex', gap: '6px' } },
+                    h('button', {
+                      type: 'button',
+                      className: 'ops-btn ops-btn-primary',
+                      style: { padding: '2px 8px', fontSize: '11px' },
+                      disabled: busy,
+                      onClick: () => handleAction('晋升候选环境事实', async () => {
+                        await callRpc('review-target-fact', { factId: fc.id, decision: 'verify' })
+                        return `事实 ${fc.factKey} 已晋升写入统一目标模型`
+                      }),
+                    }, '批准晋升'),
+                    h('button', {
+                      type: 'button',
+                      className: 'ops-btn ops-btn-danger',
+                      style: { padding: '2px 8px', fontSize: '11px' },
+                      disabled: busy,
+                      onClick: () => handleAction('驳回候选事实', async () => {
+                        await callRpc('review-target-fact', { factId: fc.id, decision: 'reject' })
+                        return '已驳回该候选事实'
+                      }),
+                    }, '驳回'),
+                  ),
+                )),
+              ) : null,
               h('div', { className: 'ops-list' },
-                audits.map(log => h('div', { key: log.seq, className: 'ops-list-item' },
-                  h('div', { style: { display: 'flex', justifyContent: 'space-between', fontSize: '12px' } },
-                    h('strong', null, `#${log.seq} [${log.category}] ${log.action}`),
-                    h('span', { className: 'ops-muted' }, `${log.actor} · ${String(log.createdAt || '').slice(11, 19)}`),
+                targets.map(tg => h('div', { key: tg.id, className: 'ops-list-item' },
+                  h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '6px', flexWrap: 'wrap' } },
+                    h('strong', { style: { fontSize: '12px' } }, `[${tg.kind}] ${tg.name}`),
+                    h('span', { className: 'ops-code', style: { fontSize: '11px' } }, tg.id),
                   ),
                   h('div', { className: 'ops-muted', style: { marginTop: '4px', fontSize: '11px' } },
-                    JSON.stringify(log.detail)),
+                    `环境: ${tg.env} · 别名: ${(tg.aliases || []).slice(0, 5).join(', ') || '无'}${tg.attributes?.owner ? ` · Owner: ${tg.attributes.owner}` : ''}`),
+                  tg.attributes?.ref
+                    ? h('div', { className: 'ops-muted', style: { marginTop: '2px', fontSize: '11px' } },
+                      `SecretRef: ${tg.attributes.ref} (零明文引用 · 消费者: ${(tg.attributes.consumers || []).join(', ')})`)
+                    : null,
                 )),
+              ),
+            ),
+          )
+        }
+
+        const renderSecurityTab = () => {
+          const approvals = data?.approvals || []
+          const chainStatus = data?.auditChainStatus || { valid: true, totalEvents: 0, headHash: '' }
+          const lifecycleEvents = data?.lifecycleEvents || []
+          const secretBindings = data?.secretBindings || []
+          const capabilities = data?.capabilities || []
+
+          return h('div', { style: { display: 'grid', gap: '18px' } },
+            h('div', { className: 'ops-two-col' },
+              h('div', { className: 'ops-card' },
+                h('h2', { className: 'ops-section-title' },
+                  h('span', null, '高危动作与阶段门禁队列 (Lockout Guard + Four-Eyes + 一次性签名)'),
+                  h('span', { className: 'ops-badge', 'data-tone': pendingApprovals > 0 ? 'warn' : 'ok' },
+                    `${pendingApprovals} 待审批`),
+                ),
+                h('div', { className: 'ops-list' },
+                  approvals.length === 0
+                    ? h('div', { className: 'ops-muted' }, '当前没有挂起的高危命令。所有 L0 只读诊断自动放行，未登记能力默认拒绝。')
+                    : approvals.map(apr => h('div', { key: apr.id, className: 'ops-list-item' },
+                      h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' } },
+                        h('strong', null, `${apr.id} · ${apr.env} / ${apr.targetRef}`),
+                        h('span', {
+                          className: 'ops-badge',
+                          'data-tone': apr.status === 'approved' ? 'ok' : ((apr.status === 'pending' || apr.status === 'awaiting_second_approver') ? 'warn' : 'err'),
+                        }, `${apr.riskTier} · ${apr.status}${apr.requireFourEyes ? ` (四眼 ${(apr.confirmations || []).length}/2)` : ''}`),
+                      ),
+                      h('div', { style: { margin: '8px 0 6px' } }, h('span', { className: 'ops-code' }, apr.command)),
+                      h('div', { className: 'ops-muted' }, `原因：${apr.reason}`),
+                      apr.blastRadius ? h('div', { className: 'ops-muted', style: { fontSize: '11px', marginTop: '3px' } }, `爆炸半径：${apr.blastRadius}`) : null,
+                      apr.rollbackPlan ? h('div', { className: 'ops-muted', style: { fontSize: '11px', marginTop: '2px' } }, `回滚预案：${apr.rollbackPlan}`) : null,
+                      apr.displayDigestSha256 ? h('div', { className: 'ops-muted', style: { fontSize: '11px', marginTop: '2px' } }, `展示内容不可抵赖哈希：${apr.displayDigestSha256.slice(0, 20)}…`) : null,
+                      apr.snapshotDiff ? h('div', { style: { fontSize: '11.5px', marginTop: '4px', color: 'var(--dsw-alias-link)' } }, `前后快照 Diff：${apr.snapshotDiff.summary}`) : null,
+                      (apr.status === 'pending' || apr.status === 'awaiting_second_approver') ? h('div', { style: { marginTop: '10px', display: 'grid', gap: '8px' } },
+                        h('input', {
+                          className: 'ops-input',
+                          placeholder: '审批意见（若点击驳回，填写的理由将自动转化为 Agent 的排障纠偏案例！）',
+                          value: approvalNotes[apr.id] || '',
+                          onChange: e => setApprovalNotes({ ...approvalNotes, [apr.id]: e.target.value }),
+                        }),
+                        h('div', { style: { display: 'flex', gap: '8px' } },
+                          h('button', {
+                            type: 'button',
+                            className: 'ops-btn ops-btn-primary',
+                            disabled: busy,
+                            onClick: () => handleAction('签名批准执行', async () => {
+                              const r = await callRpc('decide-approval', {
+                                approvalId: apr.id,
+                                decision: 'approve',
+                                comment: approvalNotes[apr.id] || '',
+                              })
+                              return r.message
+                            }),
+                          }, apr.requireFourEyes ? '提交批准签名 (双人四眼)' : '签名批准并下发执行'),
+                          h('button', {
+                            type: 'button',
+                            className: 'ops-btn ops-btn-danger',
+                            disabled: busy,
+                            onClick: () => handleAction('驳回高危命令', async () => {
+                              const r = await callRpc('decide-approval', {
+                                approvalId: apr.id,
+                                decision: 'reject',
+                                comment: approvalNotes[apr.id] || '',
+                              })
+                              return r.message
+                            }),
+                          }, '驳回并沉淀纠偏'),
+                        ),
+                      ) : (
+                        apr.executionResult?.execution?.stdout
+                          ? h('pre', { className: 'ops-code', style: { marginTop: '8px', padding: '8px', whiteSpace: 'pre-wrap' } },
+                            apr.executionResult.execution.stdout)
+                          : null
+                      ),
+                    )),
+                ),
+              ),
+
+              h('div', { className: 'ops-card' },
+                h('h2', { className: 'ops-section-title' },
+                  h('span', null, '全生命周期 SHA-256 哈希链不可抵赖审计流'),
+                  h('div', { style: { display: 'flex', gap: '6px', alignItems: 'center' } },
+                    h('span', { className: 'ops-badge', 'data-tone': chainStatus.valid ? 'ok' : 'err' },
+                      chainStatus.valid ? `链校验通过 (${chainStatus.totalEvents} 条)` : '⚠️ 检测到篡改'),
+                    h('button', {
+                      type: 'button',
+                      className: 'ops-btn',
+                      style: { padding: '2px 8px', fontSize: '11px' },
+                      disabled: busy,
+                      onClick: () => handleAction('归档并交叉校验今日审计日志', async () => {
+                        const r = await callRpc('archive-audit', {})
+                        return `已归档 ${r.archived.manifest.eventCount} 条事件并完成 SHA-256 交叉校验 (${r.verified.valid ? 'VALID' : 'MISMATCH'})`
+                      }),
+                    }, '归档今日 JSONL'),
+                  ),
+                ),
+                h('div', { className: 'ops-list' },
+                  lifecycleEvents.slice(0, 14).map(ev => h('div', { key: ev.seq, className: 'ops-list-item' },
+                    h('div', { style: { display: 'flex', justifyContent: 'space-between', fontSize: '12px' } },
+                      h('strong', null, `#${ev.seq} ${ev.action}`),
+                      h('span', { className: 'ops-muted' }, `${ev.actor.id} · ${String(ev.createdAt || '').slice(11, 19)}`),
+                    ),
+                    h('div', { className: 'ops-muted', style: { marginTop: '3px', fontSize: '11px' } },
+                      `target=${ev.target.env || '-'}/${ev.target.ref || '-'} · hash=${ev.hash.slice(0, 14)}…`),
+                  )),
+                ),
+              ),
+            ),
+
+            h('div', { className: 'ops-two-col' },
+              h('div', { className: 'ops-card' },
+                h('h2', { className: 'ops-section-title' },
+                  h('span', null, 'SecretRef 下游凭据消费者台账（按消费者独立吊销 · 零明文）'),
+                  h('span', { className: 'ops-badge', 'data-tone': 'info' }, `${secretBindings.length} 项绑定`),
+                ),
+                h('div', { className: 'ops-list' },
+                  secretBindings.map(sb => h('div', { key: sb.id, className: 'ops-list-item', style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+                    h('div', null,
+                      h('strong', { style: { fontSize: '12px' } }, `${sb.consumer} → ${sb.secretRef}`),
+                      h('div', { className: 'ops-muted', style: { fontSize: '11px' } }, `${sb.env} · ${sb.systemKind} · ${sb.permissionScope}`),
+                    ),
+                    sb.status === 'active'
+                      ? h('button', {
+                          type: 'button',
+                          className: 'ops-btn ops-btn-danger',
+                          style: { padding: '2px 8px', fontSize: '11px' },
+                          disabled: busy,
+                          onClick: () => handleAction('独立吊销消费者凭据授权', async () => {
+                            await callRpc('revoke-secret-consumer', { secretRef: sb.secretRef, consumer: sb.consumer })
+                            return `已独立吊销消费者 ${sb.consumer} 对 ${sb.secretRef} 的访问权限`
+                          }),
+                        }, '吊销该消费者')
+                      : h('span', { className: 'ops-badge', 'data-tone': 'err' }, '已吊销'),
+                  )),
+                ),
+              ),
+
+              h('div', { className: 'ops-card' },
+                h('h2', { className: 'ops-section-title' },
+                  h('span', null, 'Capability 最小权限白名单（未登记能力默认拒绝）'),
+                  h('span', { className: 'ops-badge', 'data-tone': 'ok' }, `${capabilities.length} 项能力`),
+                ),
+                h('div', { className: 'ops-list' },
+                  capabilities.map(cp => h('div', { key: cp.id, className: 'ops-list-item' },
+                    h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '6px' } },
+                      h('strong', { style: { fontSize: '12px' } }, cp.id),
+                      h('span', { className: 'ops-badge' }, `${cp.riskTier} · ${cp.requiresApproval ? '需审批' : '自动/SOP'}`),
+                    ),
+                    h('div', { className: 'ops-muted', style: { fontSize: '11px', marginTop: '3px' } },
+                      `${cp.description} | 允许环境: ${cp.allowedEnvs.join(', ')} | Namespace: ${cp.allowedNamespaces.join(', ')}`),
+                  )),
+                ),
               ),
             ),
           )
@@ -1202,6 +1460,11 @@ window.__ModuleLoader__.load({
             [
               { id: 'cockpit', label: t('tabCockpit'), badge: cockpit ? `v${cockpit.version}` : null },
               {
+                id: 'orchestration',
+                label: t('tabOrchestration'),
+                badge: `${(data?.tasks || []).length} 任务 / ${(data?.targets || []).length} 资产`,
+              },
+              {
                 id: 'learning',
                 label: t('tabLearning'),
                 badge: data?.learning ? `${data.learning.runbooks.length} SOP` : null,
@@ -1237,6 +1500,7 @@ window.__ModuleLoader__.load({
             ) : null,
             loading && !data ? h('div', { className: 'ops-muted' }, '正在同步独立沙箱探针与驾驶舱版本...') : null,
             activeTab === 'cockpit' && renderCockpitTab(),
+            activeTab === 'orchestration' && renderOrchestrationTab(),
             activeTab === 'learning' && renderLearningTab(),
             activeTab === 'security' && renderSecurityTab(),
             activeTab === 'config' && renderConfigTab(),

@@ -7,7 +7,10 @@
 - **独立沙箱部署（VM / 容器均可）**：执行体 `sandbox-ops-agent` 零第三方编译依赖，可一键部署在独立云主机/KVM 虚拟机或只读加固 Docker 容器中，与 DSH 宿主机物理隔离；
 - **Agent 自演进运维驾驶舱**：Agent 自己通过工具**读取驾驶舱态势（使用）**、在排障中发现监控盲区时**自主新增 L0 探针与可视化指标卡（定义与进化，`v1 → v2 → v3`）**，人类可随时**锁定卡片**或**一键回滚历史版本**；
 - **飞书双向入驻与低打扰巡检**：支持飞书事件回调、群内 `@` 派单、交互式审批卡片、`/status` `/approve` `/reject` `/teach` 群指令及 Prometheus / Alertmanager 告警接入；健康巡检正常时 100% 静默零打扰；
-- **五层纵深安全机制**：双向 `HMAC-SHA256 + Timestamp + Nonce` 防重放通信、`Explicit/Inferred × off/observe/auto` 准入矩阵、`observed_data` 防提示词注入帧、沙箱内 `L0~L3` 命令静态防火墙 + **仅人类可签发的一次性 HMAC `ApprovalGrant` 高危命令门禁**、全链路 SQLite 审计账本；
+- **结构化需求拆解与多轮澄清（Issue #4）**：模型优先输出包含 `environment` / `targets` / `intent` / `impact` / `missing` / `plan` / `risk` 的结构化需求单；严格区分“只读咨询（`inspect/confirm_ownership/provide_info` 零审批自动闭环）”与“变更执行”，遇到信息不全自动发送飞书澄清卡片（`awaiting_clarification`）并在用户回复后合并上下文续跑；
+- **最小权限模型与防锁死 Lockout Guard（Issues #5 & #6）**：内置默认拒绝的 `Capability Allowlist`、环境/Namespace 作用域边界阻断、按消费者独立吊销的零明文 `SecretRef` 台账、绑定展示摘要哈希的一次性过期 `ApprovalGrant V2`；针对改自身凭据/收窄安全组/动核心流量网关等 5 类不可逆风险强制执行**备份先行（Backup-First）+ 独立逃生通道探活 + 异源双人四眼确认（Four-Eyes）+ 沙箱本地 Dead-Man's Switch 失联自动回滚**；
+- **多步任务编排与阶段门禁（Issue #7）**：支持 `Task / Step` 有向状态机、持久化 Checkpoint 断点续跑与 `idempotency_key` 防重复副作用、人工中途接管/改参重算风险/跳过/逆序回滚，内置**凭据安全轮换（新增→联动灰度→探活→删旧）**与**域名/证书平滑切换**标准模板；
+- **统一运维目标模型与全链路不可抵赖审计（Issues #8, #10, #11）**：内置环境/服务/域名/凭据对象与别名归一模型（`aliyunprod` → `prod-aliyun`）、工单候选事实抽取与冲突裁决、配置快照漂移检测；每次写操作采集前后状态快照生成结构化 Diff；全生命周期 10 类事件落入带 SQLite 防删改触发器的 SHA-256 哈希链 `ops_audit_events`，支持每日不可变 `.jsonl + .sha256` 归档交叉校验、全链路敏感凭据扫描脱敏与一键复盘材料导出（飞书 `/postmortem <ticketId>` 或驾驶舱一键导出）。
 - **DSH 内人机交互学习成长闭环**：支持在 DSH 会话对话、驾驶舱学习页签、飞书 `/teach` 或高危审批驳回意见中教学纠偏，自动沉淀为**动态注入提示词的运维铁律**、**按症状召回的故障案例库**与**经人工审核转正的 SOP Runbook**。
 
 ---
@@ -74,7 +77,7 @@ dsh plugin --profile web add github:9904099/dsh-feishu-ops-cockpit
 git clone https://github.com/9904099/dsh-feishu-ops-cockpit.git
 cd dsh-feishu-ops-cockpit
 
-# 先跑一遍 8 阶段端到端自动化验证套件
+# 先跑一遍 14 阶段全量端到端自动化验证套件
 npm test
 
 # 将本地工作目录链接安装进 DSH Web Profile
@@ -113,16 +116,18 @@ dsh plugin --profile web add "$(pwd)"
 
 ## 四、 Agent 工具集与开发贡献（PR 指南）
 
-本插件向 DSH 会话注册了 6 个原生工具（定义见 [`src/tools.js`](src/tools.js)）：
+本插件向 DSH 会话注册了 8 个原生工具（定义见 [`src/tools.js`](src/tools.js)）：
 
 | 工具名 | 作用 |
 | :--- | :--- |
-| `ops_cockpit_read` | 读取当前驾驶舱布局、多沙箱实时指标快照与演进历史 |
+| `ops_cockpit_read` | 读取当前驾驶舱布局、多沙箱实时指标快照、演进历史、活跃编排任务与哈希链状态 |
 | `ops_cockpit_evolve` | Agent 自主新增/更新监控卡片、绑定沙箱 L0 探针、调整告警阈值（尊重人工锁） |
 | `ops_sandbox_diagnose` | 在隔离沙箱执行 L0 只读取证、触发沙箱自主诊断，或将 L1/L2 命令送入人工审批队列 |
 | `ops_memory_recall` | 按故障症状检索人类教导的运维铁律、历史纠偏案例与已验证 SOP Runbook |
 | `ops_learning_record` | 将 DSH 会话中的人类复盘纠偏沉淀为环境铁律、案例教训或候选 SOP 草稿 |
 | `ops_feishu_notify` | 向飞书群发送结构化运维交互卡片 |
+| `ops_target_query` | 查询统一运维目标与环境模型（别名归一、负责人/依赖查询、配置快照漂移、提交候选资产事实） |
+| `ops_audit_query` | 只读检索全生命周期 SHA-256 哈希链审计事件、校验链完整性、查询多步编排与一键导出事后复盘报告 |
 
 ### 提交 PR 前本地自测
 

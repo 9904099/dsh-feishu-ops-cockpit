@@ -155,6 +155,121 @@ export async function apply(ctx) {
           const res = store.verifyEnvFact(args.factId, Boolean(args.verified), 'human')
           return { ok: true, value: res }
         }
+        if (endpoint === 'targets') {
+          if (args.action === 'resolve') {
+            return { ok: true, value: store.targets.resolveOpsTarget(args.text || '') }
+          }
+          if (args.action === 'upsert') {
+            return { ok: true, value: store.targets.upsertTarget(args.target || {}) }
+          }
+          if (args.action === 'snapshot') {
+            return {
+              ok: true,
+              value: store.targets.recordConfigSnapshot({
+                targetId: args.targetId,
+                snapshotData: args.snapshotData || {},
+                capturedBy: 'human-cockpit-ui',
+              }),
+            }
+          }
+          if (args.action === 'export-catalog') {
+            return { ok: true, value: { markdown: store.targets.exportCatalogMarkdown(), targets: store.targets.listTargets() } }
+          }
+          return {
+            ok: true,
+            value: {
+              targets: store.targets.listTargets({ env: args.env || '', kind: args.kind || '', query: args.query || '' }),
+              facts: store.targets.listTargetFacts({ status: args.factStatus || '', limit: 40 }),
+            },
+          }
+        }
+        if (endpoint === 'review-target-fact') {
+          const res = store.targets.reviewTargetFact(args.factId, args.decision || 'verify', 'human-cockpit-ui')
+          store.auditLedger.append({
+            actor: { type: 'human', id: 'human-cockpit-ui', name: 'human-cockpit-ui' },
+            action: `learning.target_fact_${args.decision || 'verify'}`,
+            target: { env: res.env, kind: res.targetKind, ref: res.targetId || res.subjectName },
+            params: { factId: res.id, factKey: res.factKey },
+            result: { ok: true, status: res.status },
+          })
+          return { ok: true, value: res }
+        }
+        if (endpoint === 'start-workflow') {
+          const env = args.env || 'sandbox-local'
+          const targetRef = args.targetRef || 'sandbox-primary'
+          const admission = store.admitTrigger({
+            source: 'cockpit-ui',
+            isExplicitMention: true,
+            title: args.title || `[编排任务] ${args.templateId} (${targetRef})`,
+            observedPayload: { requestedBy: 'human-cockpit-ui', templateId: args.templateId },
+            demandOrder: {
+              isOpsDemand: true,
+              intent: args.templateId === 'tpl-credential-rotation' ? 'rotate_credential' : 'change',
+              category: args.templateId === 'tpl-domain-switch' ? 'certificate' : 'security',
+              environment: [env],
+              targets: [{ kind: 'target', ref: targetRef, name: targetRef }],
+              impact: 'reversible',
+              skipDefaultDiagnosisOutbox: true,
+            },
+          })
+          const task = await service.orchestrator.startTemplateTask({
+            ticketId: admission.ticketId,
+            templateId: args.templateId || 'tpl-generic-guarded-change',
+            title: args.title || `${args.templateId} · ${targetRef}`,
+            env,
+            targetRef,
+            authorizedEnvs: [env],
+            commandOverride: args.command || '',
+            params: args.params || {},
+          })
+          return { ok: true, value: { ticketId: admission.ticketId, task } }
+        }
+        if (endpoint === 'resume-workflow') {
+          const task = await service.orchestrator.advanceTask(args.taskId)
+          return { ok: true, value: task }
+        }
+        if (endpoint === 'intervene-workflow') {
+          const task = await service.orchestrator.interveneTask({
+            taskId: args.taskId,
+            stepId: args.stepId || '',
+            action: args.action,
+            newCommand: args.newCommand || '',
+            newParams: args.newParams || null,
+            operator: args.operator || 'human-cockpit-ui',
+            comment: args.comment || '',
+          })
+          return { ok: true, value: task }
+        }
+        if (endpoint === 'revoke-secret-consumer') {
+          const binding = store.securityPolicy.revokeSecretConsumer(args.secretRef, args.consumer, 'human-cockpit-ui')
+          store.auditLedger.append({
+            actor: { type: 'human', id: 'human-cockpit-ui', name: 'human-cockpit-ui' },
+            action: 'security.secret_consumer_revoked',
+            target: { env: binding?.env || '', kind: 'secret_ref', ref: args.secretRef },
+            params: { secretRef: args.secretRef, consumer: args.consumer },
+            result: { ok: true, status: 'revoked' },
+          })
+          return { ok: true, value: binding }
+        }
+        if (endpoint === 'audit-query') {
+          return {
+            ok: true,
+            value: {
+              chainIntegrity: store.auditLedger.verifyChainIntegrity(),
+              events: store.auditLedger.queryEvents(args),
+            },
+          }
+        }
+        if (endpoint === 'archive-audit') {
+          const dateStr = args.date || new Date().toISOString().slice(0, 10)
+          const archived = store.auditLedger.archiveDailyEvents(dateStr)
+          const verified = store.auditLedger.crossVerifyArchive(dateStr)
+          return { ok: true, value: { archived, verified } }
+        }
+        if (endpoint === 'export-postmortem') {
+          const pm = service.exportPostmortem(args.ticketId)
+          return { ok: true, value: pm }
+        }
         if (endpoint === 'test-feishu') {
           const res = await service.notifyFeishu({
             headerTitle: '飞书主动运维驾驶舱连通性测试',

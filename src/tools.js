@@ -46,6 +46,21 @@ export async function buildOpsTools(service) {
         sandboxes: overview.sandboxStates,
         pendingApprovalsCount: overview.pendingApprovalsCount,
         admissionMode: overview.settings.admissionMode,
+        targetsSummary: {
+          totalTargets: (overview.targets || []).length,
+          environments: (overview.targets || []).filter(t => t.kind === 'environment').map(t => ({ id: t.id, env: t.env, name: t.name, aliases: t.aliases })),
+          pendingOrConflictFacts: (overview.targetFacts || []).filter(f => f.status === 'candidate' || f.status === 'conflict').length,
+        },
+        activeWorkflowTasks: (overview.tasks || []).slice(0, 5).map(tk => ({
+          id: tk.id,
+          templateId: tk.templateId,
+          env: tk.env,
+          targetRef: tk.targetRef,
+          status: tk.status,
+          currentStepIndex: tk.currentStepIndex,
+          totalSteps: tk.steps.length,
+        })),
+        auditChainStatus: overview.auditChainStatus,
         tokenUsageToday: overview.tokenUsageToday,
       }, null, 2)
     },
@@ -363,6 +378,185 @@ export async function buildOpsTools(service) {
     },
   })
 
+  const targetQueryTool = defineTool({
+    name: 'ops_target_query',
+    description: 'Query the unified Ops Target & Environment Model (Issue #10): resolve colloquial aliases (e.g. "aliyunprod", "tier0-dev"), inspect services/domains/SecretRefs/owners/dependencies, list config snapshots & drift, or record candidate target facts for human verification.',
+    parameters: {
+      mode: {
+        type: 'string',
+        required: true,
+        description: '"resolve" (resolve free-form text aliases), "list" (list targets by env/kind/query), "snapshots" (inspect config snapshots & drift for targetId), or "propose_fact" (submit a candidate fact with evidence for human verification).',
+      },
+      query: {
+        type: 'string',
+        description: 'Free-form text for mode="resolve" or search keyword for mode="list".',
+      },
+      env: {
+        type: 'string',
+        description: 'Environment filter (e.g. "prod-aliyun", "prod-aws", "dev", "sandbox-local").',
+      },
+      kind: {
+        type: 'string',
+        description: 'Target kind ("environment", "service", "host", "domain", "config_item", "secret_ref").',
+      },
+      targetId: {
+        type: 'string',
+        description: 'Target ID for mode="snapshots" or mode="propose_fact".',
+      },
+      subjectName: {
+        type: 'string',
+        description: 'Target subject name when mode="propose_fact".',
+      },
+      factKey: {
+        type: 'string',
+        description: 'Attribute key (e.g. "owner", "alias", "builderMemoryLimit", "dependency") when mode="propose_fact".',
+      },
+      factValue: {
+        type: 'string',
+        description: 'Proposed attribute value when mode="propose_fact".',
+      },
+      evidenceExcerpt: {
+        type: 'string',
+        description: 'Evidence excerpt or ticket reference supporting the candidate fact.',
+      },
+    },
+    output: {
+      schema: { type: 'string' },
+      render: (_args, value) => [{ type: 'text', text: value }],
+    },
+    async execute(args) {
+      if (args.mode === 'resolve') {
+        const resolved = service.store.targets.resolveOpsTarget(args.query || '')
+        const details = resolved.targets.map(t => service.store.targets.getTarget(t.id)).filter(Boolean)
+        return JSON.stringify({ resolved, details }, null, 2)
+      }
+      if (args.mode === 'list') {
+        const targets = service.store.targets.listTargets({
+          env: args.env || '',
+          kind: args.kind || '',
+          query: args.query || '',
+        })
+        const pendingFacts = service.store.targets.listTargetFacts({ limit: 20 })
+        return JSON.stringify({ targets, recentFacts: pendingFacts }, null, 2)
+      }
+      if (args.mode === 'snapshots') {
+        if (!args.targetId) throw new Error('targetId is required when mode="snapshots"')
+        return JSON.stringify({
+          target: service.store.targets.getTarget(args.targetId),
+          snapshots: service.store.targets.listConfigSnapshots(args.targetId, 10),
+        }, null, 2)
+      }
+      if (args.mode === 'propose_fact') {
+        const recorded = service.store.targets.recordCandidateFact({
+          targetId: args.targetId || null,
+          targetKind: args.kind || 'service',
+          env: args.env || '',
+          subjectName: args.subjectName || args.targetId || 'unknown',
+          factKey: args.factKey,
+          factValue: args.factValue,
+          confidence: 0.85,
+          evidenceSource: { excerpt: args.evidenceExcerpt || '' },
+          extractedBy: 'dsh-agent',
+        })
+        return JSON.stringify({ ok: true, fact: recorded }, null, 2)
+      }
+      throw new Error(`Unsupported ops_target_query mode "${args.mode}"`)
+    },
+  })
+
+  const auditQueryTool = defineTool({
+    name: 'ops_audit_query',
+    description: 'Read-only lifecycle audit, hash-chain integrity, workflow status, and postmortem query tool (Issues #7, #8, #11). Supports filtering append-only audit events by time/env/service/operator/ticket, verifying hash-chain integrity, and exporting full postmortem reports.',
+    parameters: {
+      mode: {
+        type: 'string',
+        required: true,
+        description: '"events" (search lifecycle events), "verify_chain" (verify SHA-256 hash chain), "postmortem" (export full postmortem for ticketId), or "workflows" (inspect multi-step tasks & before/after diffs).',
+      },
+      ticketId: {
+        type: 'string',
+        description: 'Ticket ID filter (required for mode="postmortem").',
+      },
+      taskId: {
+        type: 'string',
+        description: 'Workflow Task ID filter.',
+      },
+      env: {
+        type: 'string',
+        description: 'Environment filter.',
+      },
+      service: {
+        type: 'string',
+        description: 'Service or targetRef substring filter.',
+      },
+      actorId: {
+        type: 'string',
+        description: 'Actor/operator ID filter.',
+      },
+      action: {
+        type: 'string',
+        description: 'Action prefix filter (e.g. "demand.", "approval.", "action.", "rollback.").',
+      },
+      from: {
+        type: 'string',
+        description: 'ISO start timestamp filter.',
+      },
+      to: {
+        type: 'string',
+        description: 'ISO end timestamp filter.',
+      },
+      limit: {
+        type: 'number',
+        description: 'Max events to return (defaults to 50).',
+      },
+    },
+    output: {
+      schema: { type: 'string' },
+      render: (_args, value) => [{ type: 'text', text: value }],
+    },
+    async execute(args) {
+      if (args.mode === 'verify_chain') {
+        return JSON.stringify(service.store.auditLedger.verifyChainIntegrity(), null, 2)
+      }
+      if (args.mode === 'postmortem') {
+        if (!args.ticketId) throw new Error('ticketId is required when mode="postmortem"')
+        const pm = service.exportPostmortem(args.ticketId)
+        return JSON.stringify({
+          ticketId: args.ticketId,
+          secretScan: pm.secretScan,
+          jsonPath: pm.jsonPath,
+          markdownPath: pm.markdownPath,
+          bundle: pm.bundle,
+        }, null, 2)
+      }
+      if (args.mode === 'workflows') {
+        const tasks = args.taskId
+          ? [service.store.workflows.getTask(args.taskId)].filter(Boolean)
+          : service.store.workflows.listTasks(args.limit || 10)
+        return JSON.stringify({ tasks }, null, 2)
+      }
+      if (args.mode === 'events') {
+        const events = service.store.auditLedger.queryEvents({
+          from: args.from || '',
+          to: args.to || '',
+          env: args.env || '',
+          service: args.service || '',
+          actorId: args.actorId || '',
+          action: args.action || '',
+          ticketId: args.ticketId || '',
+          taskId: args.taskId || '',
+          limit: args.limit || 50,
+        })
+        return JSON.stringify({
+          chainIntegrity: service.store.auditLedger.verifyChainIntegrity(),
+          count: events.length,
+          events,
+        }, null, 2)
+      }
+      throw new Error(`Unsupported ops_audit_query mode "${args.mode}"`)
+    },
+  })
+
   return [
     cockpitReadTool,
     cockpitEvolveTool,
@@ -370,5 +564,7 @@ export async function buildOpsTools(service) {
     memoryRecallTool,
     learningRecordTool,
     feishuNotifyTool,
+    targetQueryTool,
+    auditQueryTool,
   ]
 }
