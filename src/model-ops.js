@@ -294,7 +294,8 @@ export class ModelOpsEmployee {
         messages,
         tools: isLastStep ? [] : tools,
         sessionId: stableSessionId,
-        maxTokens: 1600,
+        // Reasoning models spend output budget on hidden reasoning before emitting the JSON report.
+        maxTokens: isLastStep ? 6144 : 2048,
         timeoutMs: 60000,
         onUsage: (usage, meta) => this._record(usage, {
           kind: 'diagnosis',
@@ -305,7 +306,40 @@ export class ModelOpsEmployee {
       })
       const toolCalls = res.blocks.filter(b => b.type === 'tool-call')
       if (toolCalls.length === 0) {
-        const parsed = extractJsonObject(lastAssistantText(res.blocks))
+        let parsed = extractJsonObject(lastAssistantText(res.blocks))
+        if (!parsed && !isLastStep) {
+          // The reply was cut off or wrapped in prose: ask once more for a compact JSON-only answer
+          // before giving up and falling back to the deterministic sandbox engine.
+          messages.push(assistantMessageFromBlocks(
+            res.blocks.filter(b => b.type === 'text' || b.type === 'reasoning'),
+            selection,
+            res.replayState,
+          ))
+          messages.push({
+            role: 'user',
+            content: [{
+              type: 'text',
+              text: 'Your previous reply was cut off or not valid JSON. Reply now with ONLY the compact single-line STRICT JSON final report (severity, summary, rootCause, proposedAction, matchedRunbookIds, cockpitEvolution). No markdown fences, no prose.',
+            }],
+          })
+          const retry = await callModel({
+            llm: this._llm(),
+            selection,
+            system,
+            messages,
+            tools: [],
+            sessionId: stableSessionId,
+            maxTokens: 6144,
+            timeoutMs: 60000,
+            onUsage: (usage, meta) => this._record(usage, {
+              kind: 'diagnosis',
+              ticketId: ticket.id,
+              selection,
+              durationMs: meta?.durationMs ?? (Date.now() - callStarted),
+            }),
+          })
+          parsed = extractJsonObject(lastAssistantText(retry.blocks))
+        }
         if (!parsed) throw new Error('model returned non-JSON diagnosis')
         report = parsed
         trace.push({ step, kind: 'final', model: `${selection.provider}/${selection.model}` })
