@@ -544,6 +544,7 @@ export class OpsCockpitStore {
     this._ensureColumn('tickets', 'ticket_type', "TEXT NOT NULL DEFAULT 'incident'")
     this._ensureColumn('tickets', 'priority', "TEXT NOT NULL DEFAULT 'P2'")
     this._ensureColumn('tickets', 'dedup_fingerprint', "TEXT NOT NULL DEFAULT ''")
+    this._ensureColumn('tickets', 'dedup_count', 'INTEGER NOT NULL DEFAULT 1')
     this._ensureColumn('tickets', 'requester_verified', 'INTEGER NOT NULL DEFAULT 0')
     this._ensureColumn('feishu_chat_targets', 'subtitle', "TEXT NOT NULL DEFAULT ''")
     this._ensureColumn('approvals', 'task_id', 'TEXT')
@@ -1651,12 +1652,17 @@ export class OpsCockpitStore {
       if (dedupFingerprint) {
         const existingOpen = this.findOpenTicketByFingerprint(dedupFingerprint)
         if (existingOpen) {
+          const nowDedup = new Date().toISOString()
+          this.db.prepare('UPDATE tickets SET dedup_count = COALESCE(dedup_count, 1) + 1, updated_at = ? WHERE id = ?')
+            .run(nowDedup, existingOpen.id)
+          const refreshed = this.getTicket(existingOpen.id)
           return {
             created: false,
             deduplicated: true,
+            dedupCount: refreshed?.dedupCount || 2,
             ticketId: existingOpen.id,
             sandboxId: existingOpen.sandboxId,
-            ticket: existingOpen,
+            ticket: refreshed,
           }
         }
       }
@@ -1877,6 +1883,7 @@ export class OpsCockpitStore {
       ticketType: r.ticket_type || 'incident',
       priority: r.priority || 'P2',
       dedupFingerprint: r.dedup_fingerprint || '',
+      dedupCount: Number(r.dedup_count || 1),
       requesterVerified: Boolean(r.requester_verified),
       requestStrength: r.request_strength,
       admissionMode: r.admission_mode,

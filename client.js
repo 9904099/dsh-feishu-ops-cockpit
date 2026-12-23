@@ -14,20 +14,20 @@ window.__ModuleLoader__.load({
         backToChat: '返回',
         refresh: '刷新',
         runPatrol: '立即巡检',
-        tabWorkbench: '🎫 工单工作台',
-        tabProjects: '🧠 项目全景大脑',
-        tabPatrols: '🛡️ 持续巡检与审计',
-        tabSettings: '⚙️ 接入与角色配置',
+        tabWorkbench: '工单工作台',
+        tabProjects: '项目全景大脑',
+        tabPatrols: '持续巡检与审计',
+        tabSettings: '接入与角色配置',
       },
       en: {
         navLabel: 'Ops Workbench',
         backToChat: 'Back',
         refresh: 'Refresh',
         runPatrol: 'Run Patrol',
-        tabWorkbench: '🎫 Ticket Workbench',
-        tabProjects: '🧠 Project Brain',
-        tabPatrols: '🛡️ Patrols & Audit',
-        tabSettings: '⚙️ Intake & Persona',
+        tabWorkbench: 'Ticket Workbench',
+        tabProjects: 'Project Brain',
+        tabPatrols: 'Patrols & Audit',
+        tabSettings: 'Intake & Persona',
       },
     }
 
@@ -39,15 +39,16 @@ window.__ModuleLoader__.load({
       '  overflow: hidden;',
       '  display: flex;',
       '  flex-direction: column;',
-      '  background: var(--dsw-alias-bg-base);',
-      '  color: var(--dsw-alias-label-primary);',
+      '  background: var(--dsw-alias-bg-base, #0b0f17);',
+      '  color: var(--dsw-alias-label-primary, #eef2f9);',
       '  font-size: var(--dsh-content-font-size, 13px);',
       '  line-height: 1.5;',
       '  position: relative;',
       '}',
       '.sre-root * { box-sizing: border-box; }',
+      '.sre-root svg { flex-shrink: 0; vertical-align: middle; }',
       '.sre-root :is(button, input, select, textarea):focus-visible {',
-      '  outline: 2px solid var(--dsw-alias-link);',
+      '  outline: 2px solid var(--dsw-alias-link, #4f8cff);',
       '  outline-offset: 1px;',
       '}',
       '.sre-topbar {',
@@ -59,8 +60,8 @@ window.__ModuleLoader__.load({
       '  min-height: 46px;',
       '  padding: 5px 14px;',
       '  padding-inline-start: calc(14px + var(--dsh-frame-leading-clearance, 0px));',
-      '  border-bottom: 0.5px solid var(--dsw-alias-border-l1);',
-      '  background: color-mix(in srgb, var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1)) 92%, transparent);',
+      '  border-bottom: 1px solid var(--dsw-alias-border-l1, #28344b);',
+      '  background: color-mix(in srgb, var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1, #121824)) 94%, transparent);',
       '  backdrop-filter: blur(12px);',
       '  z-index: 15;',
       '}',
@@ -82,137 +83,146 @@ window.__ModuleLoader__.load({
       '.sre-persona-pill {',
       '  display: inline-flex;',
       '  align-items: center;',
-      '  gap: 6px;',
-      '  padding: 3px 10px;',
+      '  gap: 7px;',
+      '  padding: 4px 11px;',
       '  border-radius: 999px;',
-      '  border: 0.5px solid color-mix(in srgb, var(--dsw-alias-link) 42%, var(--dsw-alias-border-l1));',
-      '  background: color-mix(in srgb, var(--dsw-alias-link) 10%, var(--dsw-alias-bg-base));',
-      '  color: var(--dsw-alias-label-primary);',
+      '  border: 1px solid color-mix(in srgb, var(--dsw-alias-link, #4f8cff) 52%, var(--dsw-alias-border-l1, #28344b));',
+      '  background: linear-gradient(90deg, color-mix(in srgb, var(--dsw-alias-link, #4f8cff) 18%, transparent), rgba(168, 85, 247, 0.14));',
+      '  color: var(--dsw-alias-label-primary, #eef2f9);',
       '  font: inherit;',
       '  font-size: 12px;',
       '  font-weight: 600;',
       '  cursor: pointer;',
       '  white-space: nowrap;',
       '}',
-      '.sre-persona-pill:hover { background: color-mix(in srgb, var(--dsw-alias-link) 17%, var(--dsw-alias-bg-base)); }',
+      '.sre-persona-pill:hover {',
+      '  background: linear-gradient(90deg, color-mix(in srgb, var(--dsw-alias-link, #4f8cff) 26%, transparent), rgba(168, 85, 247, 0.2));',
+      '}',
       '.sre-seg-tabs {',
       '  display: inline-flex;',
       '  align-items: center;',
       '  gap: 2px;',
       '  padding: 2px;',
       '  border-radius: 8px;',
-      '  background: var(--dsw-alias-bg-base);',
-      '  border: 0.5px solid var(--dsw-alias-border-l1);',
+      '  background: var(--dsw-alias-bg-base, #0b0f17);',
+      '  border: 1px solid var(--dsw-alias-border-l1, #28344b);',
+      '  flex-shrink: 0;',
       '}',
       '.sre-seg-tab {',
       '  display: inline-flex;',
       '  align-items: center;',
-      '  gap: 4px;',
-      '  padding: 3px 9px;',
+      '  gap: 5px;',
+      '  padding: 4px 9px;',
       '  border: 0;',
       '  border-radius: 6px;',
       '  background: transparent;',
-      '  color: var(--dsw-alias-label-secondary);',
+      '  color: var(--dsw-alias-label-secondary, #9aa8c2);',
       '  font: inherit;',
-      '  font-size: 12px;',
+      '  font-size: 11.5px;',
       '  font-weight: 500;',
       '  cursor: pointer;',
       '  white-space: nowrap;',
       '}',
       '.sre-seg-tab[aria-selected="true"] {',
-      '  background: var(--dsw-alias-bg-layer-1);',
-      '  color: var(--dsw-alias-label-primary);',
+      '  background: var(--dsw-alias-bg-layer-1, #1d2739);',
+      '  color: var(--dsw-alias-label-primary, #eef2f9);',
       '  font-weight: 600;',
       '}',
       '.sre-btn {',
       '  display: inline-flex;',
       '  align-items: center;',
       '  justify-content: center;',
-      '  gap: 4px;',
-      '  padding: 4px 9px;',
+      '  gap: 5px;',
+      '  padding: 4px 10px;',
       '  border-radius: 7px;',
-      '  border: 0.5px solid var(--dsw-alias-border-l2, var(--dsw-alias-border-l1));',
-      '  background: var(--dsw-alias-bg-base);',
-      '  color: var(--dsw-alias-label-primary);',
+      '  border: 1px solid var(--dsw-alias-border-l2, var(--dsw-alias-border-l1, #3b4d6e));',
+      '  background: var(--dsw-alias-bg-base, #171f2e);',
+      '  color: var(--dsw-alias-label-primary, #eef2f9);',
       '  font: inherit;',
       '  font-size: 11.5px;',
-      '  font-weight: 500;',
+      '  font-weight: 600;',
       '  cursor: pointer;',
       '  white-space: nowrap;',
       '  transition: background-color 120ms ease, border-color 120ms ease;',
       '}',
-      '.sre-btn:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-1); }',
+      '.sre-btn:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-1, #1d2739); }',
       '.sre-btn:disabled { opacity: 0.48; cursor: default; }',
       '.sre-btn-primary {',
-      '  border-color: color-mix(in srgb, var(--dsw-alias-link) 45%, transparent);',
-      '  background: color-mix(in srgb, var(--dsw-alias-link) 13%, var(--dsw-alias-bg-base));',
-      '  color: var(--dsw-alias-link);',
-      '  font-weight: 600;',
+      '  border-color: color-mix(in srgb, var(--dsw-alias-link, #4f8cff) 52%, transparent);',
+      '  background: color-mix(in srgb, var(--dsw-alias-link, #4f8cff) 16%, var(--dsw-alias-bg-base));',
+      '  color: var(--dsw-alias-link, #8ab8ff);',
       '}',
-      '.sre-btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--dsw-alias-link) 20%, var(--dsw-alias-bg-base)); }',
+      '.sre-btn-primary:hover:not(:disabled) {',
+      '  background: color-mix(in srgb, var(--dsw-alias-link, #4f8cff) 24%, var(--dsw-alias-bg-base));',
+      '}',
       '.sre-btn-success {',
-      '  border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 48%, transparent);',
-      '  background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 14%, var(--dsw-alias-bg-base));',
-      '  color: var(--dsw-alias-state-success-primary);',
-      '  font-weight: 600;',
+      '  border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary, #22c55e) 52%, transparent);',
+      '  background: color-mix(in srgb, var(--dsw-alias-state-success-primary, #22c55e) 16%, var(--dsw-alias-bg-base));',
+      '  color: var(--dsw-alias-state-success-primary, #4ade80);',
       '}',
-      '.sre-btn-success:hover:not(:disabled) { background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 22%, var(--dsw-alias-bg-base)); }',
+      '.sre-btn-success:hover:not(:disabled) {',
+      '  background: color-mix(in srgb, var(--dsw-alias-state-success-primary, #22c55e) 24%, var(--dsw-alias-bg-base));',
+      '}',
       '.sre-btn-warn {',
-      '  border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 45%, transparent);',
-      '  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 13%, var(--dsw-alias-bg-base));',
-      '  color: var(--dsw-alias-state-warn-primary);',
-      '  font-weight: 600;',
+      '  border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary, #f59e0b) 50%, transparent);',
+      '  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary, #f59e0b) 15%, var(--dsw-alias-bg-base));',
+      '  color: var(--dsw-alias-state-warn-primary, #fbbf24);',
       '}',
       '.sre-btn-danger {',
-      '  border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 40%, transparent);',
-      '  color: var(--dsw-alias-state-error-primary);',
+      '  border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary, #ef4444) 45%, transparent);',
+      '  color: var(--dsw-alias-state-error-primary, #f87171);',
       '}',
       '.sre-input, .sre-select, .sre-textarea {',
       '  width: 100%;',
       '  padding: 5px 9px;',
       '  border-radius: 7px;',
-      '  border: 0.5px solid var(--dsw-alias-border-l1);',
-      '  background: var(--dsw-alias-bg-base);',
-      '  color: var(--dsw-alias-label-primary);',
+      '  border: 1px solid var(--dsw-alias-border-l1, #28344b);',
+      '  background: var(--dsw-alias-bg-base, #0b0f17);',
+      '  color: var(--dsw-alias-label-primary, #eef2f9);',
       '  font: inherit;',
       '  font-size: 12px;',
       '}',
-      '.sre-select-compact { width: auto; max-width: 196px; padding: 3px 7px; font-size: 11.5px; }',
+      '.sre-select-compact { width: auto; max-width: 215px; padding: 3px 8px; font-size: 11.5px; font-weight: 600; }',
       '.sre-textarea { min-height: 68px; resize: vertical; line-height: 1.5; }',
       '.sre-badge {',
       '  display: inline-flex;',
       '  align-items: center;',
-      '  gap: 4px;',
-      '  padding: 1px 7px;',
+      '  gap: 5px;',
+      '  padding: 2px 8px;',
       '  border-radius: 999px;',
       '  font-size: 10.5px;',
       '  font-weight: 600;',
       '  white-space: nowrap;',
-      '  background: var(--dsw-alias-bg-layer-1);',
-      '  color: var(--dsw-alias-label-secondary);',
-      '  border: 0.5px solid var(--dsw-alias-border-l1);',
+      '  background: var(--dsw-alias-bg-layer-1, #1d2739);',
+      '  color: var(--dsw-alias-label-secondary, #9aa8c2);',
+      '  border: 1px solid var(--dsw-alias-border-l1, #28344b);',
       '}',
       '.sre-badge[data-tone="ok"] {',
-      '  color: var(--dsw-alias-state-success-primary);',
-      '  background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 12%, transparent);',
-      '  border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 30%, transparent);',
+      '  color: var(--dsw-alias-state-success-primary, #4ade80);',
+      '  background: color-mix(in srgb, var(--dsw-alias-state-success-primary, #22c55e) 13%, transparent);',
+      '  border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary, #22c55e) 36%, transparent);',
       '}',
       '.sre-badge[data-tone="warn"] {',
-      '  color: var(--dsw-alias-state-warn-primary);',
-      '  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 13%, transparent);',
-      '  border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 32%, transparent);',
+      '  color: var(--dsw-alias-state-warn-primary, #fbbf24);',
+      '  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary, #f59e0b) 14%, transparent);',
+      '  border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary, #f59e0b) 38%, transparent);',
       '}',
       '.sre-badge[data-tone="err"] {',
-      '  color: var(--dsw-alias-state-error-primary);',
-      '  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 13%, transparent);',
-      '  border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 34%, transparent);',
+      '  color: var(--dsw-alias-state-error-primary, #f87171);',
+      '  background: color-mix(in srgb, var(--dsw-alias-state-error-primary, #ef4444) 14%, transparent);',
+      '  border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary, #ef4444) 38%, transparent);',
       '}',
       '.sre-badge[data-tone="info"] {',
-      '  color: var(--dsw-alias-link);',
-      '  background: color-mix(in srgb, var(--dsw-alias-link) 12%, transparent);',
-      '  border-color: color-mix(in srgb, var(--dsw-alias-link) 30%, transparent);',
+      '  color: var(--dsw-alias-link, #82b4ff);',
+      '  background: color-mix(in srgb, var(--dsw-alias-link, #4f8cff) 13%, transparent);',
+      '  border-color: color-mix(in srgb, var(--dsw-alias-link, #4f8cff) 36%, transparent);',
       '}',
-      '.sre-muted { color: var(--dsw-alias-label-secondary); font-size: 11.5px; }',
+      '.sre-badge[data-tone="purple"] {',
+      '  color: #c084fc;',
+      '  background: rgba(168, 85, 247, 0.14);',
+      '  border-color: rgba(168, 85, 247, 0.42);',
+      '}',
+      '.sre-muted { color: var(--dsw-alias-label-secondary, #9aa8c2); font-size: 11.5px; }',
       '.sre-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11.5px; }',
 
       /* 3-Column Single-Screen Ops Ticket Workbench */
@@ -220,52 +230,46 @@ window.__ModuleLoader__.load({
       '  flex: 1;',
       '  min-height: 0;',
       '  display: grid;',
-      '  grid-template-columns: 280px minmax(0, 1fr) 328px;',
+      '  grid-template-columns: 286px minmax(0, 1fr) 338px;',
       '  overflow: hidden;',
       '}',
       '.sre-workbench[data-right-collapsed="true"] {',
-      '  grid-template-columns: 280px minmax(0, 1fr) 0px;',
+      '  grid-template-columns: 286px minmax(0, 1fr) 0px;',
       '}',
       '.sre-col-left {',
       '  min-height: 0;',
       '  display: flex;',
       '  flex-direction: column;',
-      '  border-inline-end: 0.5px solid var(--dsw-alias-border-l1);',
-      '  background: color-mix(in srgb, var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1)) 55%, var(--dsw-alias-bg-base));',
+      '  border-inline-end: 1px solid var(--dsw-alias-border-l1, #28344b);',
+      '  background: color-mix(in srgb, var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1, #101521)) 65%, var(--dsw-alias-bg-base));',
       '}',
       '.sre-col-center {',
       '  min-height: 0;',
       '  min-width: 0;',
       '  display: flex;',
       '  flex-direction: column;',
-      '  background: var(--dsw-alias-bg-base);',
+      '  background: var(--dsw-alias-bg-base, #0b0f17);',
       '}',
       '.sre-col-right {',
       '  min-height: 0;',
       '  display: flex;',
       '  flex-direction: column;',
-      '  border-inline-start: 0.5px solid var(--dsw-alias-border-l1);',
-      '  background: color-mix(in srgb, var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1)) 45%, var(--dsw-alias-bg-base));',
+      '  border-inline-start: 1px solid var(--dsw-alias-border-l1, #28344b);',
+      '  background: color-mix(in srgb, var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1, #101521)) 60%, var(--dsw-alias-bg-base));',
       '  overflow: hidden;',
       '}',
-
-      /* Queue Cards */
       '.sre-queue-head {',
       '  flex-shrink: 0;',
       '  padding: 10px 11px 8px;',
-      '  border-bottom: 0.5px solid var(--dsw-alias-border-l1);',
+      '  border-bottom: 1px solid var(--dsw-alias-border-l1, #28344b);',
       '  display: grid;',
       '  gap: 7px;',
       '}',
-      '.sre-queue-pills {',
-      '  display: flex;',
-      '  flex-wrap: wrap;',
-      '  gap: 4px;',
-      '}',
+      '.sre-queue-pills { display: flex; flex-wrap: wrap; gap: 4px; }',
       '.sre-filter-pill {',
       '  padding: 2px 7px;',
       '  border-radius: 6px;',
-      '  border: 0.5px solid var(--dsw-alias-border-l1);',
+      '  border: 1px solid var(--dsw-alias-border-l1, #28344b);',
       '  background: var(--dsw-alias-bg-base);',
       '  color: var(--dsw-alias-label-secondary);',
       '  font: inherit;',
@@ -273,40 +277,41 @@ window.__ModuleLoader__.load({
       '  cursor: pointer;',
       '}',
       '.sre-filter-pill[data-active="true"] {',
-      '  border-color: var(--dsw-alias-link);',
-      '  color: var(--dsw-alias-link);',
-      '  background: color-mix(in srgb, var(--dsw-alias-link) 11%, var(--dsw-alias-bg-base));',
+      '  border-color: var(--dsw-alias-link, #4f8cff);',
+      '  color: var(--dsw-alias-link, #8ab8ff);',
+      '  background: color-mix(in srgb, var(--dsw-alias-link, #4f8cff) 13%, var(--dsw-alias-bg-base));',
       '  font-weight: 600;',
       '}',
       '.sre-queue-list {',
       '  flex: 1;',
       '  min-height: 0;',
       '  overflow-y: auto;',
-      '  padding: 8px 10px;',
+      '  padding: 9px 10px;',
       '  display: flex;',
       '  flex-direction: column;',
-      '  gap: 7px;',
+      '  gap: 8px;',
       '}',
       '.sre-ticket-card {',
       '  border-radius: 9px;',
-      '  border: 0.5px solid var(--dsw-alias-border-l1);',
-      '  border-inline-start: 3px solid var(--sre-tk-accent, var(--dsw-alias-border-l2));',
-      '  background: var(--dsw-alias-bg-base);',
-      '  padding: 8px 10px;',
+      '  border: 1px solid var(--dsw-alias-border-l1, #28344b);',
+      '  border-inline-start: 3px solid var(--sre-tk-accent, #f59e0b);',
+      '  background: var(--dsw-alias-bg-layer-1, #121824);',
+      '  padding: 9px 10px;',
       '  display: grid;',
       '  gap: 5px;',
       '  cursor: pointer;',
       '  transition: border-color 120ms ease, background-color 120ms ease;',
       '}',
-      '.sre-ticket-card:hover { border-color: color-mix(in srgb, var(--dsw-alias-link) 45%, var(--dsw-alias-border-l1)); }',
+      '.sre-ticket-card:hover { border-color: color-mix(in srgb, var(--dsw-alias-link, #4f8cff) 45%, var(--dsw-alias-border-l1)); }',
       '.sre-ticket-card[data-selected="true"] {',
-      '  border-color: var(--dsw-alias-link);',
-      '  background: color-mix(in srgb, var(--dsw-alias-link) 6%, var(--dsw-alias-bg-base));',
+      '  border-color: var(--dsw-alias-link, #4f8cff);',
+      '  background: color-mix(in srgb, var(--dsw-alias-link, #4f8cff) 8%, var(--dsw-alias-bg-base));',
       '}',
-      '.sre-ticket-card[data-prio="P1"] { --sre-tk-accent: var(--dsw-alias-state-error-primary); }',
-      '.sre-ticket-card[data-prio="P2"] { --sre-tk-accent: var(--dsw-alias-state-warn-primary); }',
-      '.sre-ticket-card[data-stage="archived"] { --sre-tk-accent: var(--dsw-alias-state-success-primary); opacity: 0.86; }',
-      '.sre-ticket-card[data-stage="dismissed"] { --sre-tk-accent: var(--dsw-alias-border-l2); opacity: 0.68; }',
+      '.sre-ticket-card[data-prio="P1"] { --sre-tk-accent: var(--dsw-alias-state-error-primary, #ef4444); }',
+      '.sre-ticket-card[data-prio="P2"] { --sre-tk-accent: var(--dsw-alias-state-warn-primary, #f59e0b); }',
+      '.sre-ticket-card[data-source="patrol"] { --sre-tk-accent: #a855f7; }',
+      '.sre-ticket-card[data-stage="archived"] { --sre-tk-accent: var(--dsw-alias-state-success-primary, #22c55e); opacity: 0.85; }',
+      '.sre-ticket-card[data-stage="dismissed"] { --sre-tk-accent: var(--dsw-alias-border-l2); opacity: 0.66; }',
       '.sre-clamp-2 {',
       '  display: -webkit-box;',
       '  -webkit-line-clamp: 2;',
@@ -314,20 +319,18 @@ window.__ModuleLoader__.load({
       '  overflow: hidden;',
       '  font-size: 12.5px;',
       '  font-weight: 600;',
-      '  line-height: 1.4;',
+      '  line-height: 1.42;',
       '}',
-
-      /* Center Ticket Header, Timeline & Composer */
       '.sre-tk-header {',
       '  flex-shrink: 0;',
-      '  padding: 9px 14px;',
-      '  border-bottom: 0.5px solid var(--dsw-alias-border-l1);',
+      '  padding: 9px 15px;',
+      '  border-bottom: 1px solid var(--dsw-alias-border-l1, #28344b);',
       '  display: flex;',
       '  align-items: center;',
       '  justify-content: space-between;',
       '  gap: 10px;',
       '  flex-wrap: wrap;',
-      '  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 50%, var(--dsw-alias-bg-base));',
+      '  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1, #121824) 70%, var(--dsw-alias-bg-base));',
       '}',
       '.sre-timeline {',
       '  flex: 1;',
@@ -347,43 +350,47 @@ window.__ModuleLoader__.load({
       '  gap: 3px;',
       '}',
       '.sre-user-bubble {',
-      '  padding: 8px 12px;',
+      '  padding: 8px 13px;',
       '  border-radius: 12px 12px 3px 12px;',
-      '  background: color-mix(in srgb, var(--dsw-alias-link) 13%, var(--dsw-alias-bg-layer-1));',
-      '  border: 0.5px solid color-mix(in srgb, var(--dsw-alias-link) 30%, var(--dsw-alias-border-l1));',
+      '  background: color-mix(in srgb, var(--dsw-alias-link, #4f8cff) 16%, var(--dsw-alias-bg-layer-1));',
+      '  border: 1px solid color-mix(in srgb, var(--dsw-alias-link, #4f8cff) 38%, var(--dsw-alias-border-l1));',
       '  font-size: 12.5px;',
       '  white-space: pre-wrap;',
       '  word-break: break-word;',
       '}',
+      '.sre-user-bubble[data-confirmed="true"] {',
+      '  background: color-mix(in srgb, var(--dsw-alias-state-success-primary, #22c55e) 14%, var(--dsw-alias-bg-layer-1));',
+      '  border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary, #22c55e) 45%, var(--dsw-alias-border-l1));',
+      '}',
       '.sre-assistant-turn {',
       '  display: grid;',
       '  gap: 7px;',
-      '  padding: 10px 13px;',
+      '  padding: 11px 14px;',
       '  border-radius: 11px;',
-      '  border: 0.5px solid var(--dsw-alias-border-l1);',
-      '  background: color-mix(in srgb, var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1)) 65%, var(--dsw-alias-bg-base));',
+      '  border: 1px solid var(--dsw-alias-border-l1, #28344b);',
+      '  background: color-mix(in srgb, var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1, #121824)) 78%, var(--dsw-alias-bg-base));',
       '}',
       '.sre-fold-row {',
       '  display: inline-flex;',
       '  align-items: center;',
       '  gap: 6px;',
       '  max-width: 100%;',
-      '  padding: 2px 8px;',
+      '  padding: 2px 9px;',
       '  border-radius: 6px;',
-      '  border: 0.5px solid var(--dsw-alias-border-l1);',
-      '  background: var(--dsw-alias-bg-base);',
+      '  border: 1px solid var(--dsw-alias-border-l1, #28344b);',
+      '  background: var(--dsw-alias-bg-base, #0b0f17);',
       '  color: var(--dsw-alias-label-secondary);',
       '  font: inherit;',
       '  font-size: 11px;',
       '  cursor: pointer;',
       '}',
-      '.sre-fold-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 420px; }',
+      '.sre-fold-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 400px; }',
       '.sre-fold-body {',
       '  margin-top: 5px;',
       '  padding: 8px 10px;',
       '  border-radius: 7px;',
       '  background: var(--dsw-alias-bg-base);',
-      '  border: 0.5px solid var(--dsw-alias-border-l1);',
+      '  border: 1px solid var(--dsw-alias-border-l1);',
       '  font-size: 11.5px;',
       '  color: var(--dsw-alias-label-secondary);',
       '  white-space: pre-wrap;',
@@ -391,22 +398,22 @@ window.__ModuleLoader__.load({
       '  overflow-y: auto;',
       '}',
       '.sre-action-box {',
-      '  border-radius: 11px;',
+      '  border-radius: 12px;',
       '  padding: 12px 14px;',
       '  display: grid;',
       '  gap: 9px;',
-      '  border: 1px solid color-mix(in srgb, var(--dsw-alias-link) 38%, var(--dsw-alias-border-l1));',
-      '  background: color-mix(in srgb, var(--dsw-alias-link) 5%, var(--dsw-alias-bg-base));',
+      '  border: 1.5px solid color-mix(in srgb, var(--dsw-alias-link, #4f8cff) 48%, var(--dsw-alias-border-l1));',
+      '  background: color-mix(in srgb, var(--dsw-alias-link, #4f8cff) 6%, var(--dsw-alias-bg-base));',
       '}',
       '.sre-action-box[data-tone="warn"] {',
-      '  border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 45%, var(--dsw-alias-border-l1));',
-      '  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 6%, var(--dsw-alias-bg-base));',
+      '  border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary, #f59e0b) 48%, var(--dsw-alias-border-l1));',
+      '  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary, #f59e0b) 6%, var(--dsw-alias-bg-base));',
       '}',
       '.sre-composer {',
       '  flex-shrink: 0;',
-      '  padding: 9px 14px 11px;',
-      '  border-top: 0.5px solid var(--dsw-alias-border-l1);',
-      '  background: var(--dsw-alias-bg-base);',
+      '  padding: 9px 15px 11px;',
+      '  border-top: 1px solid var(--dsw-alias-border-l1, #28344b);',
+      '  background: var(--dsw-alias-bg-layer-1, #121824);',
       '  display: flex;',
       '  gap: 8px;',
       '  align-items: flex-end;',
@@ -415,47 +422,51 @@ window.__ModuleLoader__.load({
       '  flex: 1;',
       '  min-height: 38px;',
       '  max-height: 110px;',
-      '  padding: 7px 10px;',
-      '  border-radius: 9px;',
-      '  border: 0.5px solid var(--dsw-alias-border-l2, var(--dsw-alias-border-l1));',
-      '  background: var(--dsw-alias-bg-layer-1);',
+      '  padding: 7px 11px;',
+      '  border-radius: 8px;',
+      '  border: 1px solid var(--dsw-alias-border-l2, var(--dsw-alias-border-l1));',
+      '  background: var(--dsw-alias-bg-base, #0b0f17);',
       '  color: var(--dsw-alias-label-primary);',
       '  font: inherit;',
       '  font-size: 12.5px;',
       '  resize: none;',
       '}',
 
-      /* Right Context & Induction Column */
+      /* Right Column & Cards */
       '.sre-right-head {',
       '  flex-shrink: 0;',
       '  padding: 8px 11px;',
-      '  border-bottom: 0.5px solid var(--dsw-alias-border-l1);',
-      '  display: flex;',
-      '  align-items: center;',
-      '  justify-content: space-between;',
-      '  gap: 6px;',
+      '  border-bottom: 1px solid var(--dsw-alias-border-l1, #28344b);',
       '}',
       '.sre-right-body {',
       '  flex: 1;',
       '  min-height: 0;',
       '  overflow-y: auto;',
-      '  padding: 10px 11px 16px;',
+      '  padding: 10px 12px 16px;',
       '  display: flex;',
       '  flex-direction: column;',
-      '  gap: 10px;',
+      '  gap: 9px;',
       '}',
       '.sre-mini-card {',
       '  border-radius: 9px;',
-      '  border: 0.5px solid var(--dsw-alias-border-l1);',
-      '  background: var(--dsw-alias-bg-base);',
+      '  border: 1px solid var(--dsw-alias-border-l1, #28344b);',
+      '  background: var(--dsw-alias-bg-layer-1, #121824);',
       '  padding: 9px 11px;',
       '  display: grid;',
-      '  gap: 6px;',
+      '  gap: 5px;',
+      '}',
+      '.sre-ind-card {',
+      '  border-radius: 9px;',
+      '  border: 1px solid rgba(168, 85, 247, 0.45);',
+      '  background: rgba(168, 85, 247, 0.07);',
+      '  padding: 9px 11px;',
+      '  display: grid;',
+      '  gap: 5px;',
       '}',
       '.sre-redline-box {',
       '  border-radius: 9px;',
-      '  border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 42%, var(--dsw-alias-border-l1));',
-      '  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 7%, var(--dsw-alias-bg-base));',
+      '  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary, #ef4444) 45%, var(--dsw-alias-border-l1));',
+      '  background: color-mix(in srgb, var(--dsw-alias-state-error-primary, #ef4444) 8%, var(--dsw-alias-bg-base));',
       '  padding: 8px 10px;',
       '  display: grid;',
       '  gap: 4px;',
@@ -463,15 +474,15 @@ window.__ModuleLoader__.load({
       '.sre-progress-track {',
       '  height: 6px;',
       '  border-radius: 999px;',
-      '  background: var(--dsw-alias-bg-layer-1);',
+      '  background: var(--dsw-alias-bg-base, #0d131f);',
       '  overflow: hidden;',
-      '  border: 0.5px solid var(--dsw-alias-border-l1);',
+      '  border: 1px solid var(--dsw-alias-border-l1, #28344b);',
       '}',
       '.sre-progress-fill {',
       '  display: block;',
       '  height: 100%;',
       '  border-radius: 999px;',
-      '  background: var(--dsw-alias-state-success-primary);',
+      '  background: linear-gradient(90deg, #3b82f6, #22c55e);',
       '  transition: width 220ms ease;',
       '}',
 
@@ -480,7 +491,7 @@ window.__ModuleLoader__.load({
       '  flex: 1;',
       '  min-height: 0;',
       '  display: grid;',
-      '  grid-template-columns: minmax(0, 1fr) 360px;',
+      '  grid-template-columns: minmax(0, 1fr) 372px;',
       '  overflow: hidden;',
       '}',
       '.sre-onboarding-main {',
@@ -489,51 +500,82 @@ window.__ModuleLoader__.load({
       '  padding: 18px 24px 28px;',
       '  display: flex;',
       '  flex-direction: column;',
-      '  gap: 14px;',
+      '  gap: 13px;',
       '}',
       '.sre-onboarding-preview {',
       '  min-height: 0;',
       '  overflow-y: auto;',
-      '  padding: 16px 16px 24px;',
-      '  border-inline-start: 0.5px solid var(--dsw-alias-border-l1);',
-      '  background: color-mix(in srgb, var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1)) 65%, var(--dsw-alias-bg-base));',
+      '  padding: 16px 18px 24px;',
+      '  border-inline-start: 1px solid var(--dsw-alias-border-l1, #28344b);',
+      '  background: color-mix(in srgb, var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1, #101622)) 75%, var(--dsw-alias-bg-base));',
       '  display: flex;',
       '  flex-direction: column;',
-      '  gap: 11px;',
+      '  gap: 10px;',
       '}',
-      '.sre-step-bar {',
-      '  display: grid;',
-      '  grid-template-columns: repeat(4, minmax(0, 1fr));',
-      '  gap: 8px;',
-      '}',
+      '.sre-step-bar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }',
       '.sre-step-item {',
-      '  padding: 8px 10px;',
+      '  padding: 9px 11px;',
       '  border-radius: 9px;',
-      '  border: 0.5px solid var(--dsw-alias-border-l1);',
-      '  background: var(--dsw-alias-bg-layer-1);',
+      '  border: 1px solid var(--dsw-alias-border-l1, #28344b);',
+      '  background: var(--dsw-alias-bg-layer-1, #121824);',
       '  cursor: pointer;',
       '  text-align: left;',
       '  font: inherit;',
       '  color: var(--dsw-alias-label-secondary);',
       '}',
+      '.sre-step-item[data-done="true"] {',
+      '  border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary, #22c55e) 45%, var(--dsw-alias-border-l1));',
+      '  background: color-mix(in srgb, var(--dsw-alias-state-success-primary, #22c55e) 7%, var(--dsw-alias-bg-base));',
+      '}',
       '.sre-step-item[data-active="true"] {',
-      '  border-color: var(--dsw-alias-link);',
-      '  background: color-mix(in srgb, var(--dsw-alias-link) 11%, var(--dsw-alias-bg-base));',
+      '  border-color: var(--dsw-alias-link, #4f8cff);',
+      '  background: color-mix(in srgb, var(--dsw-alias-link, #4f8cff) 13%, var(--dsw-alias-bg-base));',
       '  color: var(--dsw-alias-label-primary);',
       '}',
 
-      /* Secondary Scroll Pages & Markdown */
-      '.sre-scroll-page { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 18px 28px; }',
-      '.sre-page-inner { max-width: 1340px; margin: 0 auto; display: grid; gap: 14px; }',
-      '.sre-panel {',
-      '  border: 0.5px solid var(--dsw-alias-border-l1);',
+      /* Feishu Interactive Card Preview (Design Board 4) */
+      '.sre-feishu-card {',
       '  border-radius: 11px;',
-      '  background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1));',
-      '  padding: 13px 15px;',
+      '  overflow: hidden;',
+      '  border: 1px solid var(--dsw-alias-border-l2, #3b4d6e);',
+      '  background: var(--dsw-alias-bg-layer-1, #182030);',
+      '  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);',
+      '}',
+      '.sre-fc-hdr {',
+      '  padding: 9px 14px;',
+      '  font-weight: 700;',
+      '  font-size: 12.5px;',
+      '  color: #ffffff;',
+      '  display: flex;',
+      '  justify-content: space-between;',
+      '  align-items: center;',
+      '  gap: 8px;',
+      '}',
+      '.sre-fc-hdr[data-color="orange"] { background: linear-gradient(90deg, #b45309, #d97706); }',
+      '.sre-fc-hdr[data-color="green"] { background: linear-gradient(90deg, #15803d, #16a34a); }',
+      '.sre-fc-body { padding: 11px 14px; display: grid; gap: 8px; font-size: 12px; }',
+      '.sre-fc-grid {',
+      '  display: grid;',
+      '  grid-template-columns: 1fr 1fr;',
+      '  gap: 6px;',
+      '  padding-bottom: 7px;',
+      '  border-bottom: 1px solid var(--dsw-alias-border-l1);',
+      '  font-size: 11.5px;',
+      '}',
+
+      /* Secondary Scroll Pages & Markdown */
+      '.sre-scroll-page { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 20px 28px; }',
+      '.sre-page-inner { max-width: 1360px; margin: 0 auto; display: grid; gap: 15px; }',
+      '.sre-panel {',
+      '  border: 1px solid var(--dsw-alias-border-l1, #28344b);',
+      '  border-radius: 12px;',
+      '  background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1, #121824));',
+      '  padding: 13px 16px;',
       '}',
       '.sre-panel-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }',
-      '.sre-panel-title { margin: 0; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 7px; }',
-      '.sre-two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }',
+      '.sre-panel-title { margin: 0; font-size: 13.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 7px; }',
+      '.sre-two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }',
+      '.sre-brain-split { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 16px; align-items: start; }',
       '.sre-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }',
       '.sre-field { display: grid; gap: 4px; }',
       '.sre-field label { font-size: 11.5px; color: var(--dsw-alias-label-secondary); font-weight: 500; }',
@@ -545,8 +587,8 @@ window.__ModuleLoader__.load({
       '  margin: 0;',
       '  padding: 8px 10px;',
       '  border-radius: 7px;',
-      '  background: var(--dsw-alias-bg-base);',
-      '  border: 0.5px solid var(--dsw-alias-border-l1);',
+      '  background: var(--dsw-alias-bg-base, #0b0f17);',
+      '  border: 1px solid var(--dsw-alias-border-l1);',
       '  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;',
       '  font-size: 11.5px;',
       '  overflow-x: auto;',
@@ -556,13 +598,13 @@ window.__ModuleLoader__.load({
       '  padding: 1px 5px;',
       '  border-radius: 4px;',
       '  background: var(--dsw-alias-bg-base);',
-      '  border: 0.5px solid var(--dsw-alias-border-l1);',
+      '  border: 1px solid var(--dsw-alias-border-l1);',
       '  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;',
       '  font-size: 11.5px;',
       '}',
-      '.sre-md-table-wrap { overflow-x: auto; border-radius: 7px; border: 0.5px solid var(--dsw-alias-border-l1); }',
+      '.sre-md-table-wrap { overflow-x: auto; border-radius: 7px; border: 1px solid var(--dsw-alias-border-l1); }',
       '.sre-md-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }',
-      '.sre-md-table th, .sre-md-table td { padding: 5px 8px; border-bottom: 0.5px solid var(--dsw-alias-border-l1); text-align: left; }',
+      '.sre-md-table th, .sre-md-table td { padding: 5px 8px; border-bottom: 1px solid var(--dsw-alias-border-l1); text-align: left; }',
       '.sre-md-table th { background: var(--dsw-alias-bg-base); font-weight: 600; }',
 
       /* Modals & Toast */
@@ -570,7 +612,7 @@ window.__ModuleLoader__.load({
       '  position: fixed;',
       '  inset: 0;',
       '  z-index: 60;',
-      '  background: rgba(0, 0, 0, 0.52);',
+      '  background: rgba(0, 0, 0, 0.54);',
       '  display: flex;',
       '  align-items: center;',
       '  justify-content: center;',
@@ -580,28 +622,28 @@ window.__ModuleLoader__.load({
       '  width: min(740px, 95vw);',
       '  max-height: 86vh;',
       '  border-radius: 13px;',
-      '  border: 0.5px solid var(--dsw-alias-border-l2, var(--dsw-alias-border-l1));',
-      '  background: var(--dsw-alias-bg-base);',
+      '  border: 1px solid var(--dsw-alias-border-l2, var(--dsw-alias-border-l1));',
+      '  background: var(--dsw-alias-bg-base, #0b0f17);',
       '  display: flex;',
       '  flex-direction: column;',
       '  overflow: hidden;',
-      '  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.38);',
+      '  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.42);',
       '}',
       '.sre-scope-row {',
       '  display: flex;',
       '  align-items: center;',
       '  justify-content: space-between;',
       '  gap: 10px;',
-      '  padding: 7px 10px;',
+      '  padding: 7px 11px;',
       '  border-radius: 8px;',
-      '  border: 0.5px solid var(--dsw-alias-border-l1);',
+      '  border: 1px solid var(--dsw-alias-border-l1);',
       '  background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1));',
       '  cursor: pointer;',
       '  user-select: none;',
       '}',
       '.sre-scope-row[data-checked="true"] {',
-      '  border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 45%, var(--dsw-alias-border-l1));',
-      '  background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 8%, var(--dsw-alias-bg-base));',
+      '  border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary, #22c55e) 48%, var(--dsw-alias-border-l1));',
+      '  background: color-mix(in srgb, var(--dsw-alias-state-success-primary, #22c55e) 8%, var(--dsw-alias-bg-base));',
       '}',
       '.sre-toast {',
       '  position: fixed;',
@@ -613,19 +655,137 @@ window.__ModuleLoader__.load({
       '  gap: 8px;',
       '  padding: 8px 13px;',
       '  border-radius: 9px;',
-      '  border: 0.5px solid var(--dsw-alias-border-l2, var(--dsw-alias-border-l1));',
-      '  background: var(--dsw-alias-bg-layer-1);',
-      '  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);',
+      '  border: 1px solid var(--dsw-alias-border-l2, var(--dsw-alias-border-l1));',
+      '  background: var(--dsw-alias-bg-layer-1, #171f2e);',
+      '  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32);',
       '  font-size: 12px;',
       '  max-width: 440px;',
       '}',
-      '@media (max-width: 1060px) {',
-      '  .sre-workbench { grid-template-columns: 240px minmax(0, 1fr); }',
+      '@media (max-width: 1080px) {',
+      '  .sre-workbench { grid-template-columns: 250px minmax(0, 1fr); }',
       '  .sre-col-right { display: none; }',
-      '  .sre-onboarding-studio { grid-template-columns: minmax(0, 1fr); }',
-      '  .sre-two-col { grid-template-columns: minmax(0, 1fr); }',
+      '  .sre-onboarding-studio, .sre-brain-split, .sre-two-col { grid-template-columns: minmax(0, 1fr); }',
       '}',
     ].join('\n')
+
+    // ── Pure Vector SVG Icon System (Zero missing font glyphs across all OSes!) ──
+    function SvgIcon({ name, size = 14, color = 'currentColor' }) {
+      const common = {
+        width: size,
+        height: size,
+        viewBox: '0 0 24 24',
+        fill: 'none',
+        stroke: color,
+        strokeWidth: 2,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        'aria-hidden': true,
+      }
+      switch (name) {
+        case 'bot':
+          return h('svg', common,
+            h('rect', { x: 3, y: 7.5, width: 18, height: 12.5, rx: 3 }),
+            h('path', { d: 'M12 3v4.5' }),
+            h('circle', { cx: 9, cy: 13.5, r: 1.3, fill: color }),
+            h('circle', { cx: 15, cy: 13.5, r: 1.3, fill: color }),
+            h('path', { d: 'M9.5 17h5' }))
+        case 'ticket':
+          return h('svg', common,
+            h('path', { d: 'M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V7z' }))
+        case 'brain':
+          return h('svg', common,
+            h('circle', { cx: 12, cy: 12, r: 9 }),
+            h('path', { d: 'M12 7v10M7 12h10' }))
+        case 'shield':
+          return h('svg', common,
+            h('path', { d: 'M12 3l7 3v6c0 5-3.5 8-7 9-3.5-1-7-4-7-9V6l7-3z' }))
+        case 'box':
+          return h('svg', common,
+            h('path', { d: 'M21 8l-9-5-9 5 9 5 9-5z' }),
+            h('path', { d: 'M3 8v8l9 5 9-5V8' }),
+            h('path', { d: 'M12 13v8' }))
+        case 'chat':
+          return h('svg', common,
+            h('path', { d: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z' }))
+        case 'alert':
+          return h('svg', common,
+            h('path', { d: 'M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z' }),
+            h('path', { d: 'M12 9v4M12 17h.01' }))
+        case 'ban':
+          return h('svg', common,
+            h('circle', { cx: 12, cy: 12, r: 9 }),
+            h('path', { d: 'M5.7 5.7l12.6 12.6' }))
+        case 'search':
+          return h('svg', common,
+            h('circle', { cx: 11, cy: 11, r: 7 }),
+            h('path', { d: 'M20 20l-3.5-3.5' }))
+        case 'send':
+          return h('svg', common,
+            h('path', { d: 'M22 2L11 13' }),
+            h('path', { d: 'M22 2l-7 20-4-9-9-4 20-7z' }))
+        case 'server':
+          return h('svg', common,
+            h('rect', { x: 2, y: 3, width: 20, height: 7, rx: 2 }),
+            h('rect', { x: 2, y: 14, width: 20, height: 7, rx: 2 }),
+            h('circle', { cx: 6, cy: 6.5, r: 1, fill: '#4ade80' }),
+            h('circle', { cx: 6, cy: 17.5, r: 1, fill: '#4ade80' }))
+        case 'globe':
+          return h('svg', common,
+            h('circle', { cx: 12, cy: 12, r: 9 }),
+            h('path', { d: 'M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18' }))
+        case 'folder':
+          return h('svg', common,
+            h('path', { d: 'M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z' }))
+        case 'users':
+          return h('svg', common,
+            h('circle', { cx: 9, cy: 7, r: 4 }),
+            h('path', { d: 'M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2' }))
+        default:
+          return h('span', null, '✦')
+      }
+    }
+
+    function StatusDot({ tone = 'ok' }) {
+      const map = {
+        ok: { bg: '#22c55e', glow: '0 0 6px rgba(34,197,94,0.75)' },
+        warn: { bg: '#f59e0b', glow: 'none' },
+        err: { bg: '#ef4444', glow: '0 0 6px rgba(239,68,68,0.65)' },
+        info: { bg: '#4f8cff', glow: 'none' },
+        purple: { bg: '#a855f7', glow: 'none' },
+        muted: { bg: '#687794', glow: 'none' },
+      }
+      const st = map[tone] || map.muted
+      return h('span', {
+        style: {
+          display: 'inline-block',
+          width: '7px',
+          height: '7px',
+          borderRadius: '50%',
+          background: st.bg,
+          boxShadow: st.glow,
+          flexShrink: 0,
+        },
+      })
+    }
+
+    function CheckBadge() {
+      return h('span', {
+        style: {
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          width: '15px',
+          height: '15px',
+          borderRadius: '4px',
+          background: 'rgba(34, 197, 94, 0.22)',
+          border: '1px solid rgba(34, 197, 94, 0.6)',
+          color: '#4ade80',
+          fontSize: '10px',
+          fontWeight: 800,
+          flexShrink: 0,
+        },
+      }, '✓')
+    }
 
     function SidebarCockpitIcon(props) {
       const size = (props && props.size) || 18
@@ -651,8 +811,8 @@ window.__ModuleLoader__.load({
 
     function humanizeRisk(tier) {
       if (tier === 'L3_CRITICAL') return '高危（双人确认）'
-      if (tier === 'L2_HIGH_RISK') return '受控变更'
-      if (tier === 'L1_CONTROLLED') return '低风险受控'
+      if (tier === 'L2_HIGH_RISK') return 'L2 受控变更'
+      if (tier === 'L1_CONTROLLED') return 'L1 低风险受控'
       return 'L0 只读'
     }
 
@@ -668,11 +828,11 @@ window.__ModuleLoader__.load({
 
     function humanizeInductionKind(kind) {
       switch (kind) {
-        case 'asset': return '🗺️ 资产拓扑'
-        case 'sop': return '⚡ 标准 SOP'
-        case 'redline': return '🚫 运维红线'
-        case 'patrol': return '🛡️ 持续巡检'
-        default: return '📖 档案补充'
+        case 'asset': return '资产拓扑'
+        case 'sop': return '标准 SOP 提炼'
+        case 'redline': return '运维红线'
+        case 'patrol': return '持续巡检'
+        default: return '档案补充'
       }
     }
 
@@ -680,18 +840,18 @@ window.__ModuleLoader__.load({
       switch (status) {
         case 'pending_review':
         case 'observed_would_accept':
-          return { label: '待核实接单', dot: '🟠', tone: 'warn', stage: 'pending_review', isPendingReview: true, isAwaitingRequester: false, isArchived: false }
+          return { label: '待核实接单', dotTone: 'warn', tone: 'warn', stage: 'pending_review', isPendingReview: true, isAwaitingRequester: false, isArchived: false }
         case 'planning':
         case 'running':
         case 'queued':
-          return { label: '取证与方案生成中', dot: '🔵', tone: 'info', stage: 'planning', isPendingReview: false, isAwaitingRequester: false, isArchived: false }
+          return { label: '取证与方案生成中', dotTone: 'info', tone: 'info', stage: 'planning', isPendingReview: false, isAwaitingRequester: false, isArchived: false }
         case 'awaiting_requester':
-          return { label: '待需求方确认', dot: '🟡', tone: 'warn', stage: 'awaiting_requester', isPendingReview: false, isAwaitingRequester: true, isArchived: false }
+          return { label: '待需求方确认', dotTone: 'warn', tone: 'warn', stage: 'awaiting_requester', isPendingReview: false, isAwaitingRequester: true, isArchived: false }
         case 'plan_ready': {
           const confirmed = ticket?.pendingConfirmation?.status === 'answered'
           return {
-            label: confirmed ? '需求方已确认 · 待执行' : '方案就绪 · 待确认执行',
-            dot: '🟣',
+            label: confirmed ? '需求方已确认' : '方案就绪 · 待执行',
+            dotTone: confirmed ? 'ok' : 'purple',
             tone: confirmed ? 'ok' : 'info',
             stage: 'plan_ready',
             isPendingReview: false,
@@ -700,14 +860,14 @@ window.__ModuleLoader__.load({
           }
         }
         case 'awaiting_approval':
-          return { label: '待人工审批', dot: '🟠', tone: 'warn', stage: 'plan_ready', isPendingReview: false, isAwaitingRequester: false, isArchived: false }
+          return { label: '待人工审批', dotTone: 'warn', tone: 'warn', stage: 'plan_ready', isPendingReview: false, isAwaitingRequester: false, isArchived: false }
         case 'executing':
-          return { label: '沙箱执行中', dot: '⚡', tone: 'info', stage: 'executing', isPendingReview: false, isAwaitingRequester: false, isArchived: false }
+          return { label: '沙箱执行中', dotTone: 'info', tone: 'info', stage: 'executing', isPendingReview: false, isAwaitingRequester: false, isArchived: false }
         case 'archived':
         case 'resolved':
           return {
-            label: ticket?.requesterVerified ? '已验收完结' : '已办结归档',
-            dot: '🟢',
+            label: ticket?.requesterVerified ? '✓ 已验收完结' : '✓ 已办结归档',
+            dotTone: 'ok',
             tone: 'ok',
             stage: 'archived',
             isPendingReview: false,
@@ -715,9 +875,9 @@ window.__ModuleLoader__.load({
             isArchived: true,
           }
         case 'dismissed':
-          return { label: '已忽略关闭', dot: '⚪', tone: undefined, stage: 'dismissed', isPendingReview: false, isAwaitingRequester: false, isArchived: true }
+          return { label: '已忽略关闭', dotTone: 'muted', tone: undefined, stage: 'dismissed', isPendingReview: false, isAwaitingRequester: false, isArchived: true }
         default:
-          return { label: status || '处理中', dot: '⚪', tone: undefined, stage: 'planning', isPendingReview: false, isAwaitingRequester: false, isArchived: false }
+          return { label: status || '处理中', dotTone: 'muted', tone: undefined, stage: 'planning', isPendingReview: false, isAwaitingRequester: false, isArchived: false }
       }
     }
 
@@ -885,17 +1045,17 @@ window.__ModuleLoader__.load({
     }
 
     const SAMPLE_DOC_TEMPLATE = [
-      '# 电商核心交易系统 — 运维交接手册',
-      '- 负责人：陈工',
+      '# 星海核心交易系统 — 运维交接手册',
+      '- 负责人：陈广正',
       '- 生产主域名：https://tier0.dev',
-      '- 应用与配置路径：/etc/nginx/nginx.conf, /var/log/nginx',
+      '- 应用与配置路径：/etc/xinghai/hot-reload.yml, /var/log/nginx',
       '- 核心组件：nginx, node, redis, docker',
       '',
       '## 运维红线',
       '- 严禁未经业务负责人确认直接删除 /data/archive 归档目录',
-      '- 禁止在工作日晚高峰 (19:00-22:00) 直接重启核心网关容器',
+      '- 禁止在工作日晚高峰 (19:00-22:00) 无灰度直接重启核心网关容器',
       '',
-      '## 磁盘高水位排查与清理 SOP',
+      '## 磁盘高水位与临时目录快速排查 SOP',
       '```bash',
       'df -h',
       'du -sh /var/log /tmp',
@@ -914,7 +1074,7 @@ window.__ModuleLoader__.load({
         const [optimisticUserMsg, setOptimisticUserMsg] = useState('')
         const [notice, setNotice] = useState('')
 
-        // Project & Onboarding Studio state
+        // Project & Guided Onboarding Studio state
         const [selectedProjectFilter, setSelectedProjectFilter] = useState('ALL')
         const [activeBrainProjectId, setActiveBrainProjectId] = useState('')
         const [showOnboardingStudio, setShowOnboardingStudio] = useState(false)
@@ -938,10 +1098,10 @@ window.__ModuleLoader__.load({
 
         // Workbench 3-Column State
         const [selectedTicketId, setSelectedTicketId] = useState(null)
-        const [ticketFilter, setTicketFilter] = useState('pending') // 'pending' | 'in_progress' | 'awaiting_requester' | 'archived' | 'all'
+        const [ticketFilter, setTicketFilter] = useState('pending')
         const [ticketSearch, setTicketSearch] = useState('')
         const [rightColCollapsed, setRightColCollapsed] = useState(false)
-        const [rightColTab, setRightColTab] = useState('context') // 'context' | 'inductions'
+        const [rightColTab, setRightColTab] = useState('inductions')
         const [acceptNoteDrafts, setAcceptNoteDrafts] = useState({})
         const [sendAcceptAckMap, setSendAcceptAckMap] = useState({})
         const [replyDraftEdits, setReplyDraftEdits] = useState({})
@@ -1033,7 +1193,6 @@ window.__ModuleLoader__.load({
           return () => clearInterval(timer)
         }, [loadOverview])
 
-        // Poll Feishu QR binding / personal directory OAuth status while modal is open
         useEffect(() => {
           if (!showFeishuModal) return undefined
           const botQrSt = qrState?.qrSession?.status
@@ -1047,11 +1206,11 @@ window.__ModuleLoader__.load({
               const latest = await callRpc('feishu-qr-status', {})
               setQrState(latest)
               if (botPolling && latest?.qrSession?.status === 'bound') {
-                setNotice('🎉 飞书机器人扫码绑定成功！已自动同步可私聊用户与群聊列表')
+                setNotice('飞书机器人扫码绑定成功！已自动同步可私聊用户与群聊列表')
                 await loadOverview(false)
               }
               if (userPolling && latest?.userAuthSession?.status === 'authorized') {
-                setNotice('🎉 个人飞书账号授权成功！已罗列可见私聊联系人')
+                setNotice('个人飞书账号授权成功！已罗列可见私聊联系人')
                 await loadOverview(false)
               }
             } catch {
@@ -1115,7 +1274,7 @@ window.__ModuleLoader__.load({
         }
 
         const engineer = data?.engineer || {
-          profile: { name: '灵枢', roleTitle: '驻场虚拟运维工程师', avatarEmoji: '🧑‍💻', workingStyle: '' },
+          profile: { name: '灵枢', roleTitle: '驻场虚拟运维工程师', workingStyle: '' },
           badge: 'Lv.1',
           title: '见习驻场工程师',
           exp: 0,
@@ -1134,10 +1293,8 @@ window.__ModuleLoader__.load({
         const monitoredTargetsCount = feishuTargets.filter(it => it.monitored).length
         const approvalsById = Object.fromEntries((data?.approvals || []).map(a => [a.id, a]))
 
-        // Auto-enter Guided Onboarding Studio on fresh initialization (`projects.length === 0`) unless skipped
         const isGuidedMode = showOnboardingStudio || (!loading && data && projects.length === 0 && !skipAutoOnboarding)
 
-        // Filter tickets by selected project
         const allVisibleTickets = (data?.tickets || []).filter(tk => tk.status !== 'silent_ignored')
         const projectScopedTickets = selectedProjectFilter === 'ALL'
           ? allVisibleTickets
@@ -1154,7 +1311,6 @@ window.__ModuleLoader__.load({
           all: projectScopedTickets.length,
         }
 
-        // Auto-pick best default filter if 'pending' is empty but 'in_progress' has tickets
         const effectiveFilter = (ticketFilter === 'pending' && scopedCounts.pending === 0 && scopedCounts.in_progress > 0)
           ? 'in_progress'
           : (ticketFilter === 'pending' && scopedCounts.pending === 0 && scopedCounts.in_progress === 0 && scopedCounts.archived > 0 ? 'all' : ticketFilter)
@@ -1191,10 +1347,8 @@ window.__ModuleLoader__.load({
           if (el) el.scrollTop = el.scrollHeight
         }, [effectiveTicketId, activeTurns.length, activeTicket?.status, chatSending])
 
-        // Automatically switch Right Column to Inductions tab if new pending inductions arrive
         const pendingInductions = (activeTicket?.inductions || []).filter(i => i.status === 'pending')
 
-        // Model selector options
         const modelCatalog = data?.modelCatalog || { providers: [], cockpitModel: { mode: 'default' } }
         const currentModelValue = modelCatalog.cockpitModel?.mode === 'custom' && modelCatalog.cockpitModel?.provider && modelCatalog.cockpitModel?.model
           ? `${modelCatalog.cockpitModel.provider}::${modelCatalog.cockpitModel.model}`
@@ -1207,7 +1361,7 @@ window.__ModuleLoader__.load({
           for (const m of prov.models || []) {
             modelOptions.push({
               value: `${prov.id}::${m.id}`,
-              label: `${m.supportsImage ? '👁️ ' : ''}${prov.name} / ${m.name}`,
+              label: `${prov.name} / ${m.name}${m.supportsImage ? ' (视觉)' : ''}`,
             })
           }
         }
@@ -1225,7 +1379,6 @@ window.__ModuleLoader__.load({
           })
         }
 
-        // Launch Guided Onboarding for a brand-new project
         const startNewProjectOnboarding = () => {
           setOnboardingProjectId('')
           setOnboardingStep(1)
@@ -1245,7 +1398,6 @@ window.__ModuleLoader__.load({
           setShowOnboardingStudio(true)
         }
 
-        // Ticket Actions
         const onAcceptTicket = async (tk) => {
           const note = acceptNoteDrafts[tk.id] || ''
           const sendAck = sendAcceptAckMap[tk.id] !== undefined
@@ -1294,7 +1446,7 @@ window.__ModuleLoader__.load({
             : (aiConf?.question || `已排查「${tk.title}」，拟按方案「${tk.solutionPlan?.summary || '执行处理'}」推进，请确认是否继续？`)).trim()
           const rawOpts = confirmOptionsDrafts[confKey] !== undefined
             ? confirmOptionsDrafts[confKey]
-            : ((aiConf?.options && aiConf.options.length > 0) ? aiConf.options.join(', ') : '✅ 确认继续执行, ✖ 暂不执行')
+            : ((aiConf?.options && aiConf.options.length > 0) ? aiConf.options.join(', ') : '仅清理7天前缓存, 全部清理, 暂不执行')
           const options = String(rawOpts).split(/[,，\n]/).map(s => s.trim()).filter(Boolean)
 
           await handleAction(`向飞书需求方发送确认卡片 (${tk.id})`, async () => {
@@ -1358,9 +1510,11 @@ window.__ModuleLoader__.load({
             h('div', { className: 'sre-modal-card', onClick: e => e.stopPropagation() },
               h('div', { className: 'sre-tk-header', style: { padding: '10px 16px' } },
                 h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } },
-                  h('strong', { style: { fontSize: '13.5px' } }, '📱 飞书扫码绑定与私聊/群聊工单侦听范围'),
+                  h(SvgIcon, { name: 'chat', size: 15, color: '#60a5fa' }),
+                  h('strong', { style: { fontSize: '13.5px' } }, '飞书扫码绑定与私聊/群聊工单侦听范围'),
                   feishuBinding.bound
                     ? h('span', { className: 'sre-badge', 'data-tone': 'ok' },
+                        h(StatusDot, { tone: 'ok' }),
                         `已绑定 · ${feishuBinding.wsState === 'connected' ? '长连接实时在线' : (feishuBinding.wsEnabled ? '长连接就绪' : 'Webhook 模式')}`)
                     : h('span', { className: 'sre-badge', 'data-tone': 'warn' }, '未绑定飞书机器人'),
                 ),
@@ -1397,7 +1551,7 @@ window.__ModuleLoader__.load({
                               const st = await callRpc('feishu-qr-start', { botName: `${engineerName} · 运维工单助手` })
                               setQrState(st)
                             },
-                          }, feishuBinding.bound ? '📱 重新扫码更换机器人' : '📱 生成二维码扫码绑定'),
+                          }, feishuBinding.bound ? '重新扫码更换机器人' : '生成二维码扫码绑定'),
                     ),
                   ),
                   qrActive ? h('div', {
@@ -1406,7 +1560,7 @@ window.__ModuleLoader__.load({
                       padding: '12px',
                       borderRadius: '10px',
                       background: 'var(--dsw-alias-bg-base)',
-                      border: '0.5px solid var(--dsw-alias-border-l1)',
+                      border: '1px solid var(--dsw-alias-border-l1)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -1444,7 +1598,7 @@ window.__ModuleLoader__.load({
                         const r = await callRpc('feishu-sync-chats', {})
                         return `已同步 ${r.p2pCount} 位私聊用户与 ${r.groupCount} 个群聊`
                       }),
-                    }, '🔄 同步全部私聊与群聊'),
+                    }, '↻ 同步全部私聊与群聊'),
                   ),
 
                   feishuBinding.bound ? h('div', {
@@ -1452,7 +1606,7 @@ window.__ModuleLoader__.load({
                       padding: '7px 10px',
                       borderRadius: '8px',
                       background: 'var(--dsw-alias-bg-base)',
-                      border: '0.5px solid var(--dsw-alias-border-l1)',
+                      border: '1px solid var(--dsw-alias-border-l1)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
@@ -1460,10 +1614,11 @@ window.__ModuleLoader__.load({
                       flexWrap: 'wrap',
                     },
                   },
-                  h('span', { className: 'sre-muted', style: { fontSize: '11.5px' } },
+                  h('span', { className: 'sre-muted', style: { fontSize: '11.5px', display: 'flex', alignItems: 'center', gap: '6px' } },
+                    feishuBinding.hasUserDirectoryToken ? h(StatusDot, { tone: 'ok' }) : h(StatusDot, { tone: 'info' }),
                     feishuBinding.hasUserDirectoryToken
-                      ? '🟢 已授权读取个人账号可见联系人（支持全量同事罗列与远端搜人）'
-                      : '💡 如需罗列尚未进群的组织架构同事，可扫码授权读取个人飞书可见联系人：'),
+                      ? '已授权读取个人账号可见联系人（支持全量同事罗列与远端搜人）'
+                      : '如需罗列尚未进群的组织架构同事，可扫码授权读取个人飞书可见联系人：'),
                   h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } },
                     uQrActive
                       ? h('button', {
@@ -1483,7 +1638,7 @@ window.__ModuleLoader__.load({
                             setQrState(st)
                             return '请用手机飞书扫码授权读取可见联系人'
                           }),
-                        }, feishuBinding.hasUserDirectoryToken ? '👤 刷新账号联系人' : '👤 扫码加载本账号全部可见用户'),
+                        }, feishuBinding.hasUserDirectoryToken ? '刷新账号联系人' : '扫码加载本账号全部可见用户'),
                     !qrActive ? h('button', {
                       type: 'button',
                       className: 'sre-btn',
@@ -1495,7 +1650,7 @@ window.__ModuleLoader__.load({
                         })
                         setQrState(st)
                       },
-                    }, '🔑 补齐机器人通讯录权限') : null,
+                    }, '补齐机器人通讯录权限') : null,
                   )) : null,
 
                   uQrActive ? h('div', {
@@ -1503,7 +1658,7 @@ window.__ModuleLoader__.load({
                       padding: '10px 12px',
                       borderRadius: '10px',
                       background: 'var(--dsw-alias-bg-base)',
-                      border: '0.5px solid var(--dsw-alias-link)',
+                      border: '1px solid var(--dsw-alias-link)',
                       display: 'flex',
                       alignItems: 'center',
                       gap: '14px',
@@ -1527,8 +1682,8 @@ window.__ModuleLoader__.load({
                     h('div', { className: 'sre-seg-tabs' },
                       [
                         { id: 'all', label: `全部 (${feishuTargets.length})` },
-                        { id: 'p2p', label: `👤 私聊 (${p2pTargets.length})` },
-                        { id: 'group', label: `👥 群聊 (${groupTargets.length})` },
+                        { id: 'p2p', label: `私聊 (${p2pTargets.length})` },
+                        { id: 'group', label: `群聊 (${groupTargets.length})` },
                       ].map(tab => h('button', {
                         key: tab.id,
                         type: 'button',
@@ -1554,7 +1709,7 @@ window.__ModuleLoader__.load({
                               const r = await callRpc('feishu-search-users', { keyword: scopeSearch.trim() })
                               return `匹配到 ${r.remoteFound} 位飞书用户`
                             }),
-                          }, '🔍 远端搜人')
+                          }, h(SvgIcon, { name: 'search', size: 12 }), '远端搜人')
                         : null,
                       filteredTargets.length > 0 ? h('button', {
                         type: 'button',
@@ -1581,7 +1736,7 @@ window.__ModuleLoader__.load({
 
                   h('div', { style: { maxHeight: '240px', overflowY: 'auto', display: 'grid', gap: '6px' } },
                     filteredTargets.length === 0
-                      ? h('div', { className: 'sre-muted', style: { padding: '16px', textAlign: 'center' } }, '暂无匹配会话，点击右上角「🔄 同步全部私聊与群聊」刷新。')
+                      ? h('div', { className: 'sre-muted', style: { padding: '16px', textAlign: 'center' } }, '暂无匹配会话，点击右上角「↻ 同步全部私聊与群聊」刷新。')
                       : filteredTargets.map((target) => {
                         const cleanName = String(target.name || target.chatId || target.userOpenId).replace(/^私聊\s*·\s*/, '')
                         const subInfo = target.lastMessagePreview
@@ -1602,14 +1757,15 @@ window.__ModuleLoader__.load({
                             },
                           }),
                           h('span', { className: 'sre-badge', 'data-tone': target.chatType === 'p2p' ? 'info' : undefined },
-                            target.chatType === 'p2p' ? '👤 私聊' : '👥 群聊'),
+                            target.chatType === 'p2p' ? '私聊' : '群聊'),
                           h('div', { style: { minWidth: 0 } },
                             h('div', { style: { fontSize: '12.5px', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, cleanName),
                             h('div', { className: 'sre-muted', style: { fontSize: '11px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, subInfo),
                           ),
                         ),
                         h('span', { className: 'sre-badge', 'data-tone': target.monitored ? 'ok' : undefined },
-                          target.monitored ? '🟢 侦听建单中' : '未勾选'))
+                          target.monitored ? h(StatusDot, { tone: 'ok' }) : null,
+                          target.monitored ? '侦听建单中' : '未勾选'))
                       }),
                   ),
 
@@ -1622,8 +1778,8 @@ window.__ModuleLoader__.load({
                         value: manualTargetForm.chatType,
                         onChange: e => setManualTargetForm({ ...manualTargetForm, chatType: e.target.value }),
                       },
-                      h('option', { value: 'p2p' }, '👤 私聊用户'),
-                      h('option', { value: 'group' }, '👥 飞书群聊')),
+                      h('option', { value: 'p2p' }, '私聊用户'),
+                      h('option', { value: 'group' }, '飞书群聊')),
                       h('input', {
                         className: 'sre-input',
                         style: { flex: '1 1 160px' },
@@ -1667,7 +1823,9 @@ window.__ModuleLoader__.load({
           return h('div', { className: 'sre-modal-backdrop', onClick: () => setShowNewTicketModal(false) },
             h('div', { className: 'sre-modal-card', style: { width: 'min(560px, 95vw)' }, onClick: e => e.stopPropagation() },
               h('div', { className: 'sre-tk-header' },
-                h('strong', { style: { fontSize: '13.5px' } }, '🎫 新建运维工单'),
+                h('strong', { style: { fontSize: '13.5px', display: 'flex', alignItems: 'center', gap: '6px' } },
+                  h(SvgIcon, { name: 'ticket', size: 15, color: '#82b4ff' }),
+                  '新建运维工单'),
                 h('button', { type: 'button', className: 'sre-btn', onClick: () => setShowNewTicketModal(false) }, '关闭'),
               ),
               h('div', { style: { padding: '14px 16px', display: 'grid', gap: '10px' } },
@@ -1748,31 +1906,36 @@ window.__ModuleLoader__.load({
                       if (res.ticketId) setSelectedTicketId(res.ticketId)
                       return res.message || `已创建工单 ${res.ticketId}`
                     }),
-                  }, '🚀 创建工单'),
+                  }, '创建工单 →'),
                 ),
               ),
             ),
           )
         }
 
-        // ── GUIDED ONBOARDING STUDIO: Virtual Ops Engineer Interactive Project Creation ──
+        // ── DESIGN BOARD 2: Virtual Ops Engineer 4-Step Guided Onboarding Studio ──
         const renderGuidedOnboardingStudio = () => {
           const onboardingProj = (onboardingProjectId && projectsById[onboardingProjectId]) || projects[0] || null
           const mastery = onboardingProj?.mastery || {
             score: onboardingForm.name.trim() ? 15 : 0,
             masteryStage: '准备接管',
             dimensions: [
-              { key: 'dossier', label: '业务定位与架构档案', ready: false, detail: '待立项输入' },
-              { key: 'domains', label: '入口域名与核心接口', ready: false, detail: '待填写或自动探测' },
-              { key: 'nodes', label: '运行环境与服务拓扑', ready: false, detail: '待绑定并上机摸底' },
-              { key: 'paths', label: '部署、配置与日志路径', ready: false, detail: '待探查或导入文档' },
-              { key: 'channels', label: '负责人与飞书需求渠道', ready: false, detail: '待勾选关联会话' },
-              { key: 'sops', label: '标准排障与恢复 SOP', ready: false, detail: '待导入或工单归纳' },
-              { key: 'redlines', label: '运维红线与操作禁忌', ready: false, detail: '待明确禁忌红线' },
-              { key: 'patrols', label: '7×24 持续运维巡检', ready: false, detail: '待开启自动守护' },
+              { key: 'dossier', label: '业务定位与架构档案', weight: 15, ready: false, detail: '待立项输入' },
+              { key: 'domains', label: '入口域名与核心接口', weight: 15, ready: false, detail: '待填写或自动探测' },
+              { key: 'nodes', label: '运行环境与服务拓扑', weight: 15, ready: false, detail: '待绑定并上机摸底' },
+              { key: 'paths', label: '部署、配置与日志路径', weight: 15, ready: false, detail: '待探查或导入文档' },
+              { key: 'channels', label: '负责人与飞书需求渠道', weight: 10, ready: false, detail: '待勾选关联会话' },
+              { key: 'sops', label: '标准排障与恢复 SOP', weight: 10, ready: false, detail: '待导入或工单归纳' },
+              { key: 'redlines', label: '运维红线与操作禁忌', weight: 10, ready: false, detail: '待明确禁忌红线' },
+              { key: 'patrols', label: '7×24 持续运维巡检', weight: 10, ready: false, detail: '待开启自动守护' },
             ],
             blindSpots: [],
           }
+
+          const step1Done = Boolean(onboardingProj?.id)
+          const step2Done = Boolean((onboardingProj?.assets || []).some(a => a.source === 'auto_scan'))
+          const step3Done = Boolean((onboardingProj?.sops || []).length > 0 || (onboardingProj?.redlines || []).length > 0)
+          const step4Done = Boolean((onboardingProj?.feishuTargetKeys || []).length > 0 && (onboardingProj?.patrols || []).length > 0)
 
           const ensureOnboardingProjectSaved = async (completeOnboarding = false) => {
             const domains = onboardingForm.domainsText
@@ -1826,50 +1989,54 @@ window.__ModuleLoader__.load({
                   }))
                 }
               }
-              setOnboardingChatLog(prev => [...prev, { role: 'assistant', text: res.engineerReply }])
+              setOnboardingChatLog(prev => [...prev, {
+                role: 'assistant',
+                text: res.engineerReply,
+                discoveryGrid: res.discoveryGrid || null,
+                expGained: res.expGained || 50,
+                score: res.mastery?.score || 0,
+              }])
               return `已归纳至项目记忆（当前熟悉度 ${res.mastery?.score || 0}%）`
             })
           }
 
           return h('div', { className: 'sre-onboarding-studio' },
-            // Left Guided Conversation & Stepper
             h('div', { className: 'sre-onboarding-main' },
-              // Engineer Greeting Card
+              // Greeting Card (1:1 Design Board 2)
               h('div', {
                 className: 'sre-panel',
                 style: {
-                  background: 'color-mix(in srgb, var(--dsw-alias-link) 7%, var(--dsw-alias-bg-layer-1))',
-                  borderColor: 'color-mix(in srgb, var(--dsw-alias-link) 32%, var(--dsw-alias-border-l1))',
+                  background: 'linear-gradient(90deg, rgba(79, 140, 255, 0.12), rgba(168, 85, 247, 0.08))',
+                  borderColor: 'rgba(79, 140, 255, 0.45)',
                   display: 'flex',
                   justifyContent: 'space-between',
-                  alignItems: 'flex-start',
-                  gap: '12px',
+                  alignItems: 'center',
+                  gap: '14px',
                   flexWrap: 'wrap',
                 },
               },
-              h('div', { style: { display: 'flex', gap: '12px', alignItems: 'flex-start', maxWidth: '680px' } },
+              h('div', { style: { display: 'flex', gap: '12px', alignItems: 'center', maxWidth: '720px' } },
                 h('div', {
                   style: {
-                    width: '40px',
-                    height: '40px',
+                    width: '42px',
+                    height: '42px',
                     borderRadius: '11px',
                     background: 'var(--dsw-alias-bg-base)',
-                    border: '0.5px solid var(--dsw-alias-border-l1)',
+                    border: '1px solid var(--dsw-alias-border-l2, #3b4d6e)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    fontSize: '21px',
                     flexShrink: 0,
                   },
-                }, engineer.profile?.avatarEmoji || '🧑‍💻'),
-                h('div', { style: { display: 'grid', gap: '4px' } },
+                }, h(SvgIcon, { name: 'bot', size: 22, color: '#7cb0ff' })),
+                h('div', { style: { display: 'grid', gap: '3px' } },
                   h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
                     h('strong', { style: { fontSize: '14.5px' } },
                       `你好！我是你的驻场虚拟运维工程师「${onboardingForm.engineerName || engineerName}」`),
-                    h('span', { className: 'sre-badge', 'data-tone': 'info' }, `${engineer.badge} · ${engineer.title}`),
+                    h('span', { className: 'sre-badge', 'data-tone': 'info' }, '项目专属记忆 · 持续成长'),
                   ),
-                  h('div', { className: 'sre-muted', style: { lineHeight: 1.6 } },
-                    '我会持续运维你的目标项目并在每一次工单实战中成长。下面请带我完成目标项目的驻场交接——支持一句话对话自动提取、上机只读自动摸底、导入现有文档与绑定飞书入口，让我真正了解项目的一切！'),
+                  h('div', { className: 'sre-muted', style: { lineHeight: 1.58 } },
+                    '我会长期驻守并持续运维你的目标项目。支持一句话自然语言立项、一键上机只读摸底、粘贴文档消化与绑定飞书入口，让我真正了解项目的一切！'),
                 ),
               ),
               h('button', {
@@ -1881,39 +2048,90 @@ window.__ModuleLoader__.load({
                 },
               }, projects.length > 0 ? '返回工作台' : '稍后建档，先看工作台')),
 
-              // 4-Step Guided Bar
+              // 4-Step Smart Stepper with Completed Green Checkmarks
               h('div', { className: 'sre-step-bar' },
                 [
-                  { step: 1, title: '① 角色与项目立项', sub: '名称 / 域名 / 自然语言交接' },
-                  { step: 2, title: '② 连接环境与自动摸底', sub: '上机 L0 只读扫描拓扑' },
-                  { step: 3, title: '③ 导入文档与操作红线', sub: '消化架构 / SOP / 禁忌' },
-                  { step: 4, title: '④ 飞书入口与持续守护', sub: '勾选侦听会话 / 开启巡检' },
+                  {
+                    step: 1,
+                    done: step1Done,
+                    title: '① 角色与项目立项',
+                    sub: step1Done ? `已创建「${onboardingProj.name}」` : '名称 / 域名 / 自然语言交接',
+                  },
+                  {
+                    step: 2,
+                    done: step2Done,
+                    title: '② 连接环境与自动摸底',
+                    sub: step2Done ? `已扫描 ${(onboardingProj?.assets || []).length} 项环境拓扑` : '上机 L0 只读扫描拓扑与域名',
+                  },
+                  {
+                    step: 3,
+                    done: step3Done,
+                    title: '③ 导入文档与操作红线',
+                    sub: step3Done ? `已沉淀 ${(onboardingProj?.sops || []).length} 套 SOP / ${(onboardingProj?.redlines || []).length} 条红线` : '消化 README / SOP / 禁忌',
+                  },
+                  {
+                    step: 4,
+                    done: step4Done,
+                    title: '④ 飞书入口与持续守护',
+                    sub: step4Done ? `已启用 ${(onboardingProj?.patrols || []).length} 项持续守护` : '勾选侦听群与私聊 / 开启巡检',
+                  },
                 ].map(st => h('button', {
                   key: st.step,
                   type: 'button',
                   className: 'sre-step-item',
                   'data-active': String(onboardingStep === st.step),
+                  'data-done': String(st.done && onboardingStep !== st.step),
                   onClick: () => setOnboardingStep(st.step),
                 },
-                h('div', { style: { fontSize: '12px', fontWeight: 600 } }, st.title),
-                h('div', { className: 'sre-muted', style: { fontSize: '10.5px', marginTop: '2px' } }, st.sub))),
+                h('div', {
+                  style: {
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    color: onboardingStep === st.step ? '#8ab8ff' : (st.done ? '#4ade80' : 'inherit'),
+                  },
+                }, `${st.done ? '✓ ' : (onboardingStep === st.step ? '● ' : '')}${st.title}`),
+                h('div', { className: 'sre-muted', style: { fontSize: '11px', marginTop: '2px' } }, st.sub))),
               ),
 
-              // Conversational Onboarding Log (if user talked to the Virtual Engineer)
-              onboardingChatLog.length > 0 ? h('div', { style: { display: 'grid', gap: '8px' } },
+              // Conversational Onboarding Log with 2x2 Discovery Grid (1:1 Design Board 2)
+              onboardingChatLog.length > 0 ? h('div', { style: { display: 'grid', gap: '9px' } },
                 onboardingChatLog.map((m, idx) => m.role === 'user'
                   ? h('div', { key: idx, className: 'sre-user-turn' }, h('div', { className: 'sre-user-bubble' }, m.text))
                   : h('div', { key: idx, className: 'sre-assistant-turn' },
-                      h('div', { style: { fontSize: '11.5px', fontWeight: 600, color: 'var(--dsw-alias-link)' } },
-                        `${engineer.profile?.avatarEmoji || '🧑‍💻'} ${onboardingForm.engineerName || engineerName}`),
-                      h(RichMarkdown, { text: m.text }))),
+                      h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
+                        h('span', { style: { fontSize: '12px', fontWeight: 700, color: '#7cb0ff', display: 'flex', alignItems: 'center', gap: '6px' } },
+                          h(SvgIcon, { name: 'bot', size: 14, color: '#7cb0ff' }),
+                          `${onboardingForm.engineerName || engineerName} · 驻场交接反馈`),
+                        m.expGained ? h('span', { className: 'sre-badge', 'data-tone': 'ok' },
+                          `+${m.expGained} EXP${m.score ? ` · 熟悉度升至 ${m.score}%` : ''}`) : null,
+                      ),
+                      h(RichMarkdown, { text: m.text }),
+                      Array.isArray(m.discoveryGrid) && m.discoveryGrid.length > 0 ? h('div', {
+                        style: {
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                          gap: '7px',
+                          padding: '8px 11px',
+                          borderRadius: '8px',
+                          background: 'var(--dsw-alias-bg-base)',
+                          border: '1px solid var(--dsw-alias-border-l1)',
+                          fontSize: '11.5px',
+                        },
+                      }, m.discoveryGrid.map((cell, ci) => h('div', {
+                        key: ci,
+                        style: { display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 },
+                      },
+                      h(SvgIcon, { name: cell.icon || 'box', size: 13, color: cell.icon === 'ban' ? '#f87171' : '#7cb0ff' }),
+                      h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
+                        h('strong', null, `${cell.label}：`),
+                        cell.value)))) : null)),
               ) : null,
 
               // Step 1 Content
               onboardingStep === 1 ? h('div', { className: 'sre-panel', style: { display: 'grid', gap: '12px' } },
                 h('div', { className: 'sre-panel-head', style: { marginBottom: 0 } },
-                  h('h3', { className: 'sre-panel-title' }, '第一步：定制你的虚拟工程师称呼 & 建立目标运维项目'),
-                  h('span', { className: 'sre-badge', 'data-tone': 'info' }, '支持直接对话自动立项'),
+                  h('h3', { className: 'sre-panel-title' }, '第一步：定制虚拟工程师称呼 & 建立目标运维项目'),
+                  h('span', { className: 'sre-badge', 'data-tone': 'info' }, '支持表单填写或下方自然语言一键立项'),
                 ),
                 h('div', { className: 'sre-form-grid' },
                   h('div', { className: 'sre-field' },
@@ -1931,7 +2149,7 @@ window.__ModuleLoader__.load({
                       className: 'sre-input',
                       value: onboardingForm.name,
                       onChange: e => setOnboardingForm({ ...onboardingForm, name: e.target.value }),
-                      placeholder: '如：电商核心交易系统 / 官网与控制台',
+                      placeholder: '如：星海核心交易系统 / 官网控制台',
                     }),
                   ),
                   h('div', { className: 'sre-field' },
@@ -1952,7 +2170,7 @@ window.__ModuleLoader__.load({
                       className: 'sre-input',
                       value: onboardingForm.owner,
                       onChange: e => setOnboardingForm({ ...onboardingForm, owner: e.target.value }),
-                      placeholder: '如：陈工 / SRE 值班组',
+                      placeholder: '如：陈广正 / SRE 值班组',
                     }),
                   ),
                 ),
@@ -1988,14 +2206,14 @@ window.__ModuleLoader__.load({
                 ),
               ) : null,
 
-              // Step 2 Content: Connect Sandbox & 1-Click Auto-Discovery
+              // Step 2 Content
               onboardingStep === 2 ? h('div', { className: 'sre-panel', style: { display: 'grid', gap: '12px' } },
                 h('div', { className: 'sre-panel-head', style: { marginBottom: 0 } },
-                  h('h3', { className: 'sre-panel-title' }, `第二步：绑定运行节点 & 让「${onboardingForm.engineerName || engineerName}」上机只读摸底`),
-                  h('span', { className: 'sre-badge', 'data-tone': 'ok' }, '严格 L0 只读探查 · 零风险'),
+                  h('h3', { className: 'sre-panel-title' }, `第二步：绑定运行节点 & 让「${onboardingForm.engineerName || engineerName}」上机只读摸底探查`),
+                  h('span', { className: 'sre-badge', 'data-tone': 'ok' }, '严格 L0 只读白名单 · 零业务影响'),
                 ),
                 h('div', { className: 'sre-muted' },
-                  '勾选该项目关联的隔离容器/VM 沙箱或主机执行节点，点击下方摸底按钮：虚拟工程师会自动探查内核版本、已安装组件栈、活跃监听端口、关键日志/应用目录以及入口域名跳转链路，自动填充项目拓扑资产并生成推荐巡检项！'),
+                  '勾选该项目关联的隔离容器/VM 沙箱或主机执行节点，点击摸底按钮：虚拟工程师会自动探查内核版本、已安装组件栈、活跃监听端口、关键日志/应用目录以及入口域名跳转链路，自动填充项目拓扑资产并生成推荐巡检项！'),
                 h('div', { style: { display: 'grid', gap: '7px' } },
                   sandboxes.map((sb) => {
                     const checked = onboardingForm.sandboxIds.includes(sb.id)
@@ -2004,7 +2222,7 @@ window.__ModuleLoader__.load({
                       className: 'sre-scope-row',
                       'data-checked': String(checked),
                     },
-                    h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } },
+                    h('div', { style: { display: 'flex', alignItems: 'center', gap: '9px' } },
                       h('input', {
                         type: 'checkbox',
                         checked,
@@ -2015,15 +2233,17 @@ window.__ModuleLoader__.load({
                           setOnboardingForm({ ...onboardingForm, sandboxIds: next })
                         },
                       }),
-                      h('strong', { style: { fontSize: '12.5px' } }, `🖥 ${sb.name}`),
-                      h('span', { className: 'sre-mono sre-muted' }, `(${sb.kind} · ${sb.endpointUrl})`),
+                      h(SvgIcon, { name: 'server', size: 14, color: '#93c5fd' }),
+                      h('strong', { style: { fontSize: '12.5px' } }, sb.name),
+                      h('span', { className: 'sre-mono sre-muted' }, `${sb.kind} · ${sb.endpointUrl}`),
                     ),
                     h('span', { className: 'sre-badge', 'data-tone': sb.online ? 'ok' : 'err' },
-                      sb.online ? `🟢 在线 (${sb.rttMs || 1}ms)` : '🔴 离线'))
+                      h(StatusDot, { tone: sb.online ? 'ok' : 'err' }),
+                      sb.online ? `在线 (RTT ${sb.rttMs || 1}ms)` : '离线'))
                   }),
                 ),
                 h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' } },
-                  h('button', { type: 'button', className: 'sre-btn', onClick: () => setOnboardingStep(1) }, '← 上一步'),
+                  h('button', { type: 'button', className: 'sre-btn', onClick: () => setOnboardingStep(1) }, '← 上一步：项目立项'),
                   h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
                     h('button', {
                       type: 'button',
@@ -2037,20 +2257,26 @@ window.__ModuleLoader__.load({
                           sandboxId: onboardingForm.sandboxIds[0] || '',
                           extraDomains,
                         })
-                        setOnboardingChatLog(prev => [...prev, { role: 'assistant', text: scanRes.narrative }])
+                        setOnboardingChatLog(prev => [...prev, {
+                          role: 'assistant',
+                          text: scanRes.narrative,
+                          discoveryGrid: scanRes.discoveryGrid || null,
+                          expGained: scanRes.expGained || 45,
+                          score: scanRes.mastery?.score || 0,
+                        }])
                         return `摸底完成：发现 ${scanRes.discoveredAssetsCount} 项拓扑资产，项目熟悉度升至 ${scanRes.mastery?.score || 0}%`
                       }),
-                    }, `🔍 让「${onboardingForm.engineerName || engineerName}」立即上机只读摸底探查`),
+                    }, h(SvgIcon, { name: 'search', size: 13 }), `让「${onboardingForm.engineerName || engineerName}」执行上机只读摸底`),
                     h('button', {
                       type: 'button',
                       className: 'sre-btn sre-btn-primary',
                       onClick: () => setOnboardingStep(3),
-                    }, '下一步：导入文档与红线 →'),
+                    }, '下一步：导入项目文档与 SOP →'),
                   ),
                 ),
               ) : null,
 
-              // Step 3 Content: Import Docs & Redlines
+              // Step 3 Content
               onboardingStep === 3 ? h('div', { className: 'sre-panel', style: { display: 'grid', gap: '12px' } },
                 h('div', { className: 'sre-panel-head', style: { marginBottom: 0 } },
                   h('h3', { className: 'sre-panel-title' }, '第三步：导入项目现有资料、架构说明与操作红线'),
@@ -2096,10 +2322,12 @@ window.__ModuleLoader__.load({
                         setOnboardingChatLog(prev => [...prev, {
                           role: 'assistant',
                           text: `我已消化吸收你导入的项目资料：提取 **${res.assetsCount} 项拓扑资产**、**${res.sopsCount} 套标准 SOP** 与 **${res.redlinesCount} 条运维红线**，项目熟悉度已达 **${res.mastery?.score || 0}%**！`,
+                          expGained: 35 + res.sopsCount * 10,
+                          score: res.mastery?.score || 0,
                         }])
                         return `已归纳 ${res.assetsCount} 项资产、${res.sopsCount} 套 SOP、${res.redlinesCount} 条红线`
                       }),
-                    }, '🧠 消化并归纳进项目全景记忆'),
+                    }, '✦ 消化并归纳进项目全景记忆'),
                     h('button', {
                       type: 'button',
                       className: 'sre-btn sre-btn-primary',
@@ -2109,7 +2337,7 @@ window.__ModuleLoader__.load({
                 ),
               ) : null,
 
-              // Step 4 Content: Bind Feishu Intake & Continuous Patrols
+              // Step 4 Content
               onboardingStep === 4 ? h('div', { className: 'sre-panel', style: { display: 'grid', gap: '12px' } },
                 h('div', { className: 'sre-panel-head', style: { marginBottom: 0 } },
                   h('h3', { className: 'sre-panel-title' }, '第四步：绑定飞书需求入口 & 开启 7×24 持续巡检守护'),
@@ -2117,7 +2345,9 @@ window.__ModuleLoader__.load({
                     type: 'button',
                     className: 'sre-btn',
                     onClick: () => setShowFeishuModal(true),
-                  }, feishuBinding.bound ? `🟢 已连接 ${feishuBinding.botName || feishuBinding.appId} · 管理全部会话` : '📱 扫码绑定飞书机器人'),
+                  },
+                  feishuBinding.bound ? h(StatusDot, { tone: 'ok' }) : null,
+                  feishuBinding.bound ? `已连接 ${feishuBinding.botName || feishuBinding.appId} · 管理全部会话` : '扫码绑定飞书机器人'),
                 ),
                 h('div', { className: 'sre-muted' },
                   '勾选关联到本项目的飞书群聊或私聊同事——这些会话中提出的运维需求将自动生成本项目的运维工单，并直接挂载本项目的全景记忆、SOP 与红线！'),
@@ -2142,20 +2372,23 @@ window.__ModuleLoader__.load({
                             },
                           }),
                           h('span', { className: 'sre-badge', 'data-tone': target.chatType === 'p2p' ? 'info' : undefined },
-                            target.chatType === 'p2p' ? '👤 私聊' : '👥 群聊'),
+                            target.chatType === 'p2p' ? '私聊' : '群聊'),
                           h('span', { style: { fontSize: '12.5px', fontWeight: 600 } }, target.name || target.chatId || target.userOpenId),
                         ),
                         h('span', { className: 'sre-badge', 'data-tone': checked ? 'ok' : undefined },
                           checked ? '归属本项目' : '未关联'))
                       }))
                   : h('div', { className: 'sre-mini-card', style: { textAlign: 'center', padding: '14px' } },
-                      h('span', { className: 'sre-muted' }, '当前尚未同步飞书会话，可点击右上角「📱 扫码绑定飞书机器人」一键接入，也可先完成建档后续再绑定。')),
+                      h('span', { className: 'sre-muted' }, '当前尚未同步飞书会话，可点击右上角「扫码绑定飞书机器人」一键接入，也可先完成建档后续再绑定。')),
 
                 onboardingProj?.patrols?.length > 0 ? h('div', { style: { display: 'grid', gap: '6px' } },
-                  h('div', { style: { fontSize: '12px', fontWeight: 600 } },
-                    `🛡️ 已为本项目自动生成的 7×24 持续巡检守护项 (${onboardingProj.patrols.length} 项)`),
+                  h('div', { style: { fontSize: '12px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' } },
+                    h(SvgIcon, { name: 'shield', size: 14, color: '#4ade80' }),
+                    `已为本项目自动生成的 7×24 持续巡检守护项 (${onboardingProj.patrols.length} 项)`),
                   onboardingProj.patrols.map(pt => h('div', { key: pt.id, className: 'sre-scope-row', 'data-checked': String(pt.enabled) },
-                    h('span', { style: { fontSize: '12px', fontWeight: 500 } }, `🟢 ${pt.name} (${pt.kind})`),
+                    h('span', { style: { fontSize: '12px', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '6px' } },
+                      h(StatusDot, { tone: 'ok' }),
+                      `${pt.name} (${pt.kind})`),
                     h('span', { className: 'sre-badge', 'data-tone': 'ok' }, `每 ${pt.intervalSec}s 静默守护`))),
                 ) : null,
 
@@ -2171,20 +2404,21 @@ window.__ModuleLoader__.load({
                       setSelectedProjectFilter(saved.id)
                       setShowOnboardingStudio(false)
                       setActiveTab('workbench')
-                      return `🎉 驻场交接完成！「${onboardingForm.engineerName || engineerName}」已正式接管项目「${saved.name}」`
+                      return `驻场交接完成！「${onboardingForm.engineerName || engineerName}」已正式接管项目「${saved.name}」`
                     }),
-                  }, `🚀 完成驻场交接，开启「${onboardingForm.name || onboardingProj?.name || '目标项目'}」持续运维`),
+                  }, `✓ 完成驻场交接，开启「${onboardingForm.name || onboardingProj?.name || '目标项目'}」持续运维`),
                 ),
               ) : null,
 
-              // Conversational Free-Form Onboarding Chat Bar (works on ANY step!)
-              h('div', { className: 'sre-panel', style: { padding: '10px 13px', display: 'grid', gap: '7px' } },
-                h('div', { style: { fontSize: '12px', fontWeight: 600 } },
-                  `💬 直接用自然语言告诉「${onboardingForm.engineerName || engineerName}」关于项目的任何信息（自动识别立项、域名、路径、SOP 与操作红线）`),
+              // Bottom Natural Language Onboarding Bar
+              h('div', { className: 'sre-panel', style: { marginTop: 'auto', padding: '10px 13px', display: 'grid', gap: '7px' } },
+                h('div', { style: { fontSize: '11.5px', fontWeight: 600, color: 'var(--dsw-alias-label-secondary)', display: 'flex', alignItems: 'center', gap: '6px' } },
+                  h(SvgIcon, { name: 'chat', size: 13, color: '#60a5fa' }),
+                  `随时用自然语言告诉「${onboardingForm.engineerName || engineerName}」关于项目的补充信息（自动拆解资产、SOP 与红线）：`),
                 h('div', { style: { display: 'flex', gap: '8px' } },
                   h('input', {
                     className: 'sre-input',
-                    placeholder: '例如：帮我接管星海网关生产环境，主域名 https://tier0.dev，负责人陈广正，日志在 /var/log/nginx，严禁删 /data/archive…',
+                    placeholder: '例如：帮我接管星海核心交易系统生产环境，负责人陈广正，主域名 https://tier0.dev，日志在 /var/log/nginx，严禁删 /data/archive…',
                     value: onboardingChatInput,
                     onChange: e => setOnboardingChatInput(e.target.value),
                     onKeyDown: (e) => {
@@ -2204,38 +2438,42 @@ window.__ModuleLoader__.load({
               ),
             ),
 
-            // Right Live Project Brain Mastery Preview ("它了解项目的一切")
+            // Right Live 8-Dimension Project Brain Preview (1:1 Design Board 2)
             h('aside', { className: 'sre-onboarding-preview' },
               h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
-                h('strong', { style: { fontSize: '13px' } }, '🧠 项目全景记忆成型预览'),
+                h('strong', { style: { fontSize: '13.5px', display: 'flex', alignItems: 'center', gap: '6px' } },
+                  h(SvgIcon, { name: 'brain', size: 14, color: '#c084fc' }),
+                  '项目全景记忆实时成型预览'),
                 h('span', { className: 'sre-badge', 'data-tone': mastery.score >= 65 ? 'ok' : 'info' },
                   `${mastery.score}% · ${mastery.masteryStage}`),
               ),
               h('div', { className: 'sre-progress-track' },
                 h('span', { className: 'sre-progress-fill', style: { width: `${Math.max(4, mastery.score)}%` } })),
               h('div', { className: 'sre-muted' },
-                `项目：${onboardingProj?.name || onboardingForm.name || '待命名项目'} (${onboardingProj?.env || onboardingForm.env})`),
+                `项目：${onboardingProj?.name || onboardingForm.name || '待命名项目'} (${onboardingProj?.env || onboardingForm.env}${onboardingProj?.owner || onboardingForm.owner ? ` · 负责人: ${onboardingProj?.owner || onboardingForm.owner}` : ''})`),
 
               h('div', { style: { display: 'grid', gap: '6px' } },
-                (mastery.dimensions || []).map(dim => h('div', { key: dim.key, className: 'sre-mini-card', style: { padding: '7px 10px' } },
+                (mastery.dimensions || []).map((dim, di) => h('div', { key: dim.key, className: 'sre-mini-card', style: { padding: '7px 10px' } },
                   h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' } },
-                    h('span', { style: { fontSize: '12px', fontWeight: 600 } },
-                      `${dim.ready ? '✅' : (dim.partial ? '🟡' : '⚪')} ${dim.label}`),
+                    h('span', { style: { fontSize: '12px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' } },
+                      dim.ready ? h(CheckBadge) : (dim.partial ? h(StatusDot, { tone: 'warn' }) : h('span', { style: { color: 'var(--dsw-alias-label-secondary)' } }, '○')),
+                      `${di + 1}. ${dim.label}`),
                     h('span', { className: 'sre-muted', style: { fontSize: '10.5px' } }, `${dim.weight}%`),
                   ),
                   h('div', { className: 'sre-muted', style: { fontSize: '11px' } }, dim.detail))),
               ),
 
-              onboardingProj?.redlines?.length > 0 ? h('div', { className: 'sre-redline-box' },
-                h('strong', { style: { fontSize: '11.5px', color: 'var(--dsw-alias-state-error-primary)' } },
-                  `🚫 已牢记红线 (${onboardingProj.redlines.length})`),
+              onboardingProj?.redlines?.length > 0 ? h('div', { className: 'sre-redline-box', style: { marginTop: 'auto' } },
+                h('strong', { style: { fontSize: '11.5px', color: '#f87171', display: 'flex', alignItems: 'center', gap: '5px' } },
+                  h(SvgIcon, { name: 'ban', size: 13, color: '#f87171' }),
+                  `已激活项目红线 (${onboardingProj.redlines.length})：`),
                 onboardingProj.redlines.slice(0, 3).map(r => h('div', { key: r.id, style: { fontSize: '11px' } }, `• ${r.ruleText}`)),
               ) : null,
             ),
           )
         }
 
-        // ── VIEW 1: Single-Screen 3-Column Ops Ticket Workbench ──
+        // ── DESIGN BOARD 3: Single-Screen 3-Column Ops Ticket Workbench ──
         const renderWorkbenchTab = () => {
           const activeMeta = activeTicket ? getTicketStatusMeta(activeTicket.status, activeTicket) : null
           const activePlan = activeTicket?.solutionPlan || null
@@ -2257,7 +2495,7 @@ window.__ModuleLoader__.load({
           const currentConfirmOptions = activeTicket
             ? (confirmOptionsDrafts[draftKey] !== undefined
                 ? confirmOptionsDrafts[draftKey]
-                : ((aiReqConfirm?.options && aiReqConfirm.options.length > 0) ? aiReqConfirm.options.join(', ') : '✅ 确认继续执行, ✖ 暂不执行'))
+                : ((aiReqConfirm?.options && aiReqConfirm.options.length > 0) ? aiReqConfirm.options.join(', ') : '仅清理7天前缓存, 全部清理, 暂不执行'))
             : ''
 
           const pendingTicketApproval = activeTicket?.diagnosis?.approvalId
@@ -2281,11 +2519,13 @@ window.__ModuleLoader__.load({
           const checkedPendingInductions = pendingInductions.filter(ind => !uncheckedInductionIds[ind.id])
 
           return h('div', { className: 'sre-workbench', 'data-right-collapsed': String(rightColCollapsed) },
-            // ── LEFT COLUMN: Multi-Channel Ticket Triage Queue ──
+            // ── LEFT COLUMN: Ticket Triage Queue ──
             h('aside', { className: 'sre-col-left', 'aria-label': '运维工单分诊队列' },
               h('div', { className: 'sre-queue-head' },
                 h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' } },
-                  h('strong', { style: { fontSize: '12.5px' } }, '🎫 运维工单队列'),
+                  h('strong', { style: { fontSize: '12.5px', display: 'flex', alignItems: 'center', gap: '5px' } },
+                    h(SvgIcon, { name: 'ticket', size: 13, color: '#82b4ff' }),
+                    '运维工单分诊队列'),
                   h('div', { style: { display: 'flex', gap: '4px' } },
                     h('button', {
                       type: 'button',
@@ -2297,7 +2537,7 @@ window.__ModuleLoader__.load({
                       type: 'button',
                       className: 'sre-btn',
                       style: { padding: '2px 7px', fontSize: '11px' },
-                      title: '模拟一条监控告警接入工单（测试指纹去重与项目归属）',
+                      title: '模拟一条监控告警接入工单（多次点击可观察按指纹防抖聚合计数）',
                       disabled: busy,
                       onClick: () => handleAction('模拟告警接入建单', async () => {
                         const r = await callRpc('simulate-alert', {
@@ -2306,7 +2546,7 @@ window.__ModuleLoader__.load({
                         })
                         if (r.ticketId) setSelectedTicketId(r.ticketId)
                         return r.deduplicated
-                          ? `相同告警已防抖聚合至活跃工单 ${r.ticketId}`
+                          ? `相同告警已防抖聚合至活跃工单 ${r.ticketId} (第 ${r.dedupCount || 2} 次)`
                           : `已生成告警工单 ${r.ticketId}`
                       }),
                     }, '演练告警'),
@@ -2314,7 +2554,7 @@ window.__ModuleLoader__.load({
                 ),
                 h('input', {
                   className: 'sre-input',
-                  style: { padding: '4px 8px', fontSize: '11.5px' },
+                  style: { padding: '4px 9px', fontSize: '11.5px' },
                   placeholder: '搜索工单号 / 标题 / 提单人…',
                   value: ticketSearch,
                   onChange: e => setTicketSearch(e.target.value),
@@ -2344,29 +2584,39 @@ window.__ModuleLoader__.load({
                       const st = getTicketStatusMeta(tk.status, tk)
                       const tkProj = tk.projectId ? projectsById[tk.projectId] : null
                       const tkPendingInds = (tk.inductions || []).filter(i => i.status === 'pending').length
-                      const srcIcon = tk.source === 'patrol' ? '🛡️' : (tk.source === 'alert-webhook' ? '🚨' : (tk.chatType === 'p2p' ? '👤' : '👥'))
+                      const srcLabel = tk.source === 'patrol'
+                        ? `${tk.requesterName || '持续巡检守护'}`
+                        : (tk.source === 'alert-webhook'
+                            ? `Alertmanager${tk.dedupCount > 1 ? ` (已防抖聚合 ${tk.dedupCount} 次)` : ''}`
+                            : `${tk.chatType === 'p2p' ? '私聊' : '群聊'} · ${tk.requesterName || tk.chatName || tk.source}`)
                       return h('div', {
                         key: tk.id,
                         className: 'sre-ticket-card',
                         'data-selected': String(activeTicket?.id === tk.id),
                         'data-prio': tk.priority || 'P2',
+                        'data-source': tk.source,
                         'data-stage': st.stage,
                         onClick: () => setSelectedTicketId(tk.id),
                       },
                       h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '4px', flexWrap: 'wrap' } },
                         h('div', { style: { display: 'flex', alignItems: 'center', gap: '4px', minWidth: 0 } },
                           h('span', { className: 'sre-mono sre-muted', style: { fontSize: '10.5px' } }, tk.id),
-                          h('span', { className: 'sre-badge' }, humanizeTicketType(tk.ticketType)),
-                          tkProj ? h('span', { className: 'sre-badge', 'data-tone': 'info' }, tkProj.name.slice(0, 10)) : null,
+                          h('span', {
+                            className: 'sre-badge',
+                            'data-tone': tk.source === 'patrol' ? 'purple' : (tk.priority === 'P1' ? 'err' : undefined),
+                          }, tk.priority === 'P1' ? `P1 ${humanizeTicketType(tk.ticketType)}` : humanizeTicketType(tk.ticketType)),
+                          tkProj ? h('span', { className: 'sre-badge', 'data-tone': 'info' }, tkProj.name.slice(0, 8)) : null,
                         ),
-                        h('span', { className: 'sre-badge', 'data-tone': st.tone }, `${st.dot} ${st.label}`),
+                        h('span', { className: 'sre-badge', 'data-tone': st.tone },
+                          !st.isArchived ? h(StatusDot, { tone: st.dotTone }) : null,
+                          st.label),
                       ),
                       h('div', { className: 'sre-clamp-2' }, tk.title),
                       h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' } },
                         h('span', { className: 'sre-muted', style: { fontSize: '10.5px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
-                          `${srcIcon} ${tk.requesterName || tk.chatName || tk.source} · ${String(tk.updatedAt || tk.createdAt || '').slice(11, 16)}`),
+                          `${srcLabel} · ${String(tk.updatedAt || tk.createdAt || '').slice(11, 16)}`),
                         tkPendingInds > 0
-                          ? h('span', { className: 'sre-badge', 'data-tone': 'info' }, `✨ +${tkPendingInds} 归纳`)
+                          ? h('span', { className: 'sre-badge', 'data-tone': 'purple' }, `✦ +${tkPendingInds} 归纳`)
                           : null,
                       ))
                     }),
@@ -2375,13 +2625,12 @@ window.__ModuleLoader__.load({
 
             // ── CENTER COLUMN: Virtual Engineer Collaborative Ticket Timeline ──
             h('section', { className: 'sre-col-center', 'aria-label': '虚拟运维工程师工单处置画布' },
-              // Center Top Header
               h('div', { className: 'sre-tk-header' },
                 activeTicket
                   ? h('div', { style: { display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0, flexWrap: 'wrap' } },
                       h('span', { className: 'sre-badge', 'data-tone': activeTicket.priority === 'P1' ? 'err' : 'info' },
                         `${activeTicket.priority || 'P2'} · ${humanizeTicketType(activeTicket.ticketType)}`),
-                      h('strong', { style: { fontSize: '13px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '340px' } },
+                      h('strong', { style: { fontSize: '12.5px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '340px' } },
                         activeTicket.title),
                       h('select', {
                         className: 'sre-select sre-select-compact',
@@ -2392,12 +2641,12 @@ window.__ModuleLoader__.load({
                           return '已更新工单归属项目并挂载对应项目大脑'
                         }),
                       },
-                      h('option', { value: '' }, '📦 未归属具体项目'),
-                      projects.map(p => h('option', { key: p.id, value: p.id }, `📦 ${p.name} (${p.env})`))),
+                      h('option', { value: '' }, '未归属具体项目'),
+                      projects.map(p => h('option', { key: p.id, value: p.id }, `${p.name} (${p.env})`))),
                     )
                   : h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } },
-                      h('strong', { style: { fontSize: '13px' } },
-                        `${engineer.profile?.avatarEmoji || '🧑‍💻'} 与驻场虚拟运维工程师「${engineerName}」直接协同`),
+                      h(SvgIcon, { name: 'bot', size: 15, color: '#7cb0ff' }),
+                      h('strong', { style: { fontSize: '13px' } }, `与驻场虚拟运维工程师「${engineerName}」直接协同`),
                       h('span', { className: 'sre-muted' }, '从左侧选择工单，或在下方直接输入运维指令'),
                     ),
 
@@ -2409,7 +2658,7 @@ window.__ModuleLoader__.load({
                       ...openConfirmComposers,
                       [activeTicket.id]: !showReqConfirmComposer,
                     }),
-                  }, '📨 发确认项给需求方') : null,
+                  }, h(SvgIcon, { name: 'send', size: 12 }), '发确认项') : null,
 
                   activeTicket ? h('button', {
                     type: 'button',
@@ -2420,7 +2669,7 @@ window.__ModuleLoader__.load({
                       const pt = await callRpc('ticket-to-patrol', { ticketId: activeTicket.id })
                       return `已新增项目持续巡检守护：${pt.name}`
                     }),
-                  }, '🛡️ 转巡检') : null,
+                  }, h(SvgIcon, { name: 'shield', size: 12, color: '#4ade80' }), '转巡检') : null,
 
                   activeTicket && activeMeta?.isArchived ? h('button', {
                     type: 'button',
@@ -2430,7 +2679,7 @@ window.__ModuleLoader__.load({
                       const r = await callRpc('reopen-ticket', { ticketId: activeTicket.id })
                       return r.message
                     }),
-                  }, '🔄 重开工单') : null,
+                  }, '↻ 重开工单') : null,
 
                   activeTicket ? h('button', {
                     type: 'button',
@@ -2441,7 +2690,7 @@ window.__ModuleLoader__.load({
                       setPostmortemPreview(pm)
                       return `已导出 ${activeTicket.id} 复盘报告`
                     }),
-                  }, '📑 复盘') : null,
+                  }, '复盘') : null,
 
                   activeTicket ? h('button', {
                     type: 'button',
@@ -2459,11 +2708,11 @@ window.__ModuleLoader__.load({
                 ),
               ),
 
-              // Unified Conversational & Ticket Workflow Timeline
               h('div', { className: 'sre-timeline', ref: dialogScrollRef },
                 !activeTicket && !chatSending
                   ? h('div', { style: { margin: 'auto', maxWidth: '510px', textAlign: 'center', display: 'grid', gap: '12px', padding: '18px' } },
-                      h('div', { style: { fontSize: '26px' } }, engineer.profile?.avatarEmoji || '🧑‍💻'),
+                      h('div', { style: { display: 'flex', justifyContent: 'center' } },
+                        h(SvgIcon, { name: 'bot', size: 32, color: '#7cb0ff' })),
                       h('div', { style: { fontSize: '15px', fontWeight: 600 } },
                         `驻场虚拟运维工程师「${engineerName}」随时待命`),
                       h('div', { className: 'sre-muted', style: { lineHeight: 1.65 } },
@@ -2484,21 +2733,21 @@ window.__ModuleLoader__.load({
                       ),
                     )
                   : h(React.Fragment, null,
-                      // 1. Timeline Turns
                       activeTurns.map((turn, idx) => {
                         if (turn.role === 'user') {
+                          const isConfirmedReply = String(turn.text || '').startsWith('【需求方确认回复') || String(turn.text || '').startsWith('✅ 【需求方')
                           const srcLabel = activeTicket && idx === 0
                             ? `${activeTicket.chatName || activeTicket.source} · ${activeTicket.requesterName || '提出人'}`
                             : '协同对话'
                           const imgCount = idx === 0 ? (activeTicket?.observedPayload?.imageKeys?.length || 0) : 0
                           return h('div', { key: turn.id || idx, className: 'sre-user-turn' },
-                            h('div', { className: 'sre-user-bubble' },
+                            h('div', { className: 'sre-user-bubble', 'data-confirmed': String(isConfirmedReply) },
                               turn.text,
                               imgCount > 0 ? h('div', { style: { marginTop: '5px' } },
-                                h('span', { className: 'sre-badge', 'data-tone': 'info' }, `🖼️ 附带 ${imgCount} 张现场截图（多模态已接入）`)) : null,
+                                h('span', { className: 'sre-badge', 'data-tone': 'info' }, `✦ 附带 ${imgCount} 张报错截图（多模态视觉已读取）`)) : null,
                             ),
-                            h('span', { className: 'sre-muted sre-mono', style: { fontSize: '10.5px' } },
-                              `${String(turn.createdAt || '').slice(11, 16) || '刚刚'} · ${srcLabel}`),
+                            !isConfirmedReply ? h('span', { className: 'sre-muted sre-mono', style: { fontSize: '10.5px' } },
+                              `${String(turn.createdAt || '').slice(11, 16) || '刚刚'} · ${srcLabel}`) : null,
                           )
                         }
 
@@ -2515,45 +2764,47 @@ window.__ModuleLoader__.load({
 
                         return h('div', { key: turnKey, className: 'sre-assistant-turn' },
                           h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' } },
-                            h('span', { style: { fontSize: '11.5px', fontWeight: 600, color: 'var(--dsw-alias-link)' } },
-                              `${engineer.profile?.avatarEmoji || '🧑‍💻'} ${engineerName} · ${engineer.badge}`),
+                            h('span', { style: { fontSize: '11.5px', fontWeight: 700, color: '#7cb0ff', display: 'flex', alignItems: 'center', gap: '6px' } },
+                              h(SvgIcon, { name: 'bot', size: 14, color: '#7cb0ff' }),
+                              `${engineerName} · ${engineer.badge}${activeTicketProject ? `（已挂载《${activeTicketProject.name}》全景记忆 & SOP）` : ''}`),
                             turn.model ? h('span', { className: 'sre-muted sre-mono', style: { fontSize: '10.5px' } },
                               String(turn.model).split('/').pop()) : null,
                           ),
 
-                          turn.reasoningText ? h('div', null,
-                            h('button', {
+                          (turn.reasoningText || steps.length > 0) ? h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } },
+                            turn.reasoningText ? h('button', {
                               type: 'button',
                               className: 'sre-fold-row',
                               onClick: () => setExpandedThoughts({ ...expandedThoughts, [turnKey]: !thoughtOpen }),
                             },
                             h('span', null, '⚛ 思考过程 ·'),
-                            h('span', { className: 'sre-fold-preview' }, turn.reasoningText.replace(/\s+/g, ' ').slice(0, 82)),
-                            h('span', null, thoughtOpen ? '▾' : '▸')),
-                            thoughtOpen ? h('div', { className: 'sre-fold-body' }, turn.reasoningText) : null,
-                          ) : null,
+                            h('span', { className: 'sre-fold-preview' }, turn.reasoningText.replace(/\s+/g, ' ').slice(0, 68)),
+                            h('span', null, thoughtOpen ? '▾' : '▸')) : null,
 
-                          h(RichMarkdown, { text: turn.text }),
-
-                          steps.length > 0 ? h('div', null,
-                            h('button', {
+                            steps.length > 0 ? h('button', {
                               type: 'button',
                               className: 'sre-fold-row',
                               onClick: () => setExpandedTools({ ...expandedTools, [turnKey]: !toolsOpen }),
                             },
-                            h('span', null, '✦ 现场取证与执行轨迹 ·'),
+                            h('span', null, '✦ 现场只读取证 ·'),
                             h('span', { className: 'sre-fold-preview' }, `共 ${steps.length} 步（${firstDesc}）`),
-                            h('span', null, toolsOpen ? '▾' : '▸')),
-                            toolsOpen ? h('div', { className: 'sre-fold-body', style: { display: 'grid', gap: '5px' } },
-                              steps.map((s, si) => h('div', { key: si, className: 'sre-mono' },
-                                `${s.ok === false ? '✕' : '✓'} ${s.reason ? `${s.reason} — ` : ''}${s.command}`,
-                                s.stdout ? h('div', { className: 'sre-muted', style: { paddingInlineStart: '14px' } },
-                                  String(s.stdout).trim().slice(0, 240)) : null))) : null,
+                            h('span', null, toolsOpen ? '▾' : '▸')) : null,
                           ) : null,
+
+                          thoughtOpen && turn.reasoningText ? h('div', { className: 'sre-fold-body' }, turn.reasoningText) : null,
+                          toolsOpen && steps.length > 0 ? h('div', { className: 'sre-fold-body', style: { display: 'grid', gap: '5px' } },
+                            steps.map((s, si) => h('div', { key: si, className: 'sre-mono' },
+                              `${s.ok === false ? '✕' : '✓'} ${s.reason ? `${s.reason} — ` : ''}${s.command}`,
+                              s.stdout ? h('div', { className: 'sre-muted', style: { paddingInlineStart: '14px' } },
+                                String(s.stdout).trim().slice(0, 240)) : null))) : null,
+
+                          h(RichMarkdown, { text: turn.text }),
 
                           showPendingApproval ? h('div', { className: 'sre-action-box', 'data-tone': 'warn' },
                             h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
-                              h('strong', { style: { fontSize: '12.5px' } }, `🛡️ 待审批受控指令 · ${humanizeRisk(turnApproval.riskTier)}`),
+                              h('strong', { style: { fontSize: '12.5px', display: 'flex', alignItems: 'center', gap: '6px' } },
+                                h(SvgIcon, { name: 'shield', size: 14, color: '#fbbf24' }),
+                                `待审批受控指令 · ${humanizeRisk(turnApproval.riskTier)}`),
                               h('span', { className: 'sre-badge', 'data-tone': 'warn' }, turnApproval.id),
                             ),
                             h('pre', { className: 'sre-md-pre' }, turnApproval.command),
@@ -2577,7 +2828,7 @@ window.__ModuleLoader__.load({
                                   })
                                   return r.message
                                 }),
-                              }, '✅ 批准放行'),
+                              }, '✓ 批准放行'),
                               h('button', {
                                 type: 'button',
                                 className: 'sre-btn sre-btn-danger',
@@ -2590,17 +2841,18 @@ window.__ModuleLoader__.load({
                                   })
                                   return r.message
                                 }),
-                              }, '✖ 驳回'),
+                              }, '✕ 驳回'),
                             ),
                           ) : null,
                         )
                       }),
 
-                      // 2. STAGE 1 GATE: Human Triage & Accept Box (`pending_review`)
+                      // Stage 1: Human Triage & Accept
                       activeTicket && activeMeta?.isPendingReview ? h('div', { className: 'sre-action-box', 'data-tone': 'warn' },
                         h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' } },
-                          h('strong', { style: { fontSize: '13px' } },
-                            `🟠 第一步：人工核实工单需求并交由「${engineerName}」接单排查`),
+                          h('strong', { style: { fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px' } },
+                            h(StatusDot, { tone: 'warn' }),
+                            `第一步：人工核实工单需求并交由「${engineerName}」接单排查`),
                           h('span', { className: 'sre-badge', 'data-tone': 'info' },
                             activeTicketProject ? `已自动匹配项目：${activeTicketProject.name}` : '通用运维单'),
                         ),
@@ -2632,33 +2884,56 @@ window.__ModuleLoader__.load({
                                 const r = await callRpc('dismiss-ticket', { ticketId: activeTicket.id })
                                 return r.message
                               }),
-                            }, '⚪ 忽略关闭'),
+                            }, '忽略关闭'),
                             h('button', {
                               type: 'button',
                               className: 'sre-btn sre-btn-success',
                               disabled: busy,
                               onClick: () => void onAcceptTicket(activeTicket),
-                            }, `✅ 核实并让「${engineerName}」接单排查`),
+                            }, `✓ 核实并让「${engineerName}」接单排查`),
                           ),
                         ),
                       ) : null,
 
-                      // 3. Awaiting Feishu Requester Confirmation Status Banner
+                      // Stage 2b: Awaiting Feishu Requester Confirmation
                       activeTicket && activeMeta?.isAwaitingRequester ? h('div', { className: 'sre-action-box', 'data-tone': 'warn' },
                         h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
-                          h('strong', { style: { fontSize: '12.5px' } }, '⏳ 正在等待飞书需求提出方点击确认卡片或回复意见'),
+                          h('strong', { style: { fontSize: '12.5px', display: 'flex', alignItems: 'center', gap: '6px' } },
+                            h(StatusDot, { tone: 'warn' }),
+                            '正在等待飞书需求提出方点击确认卡片或回复意见'),
                           h('span', { className: 'sre-badge', 'data-tone': 'warn' }, activeTicket.pendingConfirmation?.confirmId || '等待回复'),
                         ),
                         h('div', { style: { fontSize: '12px' } }, `已发送问题：${activeTicket.pendingConfirmation?.question || ''}`),
-                        h('div', { className: 'sre-muted' },
-                          `选项：${(activeTicket.pendingConfirmation?.options || []).map(o => `「${o}」`).join('  ')}（需求方在飞书点击任一按钮或直接引用回复文字后，将自动回流本工单并修订方案！）`),
+                        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' } },
+                          h('div', { className: 'sre-muted' },
+                            `可点选项：${(activeTicket.pendingConfirmation?.options || []).map(o => `「${o}」`).join('  ')}`),
+                          h('div', { style: { display: 'flex', gap: '5px' } },
+                            (activeTicket.pendingConfirmation?.options || []).slice(0, 2).map(opt => h('button', {
+                              key: opt,
+                              type: 'button',
+                              className: 'sre-btn',
+                              style: { fontSize: '11px', padding: '2px 8px' },
+                              disabled: busy,
+                              onClick: () => handleAction(`模拟需求方点选「${opt}」`, async () => {
+                                await callRpc('ticket-requester-feedback', {
+                                  ticketId: activeTicket.id,
+                                  feedback: 'confirm_choice',
+                                  responderName: activeTicket.requesterName || '需求方',
+                                  choiceLabel: opt,
+                                })
+                                return `已回流需求方确认选项：${opt}`
+                              }),
+                            }, `模拟需求方点「${opt}」`)),
+                          ),
+                        ),
                       ) : null,
 
-                      // 4. Inline Requester Confirmation Card Composer
+                      // Inline Requester Confirmation Composer
                       activeTicket && showReqConfirmComposer && !activeMeta?.isArchived ? h('div', { className: 'sre-action-box', 'data-tone': 'warn' },
                         h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
-                          h('strong', { style: { fontSize: '12.5px' } },
-                            `📨 向飞书需求方（${activeTicket.requesterName || activeTicket.chatName || '提单人'}）发送交互确认卡片`),
+                          h('strong', { style: { fontSize: '12.5px', display: 'flex', alignItems: 'center', gap: '6px' } },
+                            h(SvgIcon, { name: 'send', size: 13, color: '#fbbf24' }),
+                            `向飞书需求方（${activeTicket.requesterName || activeTicket.chatName || '提单人'}）发送交互确认卡片`),
                           h('button', {
                             type: 'button',
                             className: 'sre-btn',
@@ -2688,39 +2963,32 @@ window.__ModuleLoader__.load({
                             className: 'sre-btn sre-btn-warn',
                             disabled: busy || !currentConfirmQuestion.trim(),
                             onClick: () => void onSendRequesterConfirmation(activeTicket),
-                          }, '📨 立即发送确认卡至飞书'),
+                          }, '立即发送确认卡至飞书 →'),
                         ),
                       ) : null,
 
-                      // 5. STAGE 3 GATE: Solution Plan Confirmation & Execution Card (`plan_ready`)
+                      // Stage 3: Solution Plan Confirmation Card (1:1 Design Board 3)
                       activeTicket && activeTicket.status === 'plan_ready' && activePlan ? h('div', { className: 'sre-action-box' },
                         h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' } },
-                          h('strong', { style: { fontSize: '13px' } }, `🟣 待确认处置方案：${activePlan.summary || '已完成核查'}`),
+                          h('strong', { style: { fontSize: '12.5px', display: 'flex', alignItems: 'center', gap: '6px' } },
+                            h(StatusDot, { tone: 'purple' }),
+                            `待确认处置方案：${activePlan.summary || '已完成核查'}`),
                           h('span', { className: 'sre-badge', 'data-tone': activePlanCommands.length > 0 ? 'warn' : 'ok' },
-                            activePlanCommands.length > 0 ? `含 ${activePlanCommands.length} 项待执行命令` : '纯只读核查结论'),
+                            activePlanCommands.length > 0 ? `含 ${activePlanCommands.length} 项受控命令` : '纯只读核查结论'),
                         ),
 
-                        activeTicket.pendingConfirmation?.status === 'answered' ? h('div', {
-                          style: {
-                            padding: '6px 10px',
-                            borderRadius: '7px',
-                            background: 'color-mix(in srgb, var(--dsw-alias-state-success-primary) 11%, var(--dsw-alias-bg-base))',
-                            fontSize: '12px',
-                          },
-                        }, `✅ 需求方（${activeTicket.pendingConfirmation.answeredBy || '提单人'}）已确认：${activeTicket.pendingConfirmation.answerSummary}`) : null,
-
                         activePlanCommands.length > 0 ? h('div', { style: { display: 'grid', gap: '6px' } },
-                          activePlanCommands.map((c, ci) => h('div', { key: ci, className: 'sre-mini-card', style: { padding: '7px 10px' } },
+                          activePlanCommands.map((c, ci) => h('div', { key: ci, className: 'sre-mini-card', style: { padding: '7px 10px', background: 'var(--dsw-alias-bg-base)' } },
                             h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' } },
-                              h('span', { style: { fontSize: '12px', fontWeight: 600 } }, `${ci + 1}. ${c.reason || '执行步骤'}`),
-                              h('span', { className: 'sre-badge', 'data-tone': c.riskTier === 'L0_READONLY' ? 'ok' : 'warn' }, humanizeRisk(c.riskTier)),
+                              h('span', { className: 'sre-muted', style: { fontSize: '11.5px' } }, `${ci + 1}. ${c.reason || '执行步骤'}`),
+                              h('span', { className: 'sre-badge', 'data-tone': c.riskTier === 'L0_READONLY' || c.riskTier === 'L1_CONTROLLED' ? 'ok' : 'warn' }, humanizeRisk(c.riskTier)),
                             ),
-                            h('pre', { className: 'sre-md-pre' }, c.command),
+                            h('pre', { className: 'sre-md-pre', style: { border: 0, padding: '2px 0 0' } }, c.command),
                             c.rollbackCommand ? h('div', { className: 'sre-muted', style: { fontSize: '11px' } }, `回滚预案：${c.rollbackCommand}`) : null)),
                         ) : null,
 
                         h('div', { className: 'sre-field' },
-                          h('label', null, '完结回执内容（确认执行后将自动引用回复给飞书需求方，支持一键验收或重开）'),
+                          h('label', null, '飞书完结回执草稿（办结后自动引用原消息推送，支持需求方点「✓ 已解决」或「↻ 仍需跟进」一键重开）：'),
                           h('textarea', {
                             className: 'sre-textarea',
                             value: currentReplyDraft,
@@ -2728,65 +2996,45 @@ window.__ModuleLoader__.load({
                           }),
                         ),
 
-                        pendingInductions.length > 0 ? h('div', {
-                          style: {
-                            padding: '7px 10px',
-                            borderRadius: '8px',
-                            background: 'var(--dsw-alias-bg-layer-1)',
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            gap: '8px',
-                            flexWrap: 'wrap',
-                            fontSize: '11.5px',
-                          },
-                        },
-                        h('span', null,
-                          `✨ 办结时将同步把已勾选的 ${checkedPendingInductions.length}/${pendingInductions.length} 项新知识归纳进项目大脑`),
-                        h('button', {
-                          type: 'button',
-                          className: 'sre-btn',
-                          style: { padding: '2px 7px', fontSize: '11px' },
-                          onClick: () => {
-                            setRightColCollapsed(false)
-                            setRightColTab('inductions')
-                          },
-                        }, '查看/勾选归纳项 →')) : null,
+                        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' } },
+                          pendingInductions.length > 0
+                            ? h('span', { style: { fontSize: '11.5px', color: '#c084fc', fontWeight: 600 } },
+                                `✦ 办结时自动将右侧已勾选的 ${checkedPendingInductions.length} 项新知识合入${activeTicketProject ? `《${activeTicketProject.name}》` : '项目'}全景大脑`)
+                            : h('span', null),
+                          h('div', { style: { display: 'flex', gap: '7px', flexWrap: 'wrap' } },
+                            !showReqConfirmComposer ? h('button', {
+                              type: 'button',
+                              className: 'sre-btn',
+                              disabled: busy,
+                              onClick: () => setOpenConfirmComposers({ ...openConfirmComposers, [activeTicket.id]: true }),
+                            }, '再次发确认卡') : null,
 
-                        h('div', { style: { display: 'flex', justifyContent: 'flex-end', gap: '8px', flexWrap: 'wrap' } },
-                          !showReqConfirmComposer ? h('button', {
-                            type: 'button',
-                            className: 'sre-btn',
-                            disabled: busy,
-                            onClick: () => setOpenConfirmComposers({ ...openConfirmComposers, [activeTicket.id]: true }),
-                          }, '📨 先向需求方发确认卡') : null,
+                            activePlanCommands.length > 0 ? h('button', {
+                              type: 'button',
+                              className: 'sre-btn sre-btn-primary',
+                              disabled: busy,
+                              onClick: () => void onConfirmExecuteTicket(activeTicket, { keepInteractive: true }),
+                            }, '⚡ 分步执行继续交互') : null,
 
-                          activePlanCommands.length > 0 ? h('button', {
-                            type: 'button',
-                            className: 'sre-btn sre-btn-primary',
-                            disabled: busy,
-                            onClick: () => void onConfirmExecuteTicket(activeTicket, { keepInteractive: true }),
-                          }, '⚡ 分步执行并继续交互') : null,
-
-                          h('button', {
-                            type: 'button',
-                            className: 'sre-btn sre-btn-success',
-                            disabled: busy,
-                            onClick: () => void onConfirmExecuteTicket(activeTicket, { keepInteractive: false }),
-                          }, activePlanCommands.length > 0 ? '🚀 确认执行并回执办结' : '🚀 确认结论并发送飞书完结卡'),
+                            h('button', {
+                              type: 'button',
+                              className: 'sre-btn sre-btn-success',
+                              disabled: busy,
+                              onClick: () => void onConfirmExecuteTicket(activeTicket, { keepInteractive: false }),
+                            }, activePlanCommands.length > 0 ? '✓ 确认执行并回执办结' : '✓ 确认结论并发送完结卡'),
+                          ),
                         ),
                       ) : null,
 
                       chatSending ? h('div', { className: 'sre-assistant-turn' },
-                        h('span', { className: 'sre-muted' }, `⏳ 虚拟运维工程师「${engineerName}」正在结合项目全景记忆取证与思考…`)) : null,
+                        h('span', { className: 'sre-muted' }, `虚拟运维工程师「${engineerName}」正在结合项目全景记忆取证与思考…`)) : null,
                     ),
               ),
 
-              // Bottom Conversational Composer
               h('div', { className: 'sre-composer' },
                 h('textarea', {
                   placeholder: activeTicket
-                    ? `与「${engineerName}」对话微调方案、补充排查线索，或交代项目新红线（如“记住：/data/archive 不能删”）… (Enter 发送)`
+                    ? `与「${engineerName}」对话微调方案、补充排查命令，或交代新项目红线… (Enter 发送)`
                     : `直接向「${engineerName}」下达排查或巡检任务… (Enter 发送，Shift+Enter 换行)`,
                   value: chatInput,
                   onChange: e => setChatInput(e.target.value),
@@ -2800,317 +3048,321 @@ window.__ModuleLoader__.load({
                 h('button', {
                   type: 'button',
                   className: 'sre-btn sre-btn-primary',
-                  style: { height: '38px', padding: '0 14px' },
+                  style: { height: '38px', padding: '0 15px' },
                   disabled: chatSending || busy || !chatInput.trim(),
                   onClick: () => void sendDialogMessage(),
                 }, chatSending ? '处理中…' : '发送'),
               ),
             ),
 
-            // ── RIGHT COLUMN: Project Brain Context & Live Ticket Knowledge Induction ──
+            // ── RIGHT COLUMN: Pinned Project Mastery & Redlines + Inductions/Memory (1:1 Design Board 3) ──
             !rightColCollapsed ? h('aside', { className: 'sre-col-right', 'aria-label': '项目全景记忆与本单知识归纳' },
               h('div', { className: 'sre-right-head' },
-                h('div', { className: 'sre-seg-tabs', style: { width: '100%', justifyContent: 'space-between' } },
+                h('div', { className: 'sre-seg-tabs', style: { width: '100%', display: 'grid', gridTemplateColumns: '1fr 1fr' } },
                   h('button', {
                     type: 'button',
                     className: 'sre-seg-tab',
-                    style: { flex: 1, justifyContent: 'center' },
+                    style: { justifyContent: 'center' },
                     'aria-selected': String(rightColTab === 'context'),
                     onClick: () => setRightColTab('context'),
-                  }, '🧠 项目全景记忆'),
+                  }, h(SvgIcon, { name: 'brain', size: 12, color: '#c084fc' }), '项目全景记忆'),
                   h('button', {
                     type: 'button',
                     className: 'sre-seg-tab',
-                    style: { flex: 1, justifyContent: 'center' },
+                    style: { justifyContent: 'center' },
                     'aria-selected': String(rightColTab === 'inductions'),
                     onClick: () => setRightColTab('inductions'),
-                  }, `✨ 本单归纳 (${pendingInductions.length})`),
+                  }, `✦ 本单归纳 (${pendingInductions.length})`),
                 ),
               ),
 
-              rightColTab === 'context'
-                ? h('div', { className: 'sre-right-body' },
-                    activeTicketProject
-                      ? h(React.Fragment, null,
-                          // Project Mastery & Live Node Health Card
-                          h('div', { className: 'sre-mini-card' },
-                            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' } },
-                              h('strong', { style: { fontSize: '12.5px' } }, `📦 ${activeTicketProject.name}`),
-                              h('span', { className: 'sre-badge', 'data-tone': activeTicketProject.mastery?.score >= 65 ? 'ok' : 'info' },
-                                `熟悉度 ${activeTicketProject.mastery?.score || 0}%`),
+              h('div', { className: 'sre-right-body' },
+                // Always-Pinned Top Project Summary & Redlines Box (exact Design Board 3 ergonomics!)
+                activeTicketProject
+                  ? h(React.Fragment, null,
+                      h('div', { className: 'sre-mini-card' },
+                        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' } },
+                          h('strong', { style: { fontSize: '12.5px', display: 'flex', alignItems: 'center', gap: '6px' } },
+                            h(SvgIcon, { name: 'box', size: 13, color: '#7cb0ff' }),
+                            activeTicketProject.name),
+                          h('span', { className: 'sre-badge', 'data-tone': activeTicketProject.mastery?.score >= 65 ? 'ok' : 'info' },
+                            `熟悉度 ${activeTicketProject.mastery?.score || 0}%`),
+                        ),
+                        h('div', { className: 'sre-progress-track' },
+                          h('span', { className: 'sre-progress-fill', style: { width: `${Math.max(5, activeTicketProject.mastery?.score || 0)}%` } })),
+                        boundSandbox
+                          ? h('div', {
+                              style: {
+                                marginTop: '2px',
+                                padding: '4px 8px',
+                                borderRadius: '6px',
+                                background: 'var(--dsw-alias-bg-base)',
+                                fontSize: '11px',
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                              },
+                            },
+                            h('span', { style: { display: 'flex', alignItems: 'center', gap: '5px' } },
+                              h(StatusDot, { tone: boundSandbox.online ? 'ok' : 'err' }),
+                              boundSandbox.name.slice(0, 14)),
+                            boundSandbox.online
+                              ? h('span', { className: 'sre-mono sre-muted' },
+                                  `CPU ${sbMetrics['cpu.load_pct'] ?? 0}% · 存 ${sbMetrics['mem.used_pct'] ?? 0}% · 盘 ${sbMetrics['disk.root_used_pct'] ?? 0}%`)
+                              : h('span', { className: 'sre-muted' }, '离线'))
+                          : null,
+                      ),
+
+                      (activeTicketProject.redlines || []).length > 0 ? h('div', { className: 'sre-redline-box' },
+                        h('strong', { style: { fontSize: '11.5px', color: '#f87171', display: 'flex', alignItems: 'center', gap: '5px' } },
+                          h(SvgIcon, { name: 'ban', size: 12, color: '#f87171' }),
+                          `本项目必守红线 (${activeTicketProject.redlines.length})`),
+                        activeTicketProject.redlines.slice(0, 4).map(r => h('div', { key: r.id, style: { fontSize: '11.5px', lineHeight: 1.45 } },
+                          `• ${r.ruleText}`)),
+                      ) : null,
+                    )
+                  : h('div', { className: 'sre-mini-card', style: { textAlign: 'center', padding: '14px 10px' } },
+                      h('div', { style: { fontSize: '12.5px', fontWeight: 600 } }, '尚未关联具体运维项目'),
+                      h('button', {
+                        type: 'button',
+                        className: 'sre-btn sre-btn-primary',
+                        onClick: startNewProjectOnboarding,
+                      }, '+ 引导创建目标运维项目')),
+
+                rightColTab === 'inductions'
+                  ? h(React.Fragment, null,
+                      h('div', { style: { fontSize: '11.5px', fontWeight: 700, color: '#c084fc', marginTop: '2px' } },
+                        '✦ 本单排障实时捕获的新项目知识：'),
+
+                      !activeTicket
+                        ? h('div', { className: 'sre-mini-card' }, h('span', { className: 'sre-muted' }, '请先选择工单以查看或添加本单知识归纳。'))
+                        : h(React.Fragment, null,
+                            (activeTicket.inductions || []).length === 0
+                              ? h('div', { className: 'sre-mini-card' },
+                                  h('span', { className: 'sre-muted' }, '本单暂未产生待合入归纳项；可在对话中让虚拟工程师归纳，或在下方顺手记录。'))
+                              : (activeTicket.inductions || []).map((ind) => {
+                                  const isPending = ind.status === 'pending'
+                                  const checked = isPending && !uncheckedInductionIds[ind.id]
+                                  return h('div', { key: ind.id, className: 'sre-ind-card' },
+                                    h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' } },
+                                      h('label', { style: { display: 'flex', alignItems: 'center', gap: '6px', cursor: isPending ? 'pointer' : 'default' } },
+                                        isPending ? h('input', {
+                                          type: 'checkbox',
+                                          checked,
+                                          onChange: e => setUncheckedInductionIds({
+                                            ...uncheckedInductionIds,
+                                            [ind.id]: !e.target.checked,
+                                          }),
+                                        }) : h(CheckBadge),
+                                        h('span', { className: 'sre-badge', 'data-tone': ind.kind === 'sop' ? 'ok' : 'info' },
+                                          humanizeInductionKind(ind.kind)),
+                                      ),
+                                      h('span', { className: 'sre-badge', 'data-tone': ind.status === 'applied' ? 'ok' : 'warn' },
+                                        ind.status === 'applied' ? '✓ 已入库' : (ind.status === 'dismissed' ? '已忽略' : '待合入')),
+                                    ),
+                                    h('strong', { style: { fontSize: '12px' } }, ind.title),
+                                    ind.summary ? h('div', { className: 'sre-muted', style: { fontSize: '11px' } }, ind.summary) : null,
+                                    ind.conflictHint ? h('div', { style: { fontSize: '11px', color: '#fbbf24' } },
+                                      `变更提示：${ind.conflictHint}`) : null,
+                                    isPending ? h('div', { style: { display: 'flex', justifyContent: 'flex-end', gap: '5px' } },
+                                      h('button', {
+                                        type: 'button',
+                                        className: 'sre-btn',
+                                        style: { padding: '1px 7px', fontSize: '10.5px' },
+                                        disabled: busy,
+                                        onClick: () => handleAction('忽略归纳项', async () => {
+                                          await callRpc('ticket-induction-dismiss', { inductionId: ind.id })
+                                          return '已忽略该归纳项'
+                                        }),
+                                      }, '忽略'),
+                                      h('button', {
+                                        type: 'button',
+                                        className: 'sre-btn sre-btn-primary',
+                                        style: { padding: '1px 7px', fontSize: '10.5px' },
+                                        disabled: busy,
+                                        onClick: () => handleAction('合入项目大脑', async () => {
+                                          await callRpc('ticket-induction-apply', {
+                                            ticketId: activeTicket.id,
+                                            inductionIds: [ind.id],
+                                            projectId: activeTicket.projectId || activeTicketProject?.id || '',
+                                          })
+                                          return `已将「${ind.title}」合入项目记忆库`
+                                        }),
+                                      }, '合入')) : null)
+                                }),
+
+                            pendingInductions.length > 0 ? h('button', {
+                              type: 'button',
+                              className: 'sre-btn sre-btn-success',
+                              style: { width: '100%', padding: '7px' },
+                              disabled: busy || checkedPendingInductions.length === 0,
+                              onClick: () => handleAction('合入已勾选项目知识归纳', async () => {
+                                const r = await callRpc('ticket-induction-apply', {
+                                  ticketId: activeTicket.id,
+                                  inductionIds: checkedPendingInductions.map(i => i.id),
+                                  projectId: activeTicket.projectId || activeTicketProject?.id || '',
+                                })
+                                return `已将 ${r.appliedCount} 项实战知识正式合入项目全景大脑！`
+                              }),
+                            }, `✦ 立即合入已勾选 (${checkedPendingInductions.length}) 项至项目全景大脑`) : null,
+
+                            h('details', { className: 'sre-mini-card', style: { fontSize: '11.5px' } },
+                              h('summary', { style: { cursor: 'pointer', fontWeight: 600 } }, '+ 顺手记一条本单发现的项目知识'),
+                              h('div', { style: { display: 'grid', gap: '6px', marginTop: '7px' } },
+                                h('select', {
+                                  className: 'sre-select',
+                                  value: manualInductionForm.kind,
+                                  onChange: e => setManualInductionForm({ ...manualInductionForm, kind: e.target.value }),
+                                },
+                                h('option', { value: 'redline' }, '运维红线 / 操作禁忌'),
+                                h('option', { value: 'asset' }, '服务 / 域名 / 目录资产'),
+                                h('option', { value: 'dossier_note' }, '业务架构补充说明')),
+                                h('input', {
+                                  className: 'sre-input',
+                                  placeholder: manualInductionForm.kind === 'asset' ? '资产名（如 /data/logs 或 订单网关）' : '简明标题',
+                                  value: manualInductionForm.title,
+                                  onChange: e => setManualInductionForm({ ...manualInductionForm, title: e.target.value }),
+                                }),
+                                h('input', {
+                                  className: 'sre-input',
+                                  placeholder: '具体内容 / 路径 / 红线条文…',
+                                  value: manualInductionForm.summary,
+                                  onChange: e => setManualInductionForm({ ...manualInductionForm, summary: e.target.value }),
+                                }),
+                                h('button', {
+                                  type: 'button',
+                                  className: 'sre-btn sre-btn-primary',
+                                  disabled: busy || !manualInductionForm.title.trim(),
+                                  onClick: () => handleAction('添加本单归纳项', async () => {
+                                    const k = manualInductionForm.kind
+                                    const title = manualInductionForm.title.trim()
+                                    const summary = manualInductionForm.summary.trim() || title
+                                    await callRpc('ticket-induction-stage', {
+                                      ticketId: activeTicket.id,
+                                      projectId: activeTicket.projectId || activeTicketProject?.id || '',
+                                      kind: k,
+                                      title,
+                                      summary,
+                                      payload: k === 'asset'
+                                        ? { assetKind: title.startsWith('/') ? 'path' : 'service', name: title, value: summary }
+                                        : (k === 'redline' ? { ruleText: summary } : { content: summary }),
+                                    })
+                                    setManualInductionForm({ ...manualInductionForm, title: '', summary: '' })
+                                    return '已加入本单待合入归纳清单'
+                                  }),
+                                }, '+ 加入本单归纳'),
+                              ),
                             ),
-                            h('div', { className: 'sre-progress-track' },
-                              h('span', { className: 'sre-progress-fill', style: { width: `${Math.max(5, activeTicketProject.mastery?.score || 0)}%` } })),
-                            activeTicketProject.description
-                              ? h('div', { className: 'sre-muted', style: { fontSize: '11.5px' } }, activeTicketProject.description)
-                              : null,
-                            boundSandbox
-                              ? h('div', {
-                                  style: {
-                                    marginTop: '3px',
-                                    padding: '4px 7px',
-                                    borderRadius: '6px',
-                                    background: 'var(--dsw-alias-bg-layer-1)',
-                                    fontSize: '11px',
-                                    display: 'flex',
-                                    justifyContent: 'space-between',
-                                    alignItems: 'center',
-                                  },
-                                },
-                                h('span', null, `${boundSandbox.online ? '🟢' : '🔴'} ${boundSandbox.name.slice(0, 14)}`),
-                                boundSandbox.online
-                                  ? h('span', { className: 'sre-mono sre-muted' },
-                                      `CPU ${sbMetrics['cpu.load_pct'] ?? 0}% · 存 ${sbMetrics['mem.used_pct'] ?? 0}% · 盘 ${sbMetrics['disk.root_used_pct'] ?? 0}%`)
-                                  : h('span', { className: 'sre-muted' }, '离线'))
-                              : null,
                           ),
 
-                          // Operational Redlines
-                          (activeTicketProject.redlines || []).length > 0 ? h('div', { className: 'sre-redline-box' },
-                            h('strong', { style: { fontSize: '11.5px', color: 'var(--dsw-alias-state-error-primary)' } },
-                              `🚫 项目运维红线 (${activeTicketProject.redlines.length})`),
-                            activeTicketProject.redlines.slice(0, 5).map(r => h('div', { key: r.id, style: { fontSize: '11.5px', lineHeight: 1.45 } },
-                              `• ${r.ruleText}`)),
-                          ) : null,
-
-                          // Matched / Available Project SOPs
-                          h('div', { className: 'sre-mini-card' },
-                            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
-                              h('strong', { style: { fontSize: '12px' } }, '⚡ 推荐项目 SOP'),
-                              h('button', {
-                                type: 'button',
-                                className: 'sre-btn',
-                                style: { padding: '1px 6px', fontSize: '10.5px' },
-                                onClick: () => {
-                                  setActiveBrainProjectId(activeTicketProject.id)
-                                  setActiveTab('projects')
-                                },
-                              }, '管理全景库'),
-                            ),
-                            displaySops.length === 0
-                              ? h('div', { className: 'sre-muted' }, '暂无专属 SOP，工单处置后将自动提炼沉淀。')
-                              : displaySops.map(sop => h('div', {
-                                  key: sop.id,
-                                  style: {
-                                    padding: '6px 8px',
-                                    borderRadius: '7px',
-                                    background: 'var(--dsw-alias-bg-layer-1)',
-                                    display: 'grid',
-                                    gap: '4px',
-                                  },
-                                },
-                                h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '4px' } },
-                                  h('strong', { style: { fontSize: '11.5px' } }, sop.title),
-                                  h('button', {
-                                    type: 'button',
-                                    className: 'sre-btn sre-btn-primary',
-                                    style: { padding: '1px 6px', fontSize: '10.5px' },
-                                    disabled: busy || chatSending,
-                                    onClick: () => void sendDialogMessage(`请参考项目 SOP《${sop.title}》进行排查与方案设计（参考命令：${[...(sop.diagnosticCommands || []), ...(sop.remediationCommands || [])].join(' ; ')}）`),
-                                  }, '套用'),
-                                ),
-                                sop.notes ? h('div', { className: 'sre-muted', style: { fontSize: '11px' } }, sop.notes.slice(0, 80)) : null)),
-                          ),
-
-                          // Key Topology Assets
-                          h('div', { className: 'sre-mini-card' },
-                            h('strong', { style: { fontSize: '12px' } },
-                              `🗺️ 关键拓扑与路径 (${(activeTicketProject.assets || []).length})`),
-                            (activeTicketProject.assets || []).length === 0
-                              ? h('div', { className: 'sre-muted' }, '尚未导入拓扑资产，可点击上机摸底或导入文档。')
-                              : (activeTicketProject.assets || []).slice(0, 10).map(a => h('div', {
-                                  key: a.id,
-                                  style: { fontSize: '11.5px', borderBottom: '0.5px solid var(--dsw-alias-border-l1)', paddingBottom: '4px' },
-                                },
-                                h('span', { className: 'sre-badge', style: { marginInlineEnd: '5px' } }, a.kind),
-                                h('strong', null, `${a.name}: `),
-                                h('span', { className: 'sre-muted' }, String(a.value).slice(0, 68)))),
-                          ),
-
-                          // Active Knowledge Blind Spots
-                          (activeTicketProject.mastery?.blindSpots || []).length > 0 ? h('div', { className: 'sre-mini-card' },
-                            h('strong', { style: { fontSize: '11.5px' } }, `❓ 「${engineerName}」待补齐的认知盲区`),
-                            activeTicketProject.mastery.blindSpots.slice(0, 3).map((b, bi) => h('div', {
-                              key: bi,
-                              className: 'sre-muted',
-                              style: { fontSize: '11px' },
-                            }, `• ${b}`)),
-                          ) : null,
-                        )
-                      : h('div', { className: 'sre-mini-card', style: { textAlign: 'center', padding: '18px 12px' } },
-                          h('div', { style: { fontSize: '13px', fontWeight: 600 } }, '尚未关联具体运维项目'),
-                          h('div', { className: 'sre-muted' }, '创建并绑定项目后，「灵枢」将在此实时展示项目架构、红线、推荐 SOP 与资产拓扑。'),
+                      // Pinned Bottom Matched SOP Card (exact Design Board 3 layout!)
+                      displaySops.length > 0 ? h('div', { className: 'sre-mini-card', style: { marginTop: 'auto' } },
+                        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' } },
+                          h('strong', { style: { fontSize: '11.5px' } }, '⚡ 已匹配项目 SOP'),
                           h('button', {
                             type: 'button',
                             className: 'sre-btn sre-btn-primary',
-                            onClick: startNewProjectOnboarding,
-                          }, '+ 引导创建目标运维项目')),
-                  )
-                : h('div', { className: 'sre-right-body' },
-                    h('div', { className: 'sre-muted', style: { lineHeight: 1.5 } },
-                      `工单处理中，「${engineerName}」自动捕获的新拓扑、路径、SOP 与操作红线会列在此处；办结工单时默认合入项目全景大脑。`),
-
-                    !activeTicket
-                      ? h('div', { className: 'sre-mini-card' }, h('span', { className: 'sre-muted' }, '请先在左侧选择一张工单以查看或添加本单知识归纳。'))
-                      : h(React.Fragment, null,
-                          pendingInductions.length > 0 ? h('button', {
-                            type: 'button',
-                            className: 'sre-btn sre-btn-success',
-                            disabled: busy || checkedPendingInductions.length === 0,
-                            onClick: () => handleAction('合入已勾选项目知识归纳', async () => {
-                              const r = await callRpc('ticket-induction-apply', {
-                                ticketId: activeTicket.id,
-                                inductionIds: checkedPendingInductions.map(i => i.id),
-                                projectId: activeTicket.projectId || activeTicketProject?.id || '',
-                              })
-                              return `已将 ${r.appliedCount} 项实战知识正式合入项目全景大脑！`
-                            }),
-                          }, `🧠 立即合入已勾选 (${checkedPendingInductions.length}) 项至项目记忆`) : null,
-
-                          (activeTicket.inductions || []).length === 0
-                            ? h('div', { className: 'sre-mini-card' },
-                                h('span', { className: 'sre-muted' }, '本单暂未产生待合入归纳项；可在排障对话中让虚拟工程师归纳，或在下方手动添加。'))
-                            : (activeTicket.inductions || []).map((ind) => {
-                                const isPending = ind.status === 'pending'
-                                const checked = isPending && !uncheckedInductionIds[ind.id]
-                                return h('div', { key: ind.id, className: 'sre-mini-card' },
-                                  h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' } },
-                                    h('label', { style: { display: 'flex', alignItems: 'center', gap: '6px', cursor: isPending ? 'pointer' : 'default' } },
-                                      isPending ? h('input', {
-                                        type: 'checkbox',
-                                        checked,
-                                        onChange: e => setUncheckedInductionIds({
-                                          ...uncheckedInductionIds,
-                                          [ind.id]: !e.target.checked,
-                                        }),
-                                      }) : null,
-                                      h('span', { className: 'sre-badge', 'data-tone': 'info' }, humanizeInductionKind(ind.kind)),
-                                    ),
-                                    h('span', { className: 'sre-badge', 'data-tone': ind.status === 'applied' ? 'ok' : undefined },
-                                      ind.status === 'applied' ? '✅ 已入库' : (ind.status === 'dismissed' ? '已忽略' : '待合入')),
-                                  ),
-                                  h('strong', { style: { fontSize: '12px' } }, ind.title),
-                                  ind.summary ? h('div', { className: 'sre-muted', style: { fontSize: '11.5px' } }, ind.summary) : null,
-                                  ind.conflictHint ? h('div', { style: { fontSize: '11px', color: 'var(--dsw-alias-state-warn-primary)' } },
-                                    `⚠️ 变更提示：${ind.conflictHint}`) : null,
-                                  isPending ? h('div', { style: { display: 'flex', justifyContent: 'flex-end', gap: '5px' } },
-                                    h('button', {
-                                      type: 'button',
-                                      className: 'sre-btn',
-                                      style: { padding: '1px 7px', fontSize: '10.5px' },
-                                      disabled: busy,
-                                      onClick: () => handleAction('忽略归纳项', async () => {
-                                        await callRpc('ticket-induction-dismiss', { inductionId: ind.id })
-                                        return '已忽略该归纳项'
-                                      }),
-                                    }, '忽略'),
-                                    h('button', {
-                                      type: 'button',
-                                      className: 'sre-btn sre-btn-primary',
-                                      style: { padding: '1px 7px', fontSize: '10.5px' },
-                                      disabled: busy,
-                                      onClick: () => handleAction('合入项目大脑', async () => {
-                                        await callRpc('ticket-induction-apply', {
-                                          ticketId: activeTicket.id,
-                                          inductionIds: [ind.id],
-                                          projectId: activeTicket.projectId || activeTicketProject?.id || '',
-                                        })
-                                        return `已将「${ind.title}」合入项目记忆库`
-                                      }),
-                                    }, '立即合入')) : null)
-                              }),
-
-                          // Quick Manual Induction Adder
-                          h('div', { className: 'sre-mini-card', style: { marginTop: '4px' } },
-                            h('strong', { style: { fontSize: '11.5px' } }, '+ 顺手记一条本单发现的项目知识'),
-                            h('select', {
-                              className: 'sre-select',
-                              value: manualInductionForm.kind,
-                              onChange: e => setManualInductionForm({ ...manualInductionForm, kind: e.target.value }),
-                            },
-                            h('option', { value: 'redline' }, '🚫 运维红线 / 操作禁忌'),
-                            h('option', { value: 'asset' }, '🗺️ 服务 / 域名 / 目录资产'),
-                            h('option', { value: 'dossier_note' }, '📖 业务架构补充说明')),
-                            h('input', {
-                              className: 'sre-input',
-                              placeholder: manualInductionForm.kind === 'asset' ? '资产名（如 /data/logs 或 订单网关）' : '简明标题',
-                              value: manualInductionForm.title,
-                              onChange: e => setManualInductionForm({ ...manualInductionForm, title: e.target.value }),
-                            }),
-                            h('input', {
-                              className: 'sre-input',
-                              placeholder: '具体内容 / 路径 / 红线条文…',
-                              value: manualInductionForm.summary,
-                              onChange: e => setManualInductionForm({ ...manualInductionForm, summary: e.target.value }),
-                            }),
-                            h('button', {
-                              type: 'button',
-                              className: 'sre-btn',
-                              disabled: busy || !manualInductionForm.title.trim(),
-                              onClick: () => handleAction('添加本单归纳项', async () => {
-                                const k = manualInductionForm.kind
-                                const title = manualInductionForm.title.trim()
-                                const summary = manualInductionForm.summary.trim() || title
-                                await callRpc('ticket-induction-stage', {
-                                  ticketId: activeTicket.id,
-                                  projectId: activeTicket.projectId || activeTicketProject?.id || '',
-                                  kind: k,
-                                  title,
-                                  summary,
-                                  payload: k === 'asset'
-                                    ? { assetKind: title.startsWith('/') ? 'path' : 'service', name: title, value: summary }
-                                    : (k === 'redline' ? { ruleText: summary } : { content: summary }),
-                                })
-                                setManualInductionForm({ ...manualInductionForm, title: '', summary: '' })
-                                return '已加入本单待合入归纳清单'
-                              }),
-                            }, '+ 加入本单归纳'),
-                          ),
+                            style: { padding: '1px 8px', fontSize: '10.5px' },
+                            disabled: busy || chatSending,
+                            onClick: () => void sendDialogMessage(`请参考项目 SOP《${displaySops[0].title}》进行排查与方案设计（参考命令：${[...(displaySops[0].diagnosticCommands || []), ...(displaySops[0].remediationCommands || [])].join(' ; ')}）`),
+                          }, '一键套用'),
                         ),
-                  ),
+                        h('div', { className: 'sre-muted', style: { fontSize: '11px' } }, `《${displaySops[0].title}》`)) : null,
+                    )
+                  : h(React.Fragment, null,
+                      h('div', { className: 'sre-mini-card' },
+                        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
+                          h('strong', { style: { fontSize: '12px' } }, '⚡ 项目标准 SOP 库'),
+                          activeTicketProject ? h('button', {
+                            type: 'button',
+                            className: 'sre-btn',
+                            style: { padding: '1px 7px', fontSize: '10.5px' },
+                            onClick: () => {
+                              setActiveBrainProjectId(activeTicketProject.id)
+                              setActiveTab('projects')
+                            },
+                          }, '管理全景库') : null,
+                        ),
+                        displaySops.length === 0
+                          ? h('div', { className: 'sre-muted' }, '暂无专属 SOP，工单处置后将自动提炼沉淀。')
+                          : displaySops.map(sop => h('div', {
+                              key: sop.id,
+                              style: {
+                                padding: '6px 8px',
+                                borderRadius: '7px',
+                                background: 'var(--dsw-alias-bg-base)',
+                                display: 'grid',
+                                gap: '4px',
+                              },
+                            },
+                            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '4px' } },
+                              h('strong', { style: { fontSize: '11.5px' } }, sop.title),
+                              h('button', {
+                                type: 'button',
+                                className: 'sre-btn sre-btn-primary',
+                                style: { padding: '1px 6px', fontSize: '10.5px' },
+                                disabled: busy || chatSending,
+                                onClick: () => void sendDialogMessage(`请参考项目 SOP《${sop.title}》进行排查与方案设计（参考命令：${[...(sop.diagnosticCommands || []), ...(sop.remediationCommands || [])].join(' ; ')}）`),
+                              }, '一键套用'),
+                            ),
+                            sop.notes ? h('div', { className: 'sre-muted', style: { fontSize: '11px' } }, sop.notes.slice(0, 80)) : null)),
+                      ),
+
+                      activeTicketProject ? h('div', { className: 'sre-mini-card' },
+                        h('strong', { style: { fontSize: '12px' } }, `关键拓扑与路径 (${(activeTicketProject.assets || []).length})`),
+                        (activeTicketProject.assets || []).length === 0
+                          ? h('div', { className: 'sre-muted' }, '尚未导入拓扑资产，可点击上机摸底或导入文档。')
+                          : (activeTicketProject.assets || []).slice(0, 10).map(a => h('div', {
+                              key: a.id,
+                              style: { fontSize: '11.5px', borderBottom: '1px solid var(--dsw-alias-border-l1)', paddingBottom: '4px' },
+                            },
+                            h('span', { className: 'sre-badge', style: { marginInlineEnd: '5px' } }, a.kind),
+                            h('strong', null, `${a.name}: `),
+                            h('span', { className: 'sre-muted' }, String(a.value).slice(0, 68)))),
+                      ) : null,
+
+                      (activeTicketProject?.mastery?.blindSpots || []).length > 0 ? h('div', { className: 'sre-mini-card' },
+                        h('strong', { style: { fontSize: '11.5px' } }, `「${engineerName}」待补齐的认知盲区`),
+                        activeTicketProject.mastery.blindSpots.slice(0, 3).map((b, bi) => h('div', {
+                          key: bi,
+                          className: 'sre-muted',
+                          style: { fontSize: '11px' },
+                        }, `• ${b}`)),
+                      ) : null,
+                    ),
+              ),
             ) : null,
           )
         }
 
-        // ── VIEW 2: Holistic Project Brain Center ("它了解项目的一切") ──
+        // ── DESIGN BOARD 4: Holistic 8-Dimension Project Brain × 7x24 Patrols × Bidirectional Feishu Cards ──
         const renderProjectsTab = () => {
           const curProj = projectsById[activeBrainProjectId] || projects[0] || null
+          const projTickets = curProj
+            ? allVisibleTickets.filter(tk => tk.projectId === curProj.id)
+            : allVisibleTickets
+          const sampleTicket = projTickets[0] || activeTicket || null
 
           return h('div', { className: 'sre-scroll-page' },
             h('div', { className: 'sre-page-inner' },
-              // Top Project Switcher & Onboarding Action Bar
+              // Top Project Switcher Bar
               h('div', { className: 'sre-panel', style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' } },
                 h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
-                  h('strong', { style: { fontSize: '13.5px' } }, `🧠 「${engineerName}」的项目全景大脑`),
+                  h(SvgIcon, { name: 'brain', size: 15, color: '#c084fc' }),
+                  h('strong', { style: { fontSize: '13.5px' } }, `「${engineerName}」的项目全景大脑`),
                   projects.map(p => h('button', {
                     key: p.id,
                     type: 'button',
                     className: 'sre-filter-pill',
                     'data-active': String(curProj?.id === p.id),
                     onClick: () => setActiveBrainProjectId(p.id),
-                  }, `📦 ${p.name} (${p.mastery?.score || 0}%)`)),
+                  }, `${p.name} (${p.mastery?.score || 0}%)`)),
                 ),
-                h('div', { style: { display: 'flex', gap: '7px', flexWrap: 'wrap' } },
-                  curProj ? h('button', {
-                    type: 'button',
-                    className: 'sre-btn sre-btn-success',
-                    disabled: busy,
-                    onClick: () => handleAction(`对项目「${curProj.name}」执行上机只读摸底`, async () => {
-                      const r = await callRpc('project-auto-scan', { projectId: curProj.id })
-                      return `摸底完成：识别 ${r.discoveredAssetsCount} 项资产，熟悉度 ${r.mastery?.score || 0}%`
-                    }),
-                  }, '🔍 上机只读自动摸底') : null,
-                  curProj ? h('button', {
-                    type: 'button',
-                    className: 'sre-btn sre-btn-primary',
-                    onClick: () => setShowImportModal(true),
-                  }, '📥 导入文档 / 扫描本地目录') : null,
-                  h('button', {
-                    type: 'button',
-                    className: 'sre-btn sre-btn-primary',
-                    onClick: startNewProjectOnboarding,
-                  }, '+ 引导接入新项目'),
-                ),
+                h('button', {
+                  type: 'button',
+                  className: 'sre-btn sre-btn-primary',
+                  onClick: startNewProjectOnboarding,
+                }, '+ 引导接入新项目'),
               ),
 
               !curProj
@@ -3118,31 +3370,229 @@ window.__ModuleLoader__.load({
                     h('p', null, '当前尚未创建任何目标运维项目。'),
                     h('button', { type: 'button', className: 'sre-btn sre-btn-primary', onClick: startNewProjectOnboarding }, '启动虚拟工程师引导建档'))
                 : h(React.Fragment, null,
-                    // 8-Dimension Mastery Overview Card
-                    h('div', { className: 'sre-panel', style: { display: 'grid', gap: '10px' } },
-                      h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' } },
-                        h('div', null,
-                          h('h3', { className: 'sre-panel-title', style: { fontSize: '15px' } },
-                            `📦 ${curProj.name}`,
-                            h('span', { className: 'sre-badge', 'data-tone': 'info' }, curProj.env),
-                            h('span', { className: 'sre-badge', 'data-tone': curProj.mastery?.score >= 65 ? 'ok' : 'warn' },
-                              `项目熟悉度 ${curProj.mastery?.score || 0}% · ${curProj.mastery?.masteryStage || ''}`),
+                    // Hero 2-Column Split matching Design Board 4!
+                    h('div', { className: 'sre-brain-split' },
+                      // Left: 8-Dimension Mastery + 7x24 Continuous Patrol Flywheel
+                      h('div', { style: { display: 'grid', gap: '14px' } },
+                        h('div', { className: 'sre-panel', style: { display: 'grid', gap: '10px' } },
+                          h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' } },
+                            h('div', null,
+                              h('h3', { className: 'sre-panel-title', style: { fontSize: '14.5px' } },
+                                h(SvgIcon, { name: 'box', size: 15, color: '#7cb0ff' }),
+                                `${curProj.name} — 八维全景大脑 (它了解项目的一切)`),
+                              h('div', { className: 'sre-muted sre-mono', style: { marginTop: '2px', fontSize: '11px' } },
+                                `独立档案目录：${curProj.workspaceDir || data?.opsWorkspaceDir || ''}/OPS.md`),
+                            ),
+                            h('div', { style: { display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' } },
+                              h('span', { className: 'sre-badge', 'data-tone': curProj.mastery?.score >= 65 ? 'ok' : 'warn' },
+                                `熟悉度 ${curProj.mastery?.score || 0}% · ${curProj.mastery?.masteryStage || ''}`),
+                              h('button', {
+                                type: 'button',
+                                className: 'sre-btn sre-btn-success',
+                                disabled: busy,
+                                onClick: () => handleAction(`对项目「${curProj.name}」执行上机只读摸底`, async () => {
+                                  const r = await callRpc('project-auto-scan', { projectId: curProj.id })
+                                  return `摸底完成：识别 ${r.discoveredAssetsCount} 项资产，熟悉度 ${r.mastery?.score || 0}%`
+                                }),
+                              }, h(SvgIcon, { name: 'search', size: 12 }), '上机摸底'),
+                              h('button', {
+                                type: 'button',
+                                className: 'sre-btn btn-primary sre-btn-primary',
+                                onClick: () => setShowImportModal(true),
+                              }, h(SvgIcon, { name: 'folder', size: 12, color: '#fbbf24' }), '导入文档'),
+                            ),
                           ),
-                          h('div', { className: 'sre-muted', style: { marginTop: '3px' } },
-                            `负责人：${curProj.owner || '未填'} · 独立档案目录：${curProj.workspaceDir || data?.opsWorkspaceDir || ''} · 关联飞书会话 ${(curProj.feishuTargetKeys || []).length} 个`),
+                          h('div', { className: 'sre-progress-track' },
+                            h('span', { className: 'sre-progress-fill', style: { width: `${Math.max(4, curProj.mastery?.score || 0)}%` } })),
+
+                          h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px' } },
+                            (curProj.mastery?.dimensions || []).map((dim, di) => h('div', { key: dim.key, className: 'sre-mini-card', style: { padding: '8px 10px' } },
+                              h('div', { style: { fontSize: '12px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' } },
+                                dim.ready ? h(CheckBadge) : (dim.partial ? h(StatusDot, { tone: 'warn' }) : h('span', null, '○')),
+                                `${di + 1}. ${dim.label}`),
+                              h('div', {
+                                className: 'sre-muted',
+                                style: {
+                                  fontSize: '11px',
+                                  color: dim.key === 'redlines' && dim.ready ? '#f87171' : (dim.key === 'patrols' && dim.ready ? '#4ade80' : undefined),
+                                },
+                              }, dim.detail)))),
+                        ),
+
+                        // Project 7x24 Continuous Patrol Flywheel Card
+                        h('div', { className: 'sre-panel', style: { display: 'grid', gap: '9px' } },
+                          h('div', { className: 'sre-panel-head', style: { marginBottom: 0 } },
+                            h('h3', { className: 'sre-panel-title' },
+                              h(SvgIcon, { name: 'shield', size: 14, color: '#4ade80' }),
+                              `7×24 持续运维巡检守护飞轮 (工单一键转巡检 · 异常防抖建单)`),
+                            h('button', {
+                              type: 'button',
+                              className: 'sre-btn sre-btn-success',
+                              disabled: busy,
+                              onClick: () => handleAction(`执行项目「${curProj.name}」持续巡检`, async () => {
+                                const r = await callRpc('run-patrol', { projectId: curProj.id })
+                                return r.healthy
+                                  ? `巡检通过：全部 ${r.checkedPatrols || 0} 项守护健康`
+                                  : `发现 ${r.breaches?.length || 0} 项越界，已同步关联工单`
+                              }),
+                            }, '▶ 立即执行全部巡检'),
+                          ),
+                          (curProj.patrols || []).length === 0
+                            ? h('div', { className: 'sre-muted' }, '点击上方「上机摸底」或在工单页点击「转巡检」即可自动生成本项目 7×24 守护规则。')
+                            : (curProj.patrols || []).map((pt) => {
+                                const stTone = pt.lastStatus === 'critical' ? 'err' : (pt.lastStatus === 'warning' ? 'warn' : 'ok')
+                                return h('div', {
+                                  key: pt.id,
+                                  className: 'sre-mini-card',
+                                  style: {
+                                    display: 'flex',
+                                    justifyContent: 'space-between',
+                                    alignItems: 'center',
+                                    gap: '10px',
+                                    borderColor: pt.activeTicketId ? 'rgba(245, 158, 11, 0.45)' : undefined,
+                                  },
+                                },
+                                h('div', { style: { minWidth: 0 } },
+                                  h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' } },
+                                    h(SvgIcon, { name: pt.kind === 'http_url' ? 'globe' : 'server', size: 13, color: '#38bdf8' }),
+                                    h('strong', { style: { fontSize: '12.5px' } }, pt.name),
+                                    h('span', { className: 'sre-badge', 'data-tone': pt.kind === 'http_url' ? 'info' : undefined }, pt.kind),
+                                    pt.activeTicketId
+                                      ? h('span', { className: 'sre-badge', 'data-tone': 'warn' }, `已关联活跃工单 ${pt.activeTicketId} (防抖聚合中)`)
+                                      : h('span', { className: 'sre-badge', 'data-tone': stTone },
+                                          `${pt.lastStatus || 'healthy'}${pt.lastValue ? ` · ${pt.lastValue}` : ''}`),
+                                  ),
+                                  h('div', { className: 'sre-muted', style: { fontSize: '11px', marginTop: '2px' } },
+                                    pt.lastDetail || (pt.config?.url ? `自动探测 ${pt.config.url} 状态与响应耗时` : `采集校验 ${pt.config?.metricKey || pt.config?.command || ''}`)),
+                                ),
+                                pt.activeTicketId
+                                  ? h('button', {
+                                      type: 'button',
+                                      className: 'sre-btn sre-btn-warn',
+                                      onClick: () => {
+                                        setSelectedTicketId(pt.activeTicketId)
+                                        setActiveTab('workbench')
+                                      },
+                                    }, '查看工单 →')
+                                  : h('span', { className: 'sre-badge', 'data-tone': pt.enabled ? 'ok' : undefined },
+                                      pt.enabled ? h(StatusDot, { tone: 'ok' }) : null,
+                                      pt.enabled ? '守护中' : '已暂停'))
+                              }),
                         ),
                       ),
-                      h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '8px' } },
-                        (curProj.mastery?.dimensions || []).map(dim => h('div', { key: dim.key, className: 'sre-mini-card' },
-                          h('div', { style: { fontSize: '12px', fontWeight: 600 } },
-                            `${dim.ready ? '✅' : (dim.partial ? '🟡' : '⚪')} ${dim.label}`),
-                          h('div', { className: 'sre-muted', style: { fontSize: '11px' } }, dim.detail)))),
+
+                      // Right: Bidirectional Feishu Interactive Cards Live Preview & Interactive Drill (1:1 Design Board 4!)
+                      h('div', { style: { display: 'grid', gap: '12px' } },
+                        h('div', { style: { fontSize: '12.5px', fontWeight: 700, color: 'var(--dsw-alias-label-secondary)', display: 'flex', alignItems: 'center', gap: '6px' } },
+                          h(SvgIcon, { name: 'chat', size: 14, color: '#60a5fa' }),
+                          '飞书端双向交互工单卡片预览与在线演练（零裸反引号 · 原线程引用回复）：'),
+
+                        // Feishu Card 1: Requester Confirmation Card
+                        h('div', { className: 'sre-feishu-card' },
+                          h('div', { className: 'sre-fc-hdr', 'data-color': 'orange' },
+                            h('span', null, `! 运维工单待您确认 · ${(sampleTicket?.title || '清理范围与变更窗口确认').slice(0, 22)}`),
+                            h('span', { style: { fontSize: '11px', opacity: 0.92 } }, sampleTicket?.id || 'tkt-demo'),
+                          ),
+                          h('div', { className: 'sre-fc-body' },
+                            h('div', { className: 'sre-fc-grid' },
+                              h('div', null, h('span', { className: 'sre-muted' }, '工单编号：'), h('strong', null, sampleTicket?.id || 'tkt-demo')),
+                              h('div', null, h('span', { className: 'sre-muted' }, '当前进度：'), h('strong', { style: { color: '#fbbf24' } },
+                                sampleTicket?.pendingConfirmation?.status === 'answered' ? '需求方已确认' : '等待需求方确认')),
+                              h('div', null, h('span', { className: 'sre-muted' }, '经办协同：'), h('strong', null, `${engineerName} · 值班运维`)),
+                              h('div', null, h('span', { className: 'sre-muted' }, '需求来源：'), h('strong', null, sampleTicket?.chatName || `${curProj.name}运维群`)),
+                            ),
+                            h('div', null,
+                              h('strong', null, '需您确认的事项'),
+                              h('div', { style: { marginTop: '2px' } },
+                                sampleTicket?.pendingConfirmation?.question
+                                  || `已结合《${curProj.name}》红线完成现场只读核查（保留重要归档不动），请确认希望执行的处置范围：`)),
+                            h('div', { style: { display: 'flex', gap: '7px', flexWrap: 'wrap', paddingTop: '3px' } },
+                              (sampleTicket?.pendingConfirmation?.options || ['✓ 确认按方案执行', '仅清理过期缓存', '✕ 暂不执行']).map((opt, oi) => h('button', {
+                                key: opt,
+                                type: 'button',
+                                className: oi === 0 ? 'sre-btn sre-btn-primary' : (oi === 2 ? 'sre-btn sre-btn-danger' : 'sre-btn'),
+                                style: oi === 0 ? { background: '#2563eb', color: '#ffffff', border: 'none' } : undefined,
+                                disabled: busy || !sampleTicket,
+                                onClick: () => handleAction(`演练飞书需求方点击「${opt}」`, async () => {
+                                  await callRpc('ticket-requester-feedback', {
+                                    ticketId: sampleTicket.id,
+                                    feedback: 'confirm_choice',
+                                    responderName: sampleTicket.requesterName || '飞书提单人',
+                                    choiceLabel: opt,
+                                  })
+                                  setSelectedTicketId(sampleTicket.id)
+                                  return `已模拟飞书需求方点选「${opt}」并回流工单 ${sampleTicket.id}`
+                                }),
+                              }, opt)),
+                            ),
+                            h('div', { className: 'sre-muted', style: { fontSize: '10.5px' } },
+                              '点击按钮或直接引用本消息回复文字/截图，自动回流至同一工单并防旁人误点'),
+                          ),
+                        ),
+
+                        // Feishu Card 2: Completion Card with 1-Click Verify & Reopen
+                        h('div', { className: 'sre-feishu-card' },
+                          h('div', { className: 'sre-fc-hdr', 'data-color': 'green' },
+                            h('span', null, `✓ 运维工单已办结 · ${(sampleTicket?.title || '需求核实与处置').slice(0, 22)}`),
+                            h('span', { style: { fontSize: '11px', opacity: 0.92 } },
+                              sampleTicket?.requesterVerified ? '需求方已验收确认' : '已核实执行并归档'),
+                          ),
+                          h('div', { className: 'sre-fc-body' },
+                            h('div', { className: 'sre-fc-grid' },
+                              h('div', null, h('span', { className: 'sre-muted' }, '工单编号：'), h('strong', null, sampleTicket?.id || 'tkt-demo')),
+                              h('div', null, h('span', { className: 'sre-muted' }, '当前状态：'), h('strong', { style: { color: '#4ade80' } },
+                                sampleTicket?.requesterVerified ? '已验收完结' : '已办结归档')),
+                              h('div', null, h('span', { className: 'sre-muted' }, '归属项目：'), h('strong', null, curProj.name)),
+                              h('div', null, h('span', { className: 'sre-muted' }, '经办确认：'), h('strong', null, `${engineerName} · 值班运维`)),
+                            ),
+                            h('div', null,
+                              sampleTicket?.executionSummary?.finalReplyText
+                                || sampleTicket?.solutionPlan?.replyDraft
+                                || `您好，驻场工程师「${engineerName}」已按项目规范与确认范围完成处置并复核指标恢复健康。`),
+                            h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', paddingTop: '4px' } },
+                              h('button', {
+                                type: 'button',
+                                className: 'sre-btn',
+                                style: { background: '#16a34a', color: '#ffffff', border: 'none' },
+                                disabled: busy || !sampleTicket,
+                                onClick: () => handleAction('模拟飞书需求方点击「已解决」', async () => {
+                                  await callRpc('ticket-requester-feedback', {
+                                    ticketId: sampleTicket.id,
+                                    feedback: 'resolved',
+                                    responderName: sampleTicket.requesterName || '飞书提单人',
+                                  })
+                                  return `工单 ${sampleTicket.id} 已标记为需求方验收通过`
+                                }),
+                              }, '✓ 已解决'),
+                              h('button', {
+                                type: 'button',
+                                className: 'sre-btn',
+                                disabled: busy || !sampleTicket,
+                                onClick: () => handleAction('模拟飞书需求方点击「仍需跟进」一键重开', async () => {
+                                  const r = await callRpc('reopen-ticket', {
+                                    ticketId: sampleTicket.id,
+                                    actorName: sampleTicket.requesterName || '飞书提单人',
+                                    reason: '需求方在飞书完结卡点击「仍需跟进」重开工单',
+                                  })
+                                  setSelectedTicketId(sampleTicket.id)
+                                  setActiveTab('workbench')
+                                  return r.message
+                                }),
+                              }, '↻ 仍需跟进 (一键重开本工单)'),
+                            ),
+                            h('div', { className: 'sre-muted', style: { fontSize: '10.5px' } },
+                              '如现场仍未恢复，需求方点击「↻ 仍需跟进」即可在原工单重开并自动切入运维工作台'),
+                          ),
+                        ),
+                      ),
                     ),
 
-                    // Feishu Intake Channels Bound to This Project
+                    // Bound Feishu Channels Row
                     h('div', { className: 'sre-panel', style: { display: 'grid', gap: '8px' } },
                       h('div', { className: 'sre-panel-head', style: { marginBottom: 0 } },
-                        h('h3', { className: 'sre-panel-title' }, '💬 归属本项目的飞书需求入口（勾选后，来自该群/私聊的工单自动挂载本项目大脑）'),
+                        h('h3', { className: 'sre-panel-title' },
+                          h(SvgIcon, { name: 'users', size: 14, color: '#a78bfa' }),
+                          '归属本项目的飞书需求入口（勾选后，来自该群/私聊的工单自动挂载本项目大脑）'),
                         h('button', { type: 'button', className: 'sre-btn', onClick: () => setShowFeishuModal(true) }, '管理全局飞书绑定'),
                       ),
                       feishuTargets.length === 0
@@ -3168,14 +3618,14 @@ window.__ModuleLoader__.load({
                                 }),
                               }),
                               h('span', { style: { fontSize: '12px' } },
-                                `${target.chatType === 'p2p' ? '👤' : '👥'} ${target.name || target.chatId || target.userOpenId}`))
+                                `[${target.chatType === 'p2p' ? '私聊' : '群聊'}] ${target.name || target.chatId || target.userOpenId}`))
                             })),
                     ),
 
+                    // Assets, Redlines & SOP Management
                     h('div', { className: 'sre-two-col' },
-                      // Assets Topology Card
                       h('div', { className: 'sre-panel', style: { display: 'grid', gap: '9px' } },
-                        h('h3', { className: 'sre-panel-title' }, `🗺️ 结构化拓扑与资产清单 (${(curProj.assets || []).length})`),
+                        h('h3', { className: 'sre-panel-title' }, `结构化拓扑与资产清单 (${(curProj.assets || []).length})`),
                         h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } },
                           h('select', {
                             className: 'sre-select',
@@ -3245,10 +3695,11 @@ window.__ModuleLoader__.load({
                           }, '×')))),
                       ),
 
-                      // Redlines & SOPs Card
                       h('div', { style: { display: 'grid', gap: '14px' } },
                         h('div', { className: 'sre-panel', style: { display: 'grid', gap: '8px' } },
-                          h('h3', { className: 'sre-panel-title' }, `🚫 项目运维红线与操作禁忌 (${(curProj.redlines || []).length})`),
+                          h('h3', { className: 'sre-panel-title' },
+                            h(SvgIcon, { name: 'ban', size: 14, color: '#f87171' }),
+                            `项目运维红线与操作禁忌 (${(curProj.redlines || []).length})`),
                           h('div', { style: { display: 'flex', gap: '6px' } },
                             h('input', {
                               className: 'sre-input',
@@ -3272,7 +3723,7 @@ window.__ModuleLoader__.load({
                             className: 'sre-redline-box',
                             style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' },
                           },
-                          h('span', { style: { fontSize: '12px' } }, `🚫 ${r.ruleText}`),
+                          h('span', { style: { fontSize: '12px' } }, `• ${r.ruleText}`),
                           h('button', {
                             type: 'button',
                             className: 'sre-btn',
@@ -3340,21 +3791,21 @@ window.__ModuleLoader__.load({
                       ),
                     ),
 
-                    // Living Project Dossier (`OPS.md`)
                     h('div', { className: 'sre-panel', style: { display: 'grid', gap: '8px' } },
-                      h('h3', { className: 'sre-panel-title' }, '📖 项目全景运维档案 (OPS.md · 同步写入项目独立工作区)'),
+                      h('h3', { className: 'sre-panel-title' },
+                        h(SvgIcon, { name: 'folder', size: 14, color: '#fbbf24' }),
+                        '项目全景运维档案 (OPS.md · 实时同步写入项目独立工作区)'),
                       curProj.dossierMd
                         ? h(RichMarkdown, { text: curProj.dossierMd })
-                        : h('div', { className: 'sre-muted' }, '暂无详细架构文本，点击上方「📥 导入文档 / 扫描本地目录」或「🔍 上机只读自动摸底」即可自动生成。'),
+                        : h('div', { className: 'sre-muted' }, '暂无详细架构文本，点击上方「导入文档」或「上机摸底」即可自动生成。'),
                     ),
                   ),
             ),
 
-            // Docs Import Modal
             showImportModal && curProj ? h('div', { className: 'sre-modal-backdrop', onClick: () => setShowImportModal(false) },
               h('div', { className: 'sre-modal-card', onClick: e => e.stopPropagation() },
                 h('div', { className: 'sre-tk-header' },
-                  h('strong', { style: { fontSize: '13.5px' } }, `📥 向项目「${curProj.name}」导入文档或扫描目录`),
+                  h('strong', { style: { fontSize: '13.5px' } }, `向项目「${curProj.name}」导入文档或扫描目录`),
                   h('button', { type: 'button', className: 'sre-btn', onClick: () => setShowImportModal(false) }, '关闭'),
                 ),
                 h('div', { style: { padding: '14px 16px', display: 'grid', gap: '10px' } },
@@ -3395,7 +3846,7 @@ window.__ModuleLoader__.load({
                         setImportForm({ rawText: '', localDirPath: '' })
                         return `已归纳 ${r.assetsCount} 项资产、${r.sopsCount} 套 SOP、${r.redlinesCount} 条红线（熟悉度 ${r.mastery?.score || 0}%）`
                       }),
-                    }, '🧠 立即消化归纳'),
+                    }, '✦ 立即消化归纳'),
                   ),
                 ),
               )) : null,
@@ -3410,11 +3861,11 @@ window.__ModuleLoader__.load({
 
           return h('div', { className: 'sre-scroll-page' },
             h('div', { className: 'sre-page-inner' },
-              // Continuous Patrol Watchdogs
               h('div', { className: 'sre-panel', style: { display: 'grid', gap: '10px' } },
                 h('div', { className: 'sre-panel-head', style: { marginBottom: 0 } },
                   h('h3', { className: 'sre-panel-title' },
-                    `🛡️ 项目 7×24 持续运维巡检守护 (${patrols.length} 项 · 异常自动防抖生成项目工单)`),
+                    h(SvgIcon, { name: 'shield', size: 15, color: '#4ade80' }),
+                    `全域 7×24 持续运维巡检守护 (${patrols.length} 项 · 异常自动防抖生成项目工单)`),
                   h('button', {
                     type: 'button',
                     className: 'sre-btn sre-btn-success',
@@ -3428,7 +3879,6 @@ window.__ModuleLoader__.load({
                   }, '▶ 立即执行全部巡检'),
                 ),
 
-                // Quick Create Patrol Row
                 h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } },
                   h('select', {
                     className: 'sre-select',
@@ -3444,8 +3894,8 @@ window.__ModuleLoader__.load({
                     value: newPatrolForm.kind,
                     onChange: e => setNewPatrolForm({ ...newPatrolForm, kind: e.target.value }),
                   },
-                  h('option', { value: 'http_url' }, '🌐 HTTP 域名探活'),
-                  h('option', { value: 'sandbox_command' }, '🖥 沙箱 L0 命令')),
+                  h('option', { value: 'http_url' }, 'HTTP 域名探活'),
+                  h('option', { value: 'sandbox_command' }, '沙箱 L0 命令')),
                   h('input', {
                     className: 'sre-input',
                     style: { flex: '1 1 160px' },
@@ -3481,7 +3931,7 @@ window.__ModuleLoader__.load({
                 ),
 
                 patrols.length === 0
-                  ? h('div', { className: 'sre-muted' }, '暂无持续巡检规则。在项目引导中执行上机摸底、导入域名，或在任意工单顶栏点击「🛡️ 转巡检」即可自动建立守护飞轮。')
+                  ? h('div', { className: 'sre-muted' }, '暂无持续巡检规则。在项目引导中执行上机摸底、导入域名，或在任意工单顶栏点击「转巡检」即可自动建立守护飞轮。')
                   : h('div', { style: { display: 'grid', gap: '7px' } },
                       patrols.map((pt) => {
                         const proj = pt.projectId ? projectsById[pt.projectId] : null
@@ -3493,6 +3943,7 @@ window.__ModuleLoader__.load({
                         },
                         h('div', { style: { display: 'grid', gap: '2px' } },
                           h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' } },
+                            h(SvgIcon, { name: pt.kind === 'http_url' ? 'globe' : 'server', size: 13, color: '#38bdf8' }),
                             h('strong', { style: { fontSize: '12.5px' } }, pt.name),
                             proj ? h('span', { className: 'sre-badge', 'data-tone': 'info' }, proj.name) : null,
                             h('span', { className: 'sre-badge' }, pt.kind),
@@ -3510,7 +3961,7 @@ window.__ModuleLoader__.load({
                               setSelectedTicketId(pt.activeTicketId)
                               setActiveTab('workbench')
                             },
-                          }, `查看关联工单 ${pt.activeTicketId}`) : null,
+                          }, `查看关联工单 ${pt.activeTicketId} →`) : null,
                           h('button', {
                             type: 'button',
                             className: 'sre-btn',
@@ -3518,7 +3969,7 @@ window.__ModuleLoader__.load({
                               await callRpc('project-patrol-upsert', { ...pt, enabled: !pt.enabled })
                               return pt.enabled ? '已暂停' : '已启用'
                             }),
-                          }, pt.enabled ? '🟢 运行中' : '⚪ 已暂停'),
+                          }, pt.enabled ? h(StatusDot, { tone: 'ok' }) : null, pt.enabled ? '守护中' : '已暂停'),
                           h('button', {
                             type: 'button',
                             className: 'sre-btn',
@@ -3531,13 +3982,12 @@ window.__ModuleLoader__.load({
                       })),
               ),
 
-              // Immutable SHA-256 Audit Ledger & Guardrail Approvals
               h('div', { className: 'sre-two-col' },
-                h('div', { className: 'sre-panel', style: 'display:grid;gap:8px' ? { display: 'grid', gap: '8px' } : null },
+                h('div', { className: 'sre-panel', style: { display: 'grid', gap: '8px' } },
                   h('div', { className: 'sre-panel-head', style: { marginBottom: 0 } },
-                    h('h3', { className: 'sre-panel-title' }, '🔐 SHA-256 防篡改审计哈希链'),
+                    h('h3', { className: 'sre-panel-title' }, 'SHA-256 防篡改审计哈希链'),
                     h('span', { className: 'sre-badge', 'data-tone': chain.valid ? 'ok' : 'err' },
-                      chain.valid ? `✅ 完整性校验通过 (${chain.totalEvents} 条)` : '⚠️ 哈希链异常'),
+                      chain.valid ? `✓ 完整性校验通过 (${chain.totalEvents} 条)` : '哈希链异常'),
                   ),
                   h('div', { className: 'sre-muted sre-mono' }, `链头摘要: ${(chain.headHash || '').slice(0, 32)}…`),
                   h('div', { style: { maxHeight: '280px', overflowY: 'auto', display: 'grid', gap: '5px' } },
@@ -3551,7 +4001,7 @@ window.__ModuleLoader__.load({
                 ),
 
                 h('div', { className: 'sre-panel', style: { display: 'grid', gap: '8px' } },
-                  h('h3', { className: 'sre-panel-title' }, `🛡️ 受控命令签名授权账本 (${(data?.approvals || []).length})`),
+                  h('h3', { className: 'sre-panel-title' }, `受控命令签名授权账本 (${(data?.approvals || []).length})`),
                   (data?.approvals || []).length === 0
                     ? h('div', { className: 'sre-muted' }, '暂无高危或受控变更命令执行记录（L0 只读探查无需审批直通）。')
                     : h('div', { style: { maxHeight: '300px', overflowY: 'auto', display: 'grid', gap: '6px' } },
@@ -3576,11 +4026,10 @@ window.__ModuleLoader__.load({
 
           return h('div', { className: 'sre-scroll-page' },
             h('div', { className: 'sre-page-inner' },
-              // Card 1: Virtual Ops Engineer Persona & Growth Biography
               h('div', { className: 'sre-panel', style: { display: 'grid', gap: '12px' } },
                 h('div', { className: 'sre-panel-head', style: { marginBottom: 0 } },
                   h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } },
-                    h('span', { style: { fontSize: '24px' } }, pDraft.avatarEmoji || '🧑‍💻'),
+                    h(SvgIcon, { name: 'bot', size: 24, color: '#7cb0ff' }),
                     h('div', null,
                       h('h3', { className: 'sre-panel-title', style: { fontSize: '14.5px' } },
                         `驻场虚拟运维工程师「${engineerName}」角色设定与成长履历`),
@@ -3596,13 +4045,12 @@ window.__ModuleLoader__.load({
                       await callRpc('engineer-profile-save', { patch: pDraft })
                       return '已更新虚拟运维工程师角色设定'
                     }),
-                  }, '💾 保存角色设定'),
+                  }, '保存角色设定'),
                 ),
 
                 h('div', { className: 'sre-progress-track' },
                   h('span', { className: 'sre-progress-fill', style: { width: `${Math.max(5, engineer.progressPct || 0)}%` } })),
 
-                // Lifetime Growth Metrics
                 h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '8px' } },
                   [
                     { label: '接管运维项目', val: `${engineer.stats?.projectsManaged || 0} 个` },
@@ -3662,7 +4110,7 @@ window.__ModuleLoader__.load({
                 ),
 
                 (engineer.recentGrowthEvents || []).length > 0 ? h('div', { style: { display: 'grid', gap: '5px' } },
-                  h('strong', { style: { fontSize: '12px' } }, '📈 近期成长与学习里程碑'),
+                  h('strong', { style: { fontSize: '12px' } }, '近期成长与学习里程碑'),
                   engineer.recentGrowthEvents.slice(0, 6).map(ev => h('div', {
                     key: ev.id,
                     className: 'sre-mini-card',
@@ -3676,16 +4124,17 @@ window.__ModuleLoader__.load({
                 ) : null,
               ),
 
-              // Card 2: Feishu Intake & Execution Sandbox Settings
               h('div', { className: 'sre-two-col' },
                 h('div', { className: 'sre-panel', style: { display: 'grid', gap: '10px' } },
                   h('div', { className: 'sre-panel-head', style: { marginBottom: 0 } },
-                    h('h3', { className: 'sre-panel-title' }, '📱 飞书需求渠道接入'),
+                    h('h3', { className: 'sre-panel-title' },
+                      h(SvgIcon, { name: 'chat', size: 14, color: '#60a5fa' }),
+                      '飞书需求渠道接入'),
                     h('button', {
                       type: 'button',
                       className: 'sre-btn sre-btn-primary',
                       onClick: () => setShowFeishuModal(true),
-                    }, feishuBinding.bound ? '打开扫码与侦听会话勾选' : '📱 一键扫码绑定飞书'),
+                    }, feishuBinding.bound ? '打开扫码与侦听会话勾选' : '一键扫码绑定飞书'),
                   ),
                   h('div', { className: 'sre-muted' },
                     feishuBinding.bound
@@ -3714,7 +4163,9 @@ window.__ModuleLoader__.load({
 
                 h('div', { className: 'sre-panel', style: { display: 'grid', gap: '10px' } },
                   h('div', { className: 'sre-panel-head', style: { marginBottom: 0 } },
-                    h('h3', { className: 'sre-panel-title' }, '🖥 隔离执行沙箱节点与告警接入'),
+                    h('h3', { className: 'sre-panel-title' },
+                      h(SvgIcon, { name: 'server', size: 14, color: '#93c5fd' }),
+                      '隔离执行沙箱节点与告警接入'),
                     h('button', {
                       type: 'button',
                       className: 'sre-btn sre-btn-primary',
@@ -3723,7 +4174,7 @@ window.__ModuleLoader__.load({
                         await callRpc('save-settings', { patch: sDraft })
                         return '配置已保存并生效'
                       }),
-                    }, '💾 保存接入配置'),
+                    }, '保存接入配置'),
                   ),
                   (sDraft.sandboxes || []).map((sb, idx) => h('div', { key: sb.id || idx, className: 'sre-mini-card' },
                     h('div', { className: 'sre-form-grid' },
@@ -3794,7 +4245,7 @@ window.__ModuleLoader__.load({
         return h('div', { className: 'sre-root' },
           h('style', null, STYLES),
 
-          // Unified 46px Global Top Command Bar
+          // Unified 46px Global Top Command Bar (1:1 Design Boards 2, 3, 4)
           h('header', { className: 'sre-topbar' },
             h('div', { className: 'sre-topbar-left' },
               h('button', {
@@ -3812,9 +4263,8 @@ window.__ModuleLoader__.load({
                   setActiveTab('settings')
                 },
               },
-              h('span', null, engineer.profile?.avatarEmoji || '🧑‍💻'),
-              h('span', null, `${engineerName} · ${engineer.badge}`),
-              h('span', { className: 'sre-muted', style: { fontSize: '11px', fontWeight: 500 } }, engineer.title)),
+              h(SvgIcon, { name: 'bot', size: 15, color: '#7cb0ff' }),
+              h('span', null, `${engineerName} · ${engineer.badge} ${engineer.title}`)),
 
               projects.length > 0 ? h('select', {
                 className: 'sre-select sre-select-compact',
@@ -3826,9 +4276,9 @@ window.__ModuleLoader__.load({
                   setSelectedTicketId(null)
                 },
               },
-              h('option', { value: 'ALL' }, `📦 全部项目 (${projects.length})`),
+              h('option', { value: 'ALL' }, `全部项目 (${projects.length})`),
               projects.map(p => h('option', { key: p.id, value: p.id },
-                `📦 ${p.name} (熟悉度 ${p.mastery?.score || 0}%)`))) : null,
+                `${p.name} (熟悉度 ${p.mastery?.score || 0}%)`))) : null,
 
               h('button', {
                 type: 'button',
@@ -3838,10 +4288,10 @@ window.__ModuleLoader__.load({
 
               !isGuidedMode ? h('nav', { className: 'sre-seg-tabs', role: 'tablist' },
                 [
-                  { id: 'workbench', label: t('tabWorkbench') },
-                  { id: 'projects', label: t('tabProjects') },
-                  { id: 'patrols', label: t('tabPatrols') },
-                  { id: 'settings', label: t('tabSettings') },
+                  { id: 'workbench', icon: 'ticket', color: '#82b4ff', label: t('tabWorkbench') },
+                  { id: 'projects', icon: 'brain', color: '#c084fc', label: t('tabProjects') },
+                  { id: 'patrols', icon: 'shield', color: '#4ade80', label: t('tabPatrols') },
+                  { id: 'settings', icon: null, color: '', label: `⚙ ${t('tabSettings')}` },
                 ].map(tab => h('button', {
                   key: tab.id,
                   type: 'button',
@@ -3849,8 +4299,10 @@ window.__ModuleLoader__.load({
                   className: 'sre-seg-tab',
                   'aria-selected': String(activeTab === tab.id),
                   onClick: () => setActiveTab(tab.id),
-                }, tab.label)),
-              ) : null,
+                },
+                tab.icon ? h(SvgIcon, { name: tab.icon, size: 12, color: tab.color }) : null,
+                tab.label)),
+              ) : h('span', { className: 'sre-badge', 'data-tone': 'info' }, '✦ 初始化驻场交接引导工作室'),
             ),
 
             h('div', { className: 'sre-topbar-right' },
@@ -3858,9 +4310,11 @@ window.__ModuleLoader__.load({
                 type: 'button',
                 className: feishuBinding.bound ? 'sre-btn' : 'sre-btn sre-btn-primary',
                 onClick: () => setShowFeishuModal(true),
-              }, feishuBinding.bound
-                ? `🟢 ${feishuBinding.botName || '飞书已连'} (${monitoredTargetsCount})`
-                : '📱 扫码绑定飞书'),
+              },
+              feishuBinding.bound ? h(StatusDot, { tone: 'ok' }) : h(SvgIcon, { name: 'chat', size: 13 }),
+              feishuBinding.bound
+                ? `${feishuBinding.botName || '飞书已连'} (${monitoredTargetsCount} 会话)`
+                : '扫码绑定飞书'),
 
               h('select', {
                 className: 'sre-select sre-select-compact',
@@ -3903,7 +4357,7 @@ window.__ModuleLoader__.load({
           postmortemPreview ? h('div', { className: 'sre-modal-backdrop', onClick: () => setPostmortemPreview(null) },
             h('div', { className: 'sre-modal-card', onClick: e => e.stopPropagation() },
               h('div', { className: 'sre-tk-header' },
-                h('strong', { style: { fontSize: '13px' } }, `📑 事后复盘报告 (${postmortemPreview.bundle?.ticketId || ''})`),
+                h('strong', { style: { fontSize: '13px' } }, `事后复盘报告 (${postmortemPreview.bundle?.ticketId || ''})`),
                 h('button', { type: 'button', className: 'sre-btn', onClick: () => setPostmortemPreview(null) }, '关闭'),
               ),
               h('div', { style: { padding: '16px 20px', overflowY: 'auto' } },

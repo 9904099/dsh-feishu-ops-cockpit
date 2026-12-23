@@ -182,11 +182,31 @@ export async function apply(ctx) {
         if (endpoint === 'reopen-ticket') {
           const res = await service.reopenTicket({
             ticketId: args.ticketId,
-            actorName: '值班运维',
+            actorName: args.actorName || '值班运维',
             actorId: 'human-cockpit-ui',
             reason: args.reason || '运维工作台重开继续处理',
           })
           return { ok: true, value: res }
+        }
+        if (endpoint === 'ticket-requester-feedback') {
+          if (args.feedback === 'resolved') {
+            const res = await service.acknowledgeTicketResolved({
+              ticketId: args.ticketId,
+              responderName: args.responderName || '需求方',
+              responderOpenId: 'cockpit-preview',
+            })
+            return { ok: true, value: res }
+          }
+          if (args.feedback === 'confirm_choice') {
+            const res = await service.handleRequesterConfirmationReply({
+              ticketId: args.ticketId,
+              responderName: args.responderName || '需求方',
+              choiceLabel: args.choiceLabel || '确认继续执行',
+              freeText: args.freeText || '',
+            })
+            return { ok: true, value: res }
+          }
+          throw new Error(`Unsupported feedback action: ${args.feedback}`)
         }
         if (endpoint === 'ticket-update-meta') {
           const updated = store.updateTicketLifecycle(args.ticketId, {

@@ -475,11 +475,24 @@ export async function runProjectSandboxAutoDiscovery({
       : '',
   ].filter(Boolean).join('\n')
 
+  const hostAsset = bundle.assets.find(a => a.kind === 'host')
+  const stackAsset = bundle.assets.find(a => a.kind === 'service' && a.name.includes('组件'))
+  const domainAsset = bundle.assets.find(a => a.kind === 'domain')
+  const firstRedline = bundle.redlines[0]
+  const discoveryGrid = [
+    { icon: 'server', label: '节点基线', value: hostAsset?.value || `${client.name} 在线` },
+    { icon: 'box', label: '检测到组件栈', value: stackAsset?.value || '已采集活跃进程与端口拓扑' },
+    { icon: 'globe', label: '域名链路探测', value: domainAsset?.value || '暂未配置公网域名' },
+    { icon: 'ban', label: '已牢记红线', value: firstRedline?.ruleText || '默认遵循 L0~L3 正交安全护栏' },
+  ]
+
   return {
     ok: true,
     engineerName,
     narrative,
     findings,
+    discoveryGrid,
+    expGained: 45,
     discoveredAssetsCount: discoveredAssets.length,
     patrolsConfiguredCount: suggestedPatrols.length,
     mastery,
@@ -832,11 +845,24 @@ export async function guidedOnboardingChat({
       : '• 核心维度已经非常完备！你可以随时点击 **「完成交接进入工单工作台」** 开始持续运维。',
   ]
 
+  const domainAsset = bundle.assets.find(a => a.kind === 'domain')
+  const pathAssets = bundle.assets.filter(a => ['path', 'log_path', 'config'].includes(a.kind))
+  const firstRedline = bundle.redlines[0]
+  const discoveryGrid = [
+    { icon: 'box', label: '项目定位', value: `${bundle.project.name} (${bundle.project.env}) · 负责人: ${bundle.project.owner || '待填'}` },
+    { icon: 'globe', label: '入口域名', value: domainAsset?.value || '待补充或上机摸底' },
+    { icon: 'folder', label: '关键路径', value: pathAssets.map(a => a.name).slice(0, 3).join(', ') || '待上机自动探查' },
+    { icon: 'ban', label: '已牢记红线', value: firstRedline?.ruleText || '待导入或补充项目操作禁忌' },
+  ]
+  const expGained = (createdNew ? 50 : 0) + 35 + digestOut.sopsCount * 10 + digestOut.redlinesCount * 5
+
   return {
     ok: true,
     createdNew,
     projectId: bundle.project.id,
     engineerReply: replyLines.join('\n'),
+    discoveryGrid,
+    expGained,
     mastery,
     projectBundle: bundle,
   }

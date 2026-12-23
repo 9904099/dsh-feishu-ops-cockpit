@@ -331,9 +331,11 @@ export async function runProjectPatrols({ service, projectId = '' }) {
 
       if (existingOpen) {
         activeTicketId = existingOpen.id
+        store.db.prepare('UPDATE tickets SET dedup_count = COALESCE(dedup_count, 1) + 1, updated_at = ? WHERE id = ?')
+          .run(new Date().toISOString(), existingOpen.id)
         store.appendTicketChatTurn(existingOpen.id, {
           role: 'assistant',
-          text: `🔔 **持续巡检复检仍处于${evalOut.level === 'critical' ? '严重' : '预警'}状态**：${evalOut.detail}（当前值：\`${evalOut.value}\`）`,
+          text: `持续巡检复检仍处于${evalOut.level === 'critical' ? '严重' : '预警'}状态：${evalOut.detail}（当前值：\`${evalOut.value}\`）`,
         })
       } else {
         const sopHint = matchedSops.length > 0

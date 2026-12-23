@@ -2,6 +2,14 @@
 
 面向 **DeepSeek Harness (DSH `>=0.3.0-rc.2 <0.4.0`)** 的 **AI 运维工单工作台 × 持续成长的驻场虚拟运维工程师插件**（详细架构对标与设计蓝图见 [docs/ARCHITECTURE_V2.md](docs/ARCHITECTURE_V2.md)）。
 
+![AI 运维工单智能体 V2 全景架构与界面设计总览](docs/design/00-v2-design-overview.png)
+
+> 单张高清图：
+> [① V2 总体架构与进化飞轮](docs/design/01-architecture-flywheel.png) ·
+> [② 初始化 4 步引导建档工作室](docs/design/02-guided-onboarding-ui.png) ·
+> [③ 单屏三栏运维工单工作台](docs/design/03-ticket-workbench-ui.png) ·
+> [④ 八维项目大脑与飞书双向卡片](docs/design/04-project-brain-patrol-ui.png)
+
 V2 彻底放下传统“单机指标折线图 + 探针卡片堆砌”的历史包袱，对标现网成熟 AI SRE 智能体（TierZero、Resolve AI、Cleric、HolmesGPT）、现代 ChatOps 工单台（Linear Asks、Atlassian Assist、Incident.io）与经典企业运维体系（腾讯蓝鲸 BK-ITSM/CMDB/SOPS、PagerDuty + Rundeck），围绕 **「虚拟运维工程师角色 + 引导式项目建档 + 单屏三栏运维工单工作台 + 执行中知识归纳 + 7×24 持续运维守护」** 重新构建：
 
 - **🧑‍💻 持续成长的驻场虚拟运维工程师角色（默认名「灵枢 / Atlas」，可自定义）**：

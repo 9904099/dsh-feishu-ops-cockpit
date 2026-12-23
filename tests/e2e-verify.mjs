@@ -1362,8 +1362,9 @@ async function main() {
       })
       assert.equal(alert2.created, false)
       assert.equal(alert2.deduplicated, true)
+      assert.equal(alert2.dedupCount, 2, 'Repeated alert fingerprint must increment dedupCount to 2')
       assert.equal(alert2.ticketId, alert1.ticketId, 'Repeated alert with identical fingerprint must deduplicate onto active ticket')
-      console.log('[PASS] 19/20 Feishu completion card 1-click Reopen & Resolved verification + Alertmanager fingerprint deduplication verified')
+      console.log('[PASS] 19/21 Feishu completion card 1-click Reopen & Resolved verification + Alertmanager fingerprint deduplication verified')
 
       // 20. V2 Continuous Project Patrol Watchdog Loop (`runSilentPatrol`) & DSH `ops_project_manage` Tool
       // Keep only our controlled HTTP patrol enabled on this project so host CPU/disk thresholds don't introduce noise
@@ -1390,6 +1391,7 @@ async function main() {
       assert.equal(outagePatrolRun2.healthy, false)
       assert.equal(outagePatrolRun2.openedTickets.length, 0, 'Consecutive patrol breach must enrich existing open patrol ticket without spamming duplicates')
       assert.equal(outagePatrolRun2.breaches[0].ticketId, patrolTicket.id)
+      assert.equal(store.getTicket(patrolTicket.id).dedupCount, 2, 'Consecutive patrol breach must increment dedupCount')
 
       // Verify DSH `ops_project_manage` tool
       const v2Tools = await buildOpsTools(service)
@@ -1399,15 +1401,102 @@ async function main() {
       assert.equal(toolReadOut.ok, true)
       assert.equal(toolReadOut.project.name, '星海核心交易系统')
 
-      // Final SHA-256 Audit Chain Integrity Verification across all 20 suites
+      // Final SHA-256 Audit Chain Integrity Verification across all suites
       const finalChain = store.auditLedger.verifyChainIntegrity()
       assert.equal(finalChain.valid, true, 'SHA-256 tamper-evident audit hash chain must remain 100% valid')
-      console.log('[PASS] 20/20 Continuous Project Patrol Watchdog auto-ticketing, deduplication, ops_project_manage tool & SHA-256 audit chain verified')
+      console.log('[PASS] 20/21 Continuous Project Patrol Watchdog auto-ticketing, deduplication, ops_project_manage tool & SHA-256 audit chain verified')
+
+      // 21. Real Frontend `client.js` Runtime VDOM Mount Verification across All 5 Views (Onboarding Studio, 3-Col Workbench, Project Brain & Feishu Cards, Patrols, Settings)
+      const { runInNewContext } = await import('node:vm')
+      const clientCode = readFileSync(fileURLToPath(new URL('../client.js', import.meta.url)), 'utf8')
+      let loadedModule = null
+      let stateOverrides = {}
+      const fakeReact = {
+        Fragment: 'Fragment',
+        createElement(type, props, ...children) {
+          const flat = children.flat(3).filter(c => c !== null && c !== undefined && c !== false)
+          if (typeof type === 'function') {
+            return type({ ...(props || {}), children: flat })
+          }
+          return { type, props: props || {}, children: flat }
+        },
+        useState(init) {
+          const key = stateOverrides._idx++
+          const val = Object.prototype.hasOwnProperty.call(stateOverrides, key) ? stateOverrides[key] : init
+          return [val, () => {}]
+        },
+        useEffect() {},
+        useCallback(fn) { return fn },
+        useRef(v) { return { current: v } },
+      }
+      runInNewContext(clientCode, {
+        window: {
+          __ModuleLoader__: {
+            load(spec) { loadedModule = spec },
+          },
+        },
+        setInterval: () => 1,
+        clearInterval: () => {},
+        setTimeout: () => 1,
+        clearTimeout: () => {},
+      })
+      assert.ok(loadedModule && typeof loadedModule.factory === 'function')
+      const pluginClient = loadedModule.factory((id) => {
+        if (id === 'react') return fakeReact
+        throw new Error(`Unexpected require: ${id}`)
+      })
+      let registeredMainComponent = null
+      pluginClient.apply({
+        effect: () => {},
+        locale: {
+          register: () => {},
+          bind: () => (k) => k,
+        },
+        slots: {
+          inject: (_slot, fn) => fn(),
+          register: (meta, comp) => {
+            if (meta.name === 'main') registeredMainComponent = comp
+          },
+        },
+        layout: { selectPanel: () => {} },
+        connection: { rpc: { call: async () => ({ ok: true, value: {} }) } },
+      })
+      assert.equal(typeof registeredMainComponent, 'function')
+
+      const liveOverview = await service.getDashboardOverview({ refreshProbes: false })
+      const serializeVdomText = (node) => {
+        if (!node) return ''
+        if (typeof node === 'string' || typeof node === 'number') return String(node)
+        if (Array.isArray(node)) return node.map(serializeVdomText).join(' ')
+        return (node.children || []).map(serializeVdomText).join(' ')
+      }
+
+      // Render View A: 3-Column Workbench (`activeTab = 'workbench'`)
+      stateOverrides = { _idx: 0, 0: 'workbench', 1: liveOverview, 2: false }
+      const wbText = serializeVdomText(registeredMainComponent())
+      assert.ok(wbText.includes('运维工单分诊队列') && wbText.includes('灵枢Pro') && wbText.includes('星海核心交易系统'), 'Workbench VDOM must render queue, virtual engineer persona, and active project')
+
+      // Render View B: Guided Onboarding Studio (`showOnboardingStudio = true`)
+      stateOverrides = { _idx: 0, 0: 'workbench', 1: liveOverview, 2: false, 9: true }
+      const obText = serializeVdomText(registeredMainComponent())
+      assert.ok(obText.includes('驻场虚拟运维工程师') && obText.includes('项目全景记忆实时成型预览'), 'Onboarding Studio VDOM must render greeting and 8-dimension live preview')
+
+      // Render View C: Holistic Project Brain & Bidirectional Feishu Cards (`activeTab = 'projects'`)
+      stateOverrides = { _idx: 0, 0: 'projects', 1: liveOverview, 2: false }
+      const brainText = serializeVdomText(registeredMainComponent())
+      assert.ok(brainText.includes('八维全景大脑') && brainText.includes('飞书端双向交互工单卡片预览'), 'Project Brain VDOM must render 8-dimension grid and Feishu interactive cards')
+
+      // Render View D & E: Patrols & Settings (`'patrols'` & `'settings'`)
+      stateOverrides = { _idx: 0, 0: 'patrols', 1: liveOverview, 2: false }
+      assert.ok(serializeVdomText(registeredMainComponent()).includes('SHA-256 防篡改审计哈希链'))
+      stateOverrides = { _idx: 0, 0: 'settings', 1: liveOverview, 2: false }
+      assert.ok(serializeVdomText(registeredMainComponent()).includes('角色设定与成长履历'))
+      console.log('[PASS] 21/21 Frontend client.js runtime VDOM mount across all 5 views (Onboarding, 3-Col Workbench, Project Brain & Feishu Cards, Patrols, Persona Settings) verified')
     } finally {
       mockBizServer.close()
     }
 
-    console.log('\nALL 20/20 E2E VERIFICATIONS PASSED SUCCESSFULLY!')
+    console.log('\nALL 21/21 E2E VERIFICATIONS PASSED SUCCESSFULLY!')
   } finally {
     service.stopBackgroundLoops()
     store.close()
