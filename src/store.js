@@ -34,6 +34,9 @@ const DEFAULT_SETTINGS = {
     botOpenId: '',
     tenantBrand: 'feishu',
     boundOwnerOpenId: '',
+    userAccessToken: '',
+    userRefreshToken: '',
+    userTokenExpiresAt: 0,
     wsEnabled: false,
     scopeConfigured: false,
     verificationToken: '',
@@ -194,6 +197,8 @@ export class OpsCockpitStore {
       return [
         s.alertWebhookSecret,
         s.feishu?.appSecret,
+        s.feishu?.userAccessToken,
+        s.feishu?.userRefreshToken,
         s.feishu?.customWebhookSecret,
         s.feishu?.verificationToken,
         ...(s.sandboxes || []).map(sb => sb.sharedSecret),
@@ -424,6 +429,8 @@ export class OpsCockpitStore {
     this._ensureColumn('tickets', 'accepted_at', 'TEXT')
     this._ensureColumn('tickets', 'executed_by', "TEXT NOT NULL DEFAULT ''")
     this._ensureColumn('tickets', 'archived_at', 'TEXT')
+    this._ensureColumn('tickets', 'pending_confirmation_json', 'TEXT')
+    this._ensureColumn('feishu_chat_targets', 'subtitle', "TEXT NOT NULL DEFAULT ''")
     this._ensureColumn('approvals', 'task_id', 'TEXT')
     this._ensureColumn('approvals', 'step_id', 'TEXT')
     this._ensureColumn('approvals', 'env', "TEXT NOT NULL DEFAULT 'sandbox-local'")
@@ -541,6 +548,8 @@ export class OpsCockpitStore {
       feishu: {
         ...parsed.feishu,
         appSecret: parsed.feishu?.appSecret ? '••••••••' : '',
+        userAccessToken: parsed.feishu?.userAccessToken ? '••••••••' : '',
+        userRefreshToken: parsed.feishu?.userRefreshToken ? '••••••••' : '',
         customWebhookSecret: parsed.feishu?.customWebhookSecret ? '••••••••' : '',
       },
       sandboxes: (parsed.sandboxes ?? []).map(s => ({
@@ -559,6 +568,8 @@ export class OpsCockpitStore {
 
       const mergedFeishu = { ...current.feishu, ...(patch.feishu ?? {}) }
       if (mergedFeishu.appSecret === '••••••••') mergedFeishu.appSecret = current.feishu.appSecret
+      if (mergedFeishu.userAccessToken === '••••••••') mergedFeishu.userAccessToken = current.feishu.userAccessToken
+      if (mergedFeishu.userRefreshToken === '••••••••') mergedFeishu.userRefreshToken = current.feishu.userRefreshToken
       if (mergedFeishu.customWebhookSecret === '••••••••') {
         mergedFeishu.customWebhookSecret = current.feishu.customWebhookSecret
       }
@@ -1301,6 +1312,7 @@ export class OpsCockpitStore {
     chatId = '',
     chatType = 'group',
     name = '',
+    subtitle = '',
     userOpenId = '',
     avatarUrl = '',
     monitored = undefined,
@@ -1320,7 +1332,6 @@ export class OpsCockpitStore {
     if (!key || key === 'chat:' || key === 'p2p_user:') return null
 
     const now = new Date().toISOString()
-    // For P2P chats: check if either `p2p_user:${openId}` OR `chat:${chatId}` already exists so we merge cleanly
     let existing = this.db.prepare('SELECT * FROM feishu_chat_targets WHERE target_key = ?').get(key)
     if (!existing && cleanType === 'p2p' && cleanOpenId) {
       existing = this.db.prepare('SELECT * FROM feishu_chat_targets WHERE target_key = ? OR (chat_type = \'p2p\' AND user_open_id = ?) LIMIT 1')
@@ -1332,18 +1343,29 @@ export class OpsCockpitStore {
 
     if (existing) {
       const nextMonitored = monitored !== undefined ? (monitored ? 1 : 0) : existing.monitored
-      const nextName = (name && (!existing.name || existing.name.startsWith('飞书') || source === 'api_sync' || source === 'manual'))
-        ? String(name).slice(0, 120)
-        : (existing.name || String(name).slice(0, 120))
+      const incomingName = String(name || '').trim().slice(0, 120)
+      const isExistingPlaceholder = !existing.name
+        || existing.name.startsWith('飞书')
+        || existing.name.startsWith('私聊 · ou_')
+        || existing.name.startsWith('扫码管理员私聊 (')
+      const isAuthoritativeSource = source === 'org_directory' || source === 'user_directory' || source === 'group_member' || source === 'api_sync' || source === 'manual'
+      const nextName = (incomingName && (isExistingPlaceholder || isAuthoritativeSource))
+        ? incomingName
+        : (existing.name || incomingName)
+      const nextSubtitle = subtitle
+        ? String(subtitle).slice(0, 120)
+        : (existing.subtitle || '')
+
       this.db.prepare(`
         UPDATE feishu_chat_targets
-        SET chat_id = ?, chat_type = ?, name = ?, user_open_id = ?, avatar_url = ?,
+        SET chat_id = ?, chat_type = ?, name = ?, subtitle = ?, user_open_id = ?, avatar_url = ?,
             monitored = ?, last_message_preview = ?, last_active_at = ?, updated_at = ?
         WHERE target_key = ?
       `).run(
         cleanChatId || existing.chat_id,
         cleanType || existing.chat_type,
         nextName,
+        nextSubtitle,
         cleanOpenId || existing.user_open_id,
         avatarUrl || existing.avatar_url,
         nextMonitored,
@@ -1358,14 +1380,15 @@ export class OpsCockpitStore {
     const initMonitored = monitored !== undefined ? (monitored ? 1 : 0) : 0
     this.db.prepare(`
       INSERT INTO feishu_chat_targets (
-        target_key, chat_id, chat_type, name, user_open_id, avatar_url,
+        target_key, chat_id, chat_type, name, subtitle, user_open_id, avatar_url,
         monitored, source, last_message_preview, last_active_at, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       key,
       cleanChatId,
       cleanType,
       String(name || cleanChatId || cleanOpenId).slice(0, 120),
+      String(subtitle || '').slice(0, 120),
       cleanOpenId,
       String(avatarUrl || ''),
       initMonitored,
@@ -1386,6 +1409,7 @@ export class OpsCockpitStore {
       chatId: r.chat_id,
       chatType: r.chat_type,
       name: r.name,
+      subtitle: r.subtitle || '',
       userOpenId: r.user_open_id,
       avatarUrl: r.avatar_url,
       monitored: Boolean(r.monitored),
@@ -1577,6 +1601,9 @@ export class OpsCockpitStore {
     const nextExec = patch.executionSummary !== undefined
       ? (patch.executionSummary ? JSON.stringify(redactSensitiveData(patch.executionSummary, knownSecrets)) : null)
       : cur.execution_summary_json
+    const nextPendingConfirm = patch.pendingConfirmation !== undefined
+      ? (patch.pendingConfirmation ? JSON.stringify(redactSensitiveData(patch.pendingConfirmation, knownSecrets)) : null)
+      : cur.pending_confirmation_json
     const nextAcceptedBy = patch.acceptedBy !== undefined ? String(patch.acceptedBy || '') : (cur.accepted_by || '')
     const nextAcceptedAt = patch.acceptedAt !== undefined ? patch.acceptedAt : cur.accepted_at
     const nextExecutedBy = patch.executedBy !== undefined ? String(patch.executedBy || '') : (cur.executed_by || '')
@@ -1585,7 +1612,7 @@ export class OpsCockpitStore {
     this.db.prepare(`
       UPDATE tickets
       SET status = ?, title = ?, diagnosis_json = ?, solution_plan_json = ?, execution_summary_json = ?,
-          accepted_by = ?, accepted_at = ?, executed_by = ?, archived_at = ?, updated_at = ?
+          pending_confirmation_json = ?, accepted_by = ?, accepted_at = ?, executed_by = ?, archived_at = ?, updated_at = ?
       WHERE id = ?
     `).run(
       nextStatus,
@@ -1593,6 +1620,7 @@ export class OpsCockpitStore {
       nextDiagnosis,
       nextPlan,
       nextExec,
+      nextPendingConfirm,
       nextAcceptedBy,
       nextAcceptedAt,
       nextExecutedBy,
@@ -1601,6 +1629,40 @@ export class OpsCockpitStore {
       String(ticketId),
     )
     return this.getTicket(ticketId)
+  }
+
+  /**
+   * Find an active `awaiting_requester` ticket when the requester replies in Feishu
+   * (either quoting the confirmation card / original message, or replying directly in the same chat).
+   */
+  findAwaitingRequesterTicket({ chatId = '', senderOpenId = '', replyToMessageId = '' }) {
+    const waitingRows = this.db.prepare(`
+      SELECT id FROM tickets
+      WHERE status = 'awaiting_requester'
+      ORDER BY updated_at DESC
+    `).all()
+    if (waitingRows.length === 0) return null
+    const waitingTickets = waitingRows.map(r => this.getTicket(r.id)).filter(Boolean)
+
+    if (replyToMessageId) {
+      const byReplyMsg = waitingTickets.find(tk => (
+        tk.pendingConfirmation?.feishuCardMessageId === replyToMessageId
+        || tk.feishuSourceMessageId === replyToMessageId
+        || tk.feishuReplyMessageId === replyToMessageId
+      ))
+      if (byReplyMsg) return byReplyMsg
+    }
+
+    if (chatId && senderOpenId) {
+      const bySenderInChat = waitingTickets.find(tk => tk.chatId === chatId && tk.senderId === senderOpenId)
+      if (bySenderInChat) return bySenderInChat
+    }
+
+    if (senderOpenId) {
+      const byP2pSender = waitingTickets.find(tk => tk.chatType === 'p2p' && tk.senderId === senderOpenId)
+      if (byP2pSender) return byP2pSender
+    }
+    return null
   }
 
   consumeSuspendedAgentRun(approvalId) {
@@ -1630,6 +1692,7 @@ export class OpsCockpitStore {
     const chatTurns = r.chat_turns_json ? JSON.parse(r.chat_turns_json) : null
     const solutionPlan = r.solution_plan_json ? JSON.parse(r.solution_plan_json) : null
     const executionSummary = r.execution_summary_json ? JSON.parse(r.execution_summary_json) : null
+    const pendingConfirmation = r.pending_confirmation_json ? JSON.parse(r.pending_confirmation_json) : null
     return {
       id: r.id,
       source: r.source,
@@ -1653,6 +1716,7 @@ export class OpsCockpitStore {
       chatTurns,
       solutionPlan,
       executionSummary,
+      pendingConfirmation,
       acceptedBy: r.accepted_by || '',
       acceptedAt: r.accepted_at || null,
       executedBy: r.executed_by || '',
@@ -1686,6 +1750,7 @@ export class OpsCockpitStore {
       chatTurns: r.chat_turns_json ? JSON.parse(r.chat_turns_json) : null,
       solutionPlan: r.solution_plan_json ? JSON.parse(r.solution_plan_json) : null,
       executionSummary: r.execution_summary_json ? JSON.parse(r.execution_summary_json) : null,
+      pendingConfirmation: r.pending_confirmation_json ? JSON.parse(r.pending_confirmation_json) : null,
       acceptedBy: r.accepted_by || '',
       acceptedAt: r.accepted_at || null,
       executedBy: r.executed_by || '',

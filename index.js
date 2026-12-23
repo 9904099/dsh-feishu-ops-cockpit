@@ -117,6 +117,15 @@ export async function apply(ctx) {
         if (endpoint === 'feishu-qr-cancel') {
           return { ok: true, value: service.feishuConnector.cancelQrBinding() }
         }
+        if (endpoint === 'feishu-user-oauth-start') {
+          return { ok: true, value: await service.feishuConnector.startUserDirectoryAuth() }
+        }
+        if (endpoint === 'feishu-user-oauth-cancel') {
+          return { ok: true, value: service.feishuConnector.cancelUserDirectoryAuth() }
+        }
+        if (endpoint === 'feishu-search-users') {
+          return { ok: true, value: await service.feishuConnector.searchFeishuUsers(args.keyword || '') }
+        }
         if (endpoint === 'feishu-sync-chats') {
           return { ok: true, value: await service.feishuConnector.syncDiscoverableChats() }
         }
@@ -157,6 +166,16 @@ export async function apply(ctx) {
             ticketId: args.ticketId,
             customReplyText: args.customReplyText || '',
             customCommands: Array.isArray(args.customCommands) ? args.customCommands : null,
+            keepInteractive: Boolean(args.keepInteractive),
+            operator: 'human-cockpit-ui',
+          })
+          return { ok: true, value: res }
+        }
+        if (endpoint === 'send-requester-confirmation') {
+          const res = await service.sendRequesterConfirmation({
+            ticketId: args.ticketId,
+            question: args.question || '',
+            options: Array.isArray(args.options) ? args.options : [],
             operator: 'human-cockpit-ui',
           })
           return { ok: true, value: res }

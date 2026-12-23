@@ -447,6 +447,82 @@ export function buildDiagnosisResultCard({
 }
 
 /**
+ * Interactive Requester Confirmation Card sent to the Feishu requester during ticket planning or multi-step execution!
+ * Supports 1-click choice buttons (`opsAction: 'requester_confirm'`) AND direct quoted text/image replies.
+ */
+export function buildRequesterConfirmationCard({
+  ticket,
+  confirmId,
+  question,
+  options = [],
+  operator = '运维工程师',
+  settledChoice = '',
+}) {
+  const shortTopic = stripInlineBackticks(String(ticket.title || '运维工单')).replace(/\s+/g, ' ').slice(0, 28)
+  const cleanQuestion = String(question || '请确认是否按当前方案继续执行？').trim()
+
+  if (settledChoice) {
+    return buildFeishuInteractiveCard({
+      headerTitle: `✅ 已收到您的确认 · ${shortTopic}`,
+      subtitle: `${ticket.id} · 运维侧正在继续处理`,
+      template: 'turquoise',
+      fields: [
+        { label: '工单编号', value: ticket.id },
+        { label: '确认状态', value: '已收到需求方确认' },
+      ],
+      sections: [
+        `**确认事项**\n${cleanQuestion}`,
+        'hr',
+        `**您的回复**：**${stripInlineBackticks(settledChoice)}**`,
+      ],
+      footnotes: ['已同步至运维工作台推进后续操作，办结后将向您发送完结卡片'],
+    })
+  }
+
+  const normalizedOptions = (Array.isArray(options) ? options : [])
+    .map(o => stripInlineBackticks(String(o || '').trim()).slice(0, 32))
+    .filter(Boolean)
+    .slice(0, 5)
+  const buttonOptions = normalizedOptions.length > 0
+    ? normalizedOptions
+    : ['✅ 确认继续执行', '✖ 暂不执行']
+
+  const actions = buttonOptions.map((opt, idx) => {
+    const isCancel = /(取消|暂不|终止|放弃|停止|拒绝)/.test(opt)
+    return {
+      label: opt,
+      type: isCancel ? 'danger' : (idx === 0 ? 'primary' : 'default'),
+      value: {
+        opsAction: 'requester_confirm',
+        ticketId: ticket.id,
+        confirmId,
+        choiceIndex: idx,
+        choiceLabel: opt,
+      },
+    }
+  })
+
+  return buildFeishuInteractiveCard({
+    headerTitle: `❓ 运维工单待您确认 · ${shortTopic}`,
+    subtitle: `${ticket.id} · 请选择确认项或直接回复补充说明`,
+    template: 'orange',
+    fields: [
+      { label: '工单编号', value: ticket.id },
+      { label: '当前进度', value: '等待需求方确认' },
+      { label: '经办运维', value: operator },
+      { label: '需求来源', value: ticket.chatName || (ticket.chatType === 'p2p' ? '飞书私聊' : '飞书群聊') },
+    ],
+    sections: [
+      `**需您确认的事项**\n${cleanQuestion}`,
+    ],
+    actions,
+    footnotes: [
+      '点击上方按钮即可确认；如需补充具体要求或截图，直接引用回复本消息即可',
+    ],
+  })
+}
+
+/**
  * Clean, professional Ops Ticket Completion Card delivered back to the Feishu requester
  * (quoted on their original message when possible) once the human SRE confirms execution!
  */
@@ -788,8 +864,49 @@ export async function handleFeishuTrustedEvent(service, body, { transport = 'ws'
     || (allowedOpenIds.length > 0 && allowedOpenIds.includes(senderOpenId)),
   )
 
-  // 2. Interactive Card Button Action Callback (restricted to authorized admin operators)
+  // 2a. Interactive Requester Confirmation Button Click (`opsAction === 'requester_confirm'`)
   const cardActionVal = body?.event?.action?.value ?? body?.action?.value
+  if (cardActionVal && cardActionVal.opsAction === 'requester_confirm') {
+    const ticket = cardActionVal.ticketId ? service.store.getTicket(cardActionVal.ticketId) : null
+    if (!ticket) {
+      return { status: 200, payload: { toast: { type: 'error', content: '关联工单不存在' } } }
+    }
+    const isTicketRequester = Boolean(senderOpenId && ticket.senderId && senderOpenId === ticket.senderId)
+    if (!isTicketRequester && !isAdminSender) {
+      return {
+        status: 200,
+        payload: {
+          toast: {
+            type: 'warning',
+            content: '仅该工单提出人或值班运维可点击确认此项',
+          },
+        },
+      }
+    }
+    const responderName = (await service.feishuConnector?.resolveUserName?.(senderOpenId).catch(() => ''))
+      || (isTicketRequester ? ticket.requesterName : '')
+      || senderOpenId
+    const confirmOut = await service.handleRequesterConfirmationReply({
+      ticketId: ticket.id,
+      confirmId: cardActionVal.confirmId || '',
+      responderOpenId: senderOpenId,
+      responderName,
+      choiceLabel: String(cardActionVal.choiceLabel || '已确认'),
+      freeText: '',
+    })
+    return {
+      status: 200,
+      payload: {
+        toast: {
+          type: 'success',
+          content: confirmOut.toastText || `已收到确认：${cardActionVal.choiceLabel}`,
+        },
+        ...(confirmOut.settledCard ? { card: confirmOut.settledCard } : {}),
+      },
+    }
+  }
+
+  // 2b. Interactive High-Risk Guardrail Card Button Callback (restricted to authorized admin operators)
   if (cardActionVal && cardActionVal.opsAction === 'decide_approval') {
     if (!isAdminSender) {
       service.store.appendAudit('feishu', transport, 'denied_untrusted_card_operator', { senderOpenId, incomingChatId })
@@ -991,6 +1108,48 @@ export async function handleFeishuTrustedEvent(service, body, { transport = 'ws'
         { recordStream: false },
       )
       return { status: 200, payload: { ok: true, command: 'postmortem', postmortem: pm.bundle } }
+    }
+
+    // Check if this message is a reply from the requester to an active `awaiting_requester` Ticket!
+    // Routes straight back into that existing ticket's interactive execution flow without spawning a duplicate ticket!
+    const awaitingTicket = service.store.findAwaitingRequesterTicket({
+      chatId,
+      senderOpenId: msgSenderOpenId,
+      replyToMessageId,
+    })
+    if (awaitingTicket && (msgSenderOpenId === awaitingTicket.senderId || isAdminSender || replyToMessageId)) {
+      const confirmImages = []
+      if (imageKeys.length > 0 && feishuMessageId && settings.feishu?.appId && settings.feishu?.appSecret) {
+        for (const imgKey of imageKeys.slice(0, 3)) {
+          try {
+            const downloaded = await downloadFeishuMessageImage(settings.feishu, feishuMessageId, imgKey)
+            if (downloaded) confirmImages.push(downloaded)
+          } catch { /* non-fatal */ }
+        }
+      }
+      service.store.updateFeishuMessageState(streamRecord.id, {
+        agentAction: 'requester_confirmed',
+        ticketId: awaitingTicket.id,
+      })
+      const confirmOut = await service.handleRequesterConfirmationReply({
+        ticketId: awaitingTicket.id,
+        confirmId: awaitingTicket.pendingConfirmation?.confirmId || '',
+        responderOpenId: msgSenderOpenId,
+        responderName: requesterLabel,
+        choiceLabel: '',
+        freeText: text,
+        rawImages: confirmImages,
+      })
+      return {
+        status: 200,
+        payload: {
+          ok: true,
+          requesterConfirmationHandled: true,
+          ticketId: awaitingTicket.id,
+          status: confirmOut.ticket?.status || 'plan_ready',
+          streamMessageId: streamRecord.id,
+        },
+      }
     }
 
     // Demand Recognition within Monitored Scope (`自动识别生成运维工单`):

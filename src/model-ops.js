@@ -619,6 +619,21 @@ export class ModelOpsEmployee {
               type: 'string',
               description: '执行完成后自动回复给飞书需求方工单卡片的中文结论（简洁人话、直接给结果与建议）。',
             },
+            requesterConfirmation: {
+              type: 'object',
+              description: '可选：若执行前或分步执行中存在影响范围确认、清理对象选择、重启窗口确认或缺失参数需要发给飞书需求提出方确认，填写此项（运维可一键发送飞书交互确认卡片给需求方）。',
+              properties: {
+                question: {
+                  type: 'string',
+                  description: '向飞书需求提出方展示的现场情况说明与待确认问题。',
+                },
+                options: {
+                  type: 'array',
+                  description: '供需求方在飞书卡片上一键点击的 2~4 个确认选项（如 ["确认立即执行", "仅清理旧日志保留归档", "暂不执行"]）。',
+                  items: { type: 'string' },
+                },
+              },
+            },
           },
           required: ['summary', 'requesterReply'],
         },
@@ -1179,15 +1194,26 @@ export class ModelOpsEmployee {
             isError = true
             resultText = `方案被护栏拦截：命令 "${blockedCmd.command}" 属于 L3_FORBIDDEN（${blockedCmd.reason}），请改用安全可逆的运维命令重新提交方案。`
           } else {
+            const rawConf = args.requesterConfirmation
+            const requesterConfirmation = (rawConf && typeof rawConf.question === 'string' && rawConf.question.trim())
+              ? {
+                  question: rawConf.question.trim().slice(0, 800),
+                  options: Array.isArray(rawConf.options)
+                    ? rawConf.options.map(o => String(o || '').trim().slice(0, 32)).filter(Boolean).slice(0, 5)
+                    : ['✅ 确认继续执行', '✖ 暂不执行'],
+                }
+              : null
             submittedPlan = {
               summary: String(args.summary || '已完成排查并生成解决方案').slice(0, 240),
               commands: validatedCmds,
               replyDraft: String(args.requesterReply || '').slice(0, 2000),
+              requesterConfirmation,
             }
             resultText = compactJson({
               ok: true,
               planRecorded: true,
               commandCount: validatedCmds.length,
+              hasRequesterConfirmation: Boolean(requesterConfirmation),
               note: '解决方案已登记至工单确认台，请向人类运维工程师简要输出你的诊断分析与方案要点。',
             })
           }
@@ -1311,6 +1337,7 @@ export class ModelOpsEmployee {
         summary: String(submittedPlan?.summary || finalReport.summary || '已完成排查并生成解决方案').slice(0, 240),
         commands: mergedCommands,
         replyDraft: String(submittedPlan?.replyDraft || cleanRoot).slice(0, 2000),
+        requesterConfirmation: submittedPlan?.requesterConfirmation || null,
         generatedAt: new Date().toISOString(),
       }
     }

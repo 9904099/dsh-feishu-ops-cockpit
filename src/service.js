@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { SandboxNodeClient, createApprovalGrantToken } from './sandbox-client.js'
@@ -5,6 +6,7 @@ import {
   buildDiagnosisProgressCard,
   buildDiagnosisResultCard,
   buildFeishuInteractiveCard,
+  buildRequesterConfirmationCard,
   buildTicketCompletionCard,
   replyFeishuTicketCard,
   sendFeishuCard,
@@ -351,9 +353,11 @@ export class OpsCockpitService {
 
     const visibleTickets = tickets.filter(t => t.status !== 'silent_ignored')
     const pendingReviewCount = visibleTickets.filter(t => t.status === 'pending_review' || t.status === 'observed_would_accept').length
+    const awaitingRequesterCount = visibleTickets.filter(t => t.status === 'awaiting_requester').length
     const inProgressCount = visibleTickets.filter(t => (
       t.status === 'planning'
       || t.status === 'plan_ready'
+      || t.status === 'awaiting_requester'
       || t.status === 'executing'
       || t.status === 'running'
       || t.status === 'queued'
@@ -365,6 +369,7 @@ export class OpsCockpitService {
       t.status === 'pending_review'
       || t.status === 'planning'
       || t.status === 'plan_ready'
+      || t.status === 'awaiting_requester'
       || t.status === 'executing'
       || t.status === 'running'
       || t.status === 'queued'
@@ -384,6 +389,7 @@ export class OpsCockpitService {
       tickets,
       ticketCounts: {
         pendingReview: pendingReviewCount,
+        awaitingRequester: awaitingRequesterCount,
         inProgress: inProgressCount,
         archived: archivedCount,
         total: visibleTickets.length,
@@ -883,7 +889,7 @@ export class OpsCockpitService {
     return created
   }
 
-  async _runSolutionPlanner({ ticketId, operatorNote = '', followUpUserText = '', priorChatTurns = null }) {
+  async _runSolutionPlanner({ ticketId, operatorNote = '', followUpUserText = '', priorChatTurns = null, extraImages = [] }) {
     const ticket = this.store.getTicket(ticketId)
     if (!ticket) throw new Error(`Ticket ${ticketId} not found`)
     const client = this._getSandboxClientById(ticket.sandboxId)
@@ -892,7 +898,9 @@ export class OpsCockpitService {
     const startedAt = Date.now()
     const cockpit = this.store.getCurrentCockpit()
     const memoryContext = this.store.recallMemory(followUpUserText || ticket.title)
-    const rawImages = (!followUpUserText) ? this._loadTicketImages(ticketId) : []
+    const rawImages = Array.isArray(extraImages) && extraImages.length > 0
+      ? extraImages
+      : ((!followUpUserText) ? this._loadTicketImages(ticketId) : [])
 
     let report = null
     if (this.modelOps.available) {
@@ -1039,13 +1047,190 @@ export class OpsCockpitService {
   }
 
   /**
-   * Stage 3 -> Stage 4 & 5: Human clicks "确认执行并回复需求方" ->
-   * Executes confirmed commands in isolated sandbox, replies completion card to Feishu requester, and archives ticket!
+   * Interactive Execution Step: Send confirmation items (`question` + clickable `options`) to the Feishu requester!
+   * Transitions ticket to `awaiting_requester` until the requester clicks a card button or replies in Feishu.
+   */
+  async sendRequesterConfirmation({
+    ticketId,
+    question,
+    options = [],
+    operator = 'human-sre',
+  }) {
+    const ticket = this.store.getTicket(ticketId)
+    if (!ticket) throw new Error(`工单 ${ticketId} 不存在`)
+    const cleanQuestion = String(question || '').trim()
+    if (!cleanQuestion) throw new Error('请填写需要需求方确认的具体问题或选项说明')
+
+    const cleanOptions = (Array.isArray(options) ? options : [])
+      .map(o => String(o || '').trim().slice(0, 32))
+      .filter(Boolean)
+      .slice(0, 5)
+    const finalOptions = cleanOptions.length > 0 ? cleanOptions : ['✅ 确认继续执行', '✖ 暂不执行']
+    const confirmId = `cfm-${randomUUID().slice(0, 8)}`
+    const now = new Date().toISOString()
+
+    const card = buildRequesterConfirmationCard({
+      ticket,
+      confirmId,
+      question: cleanQuestion,
+      options: finalOptions,
+      operator,
+    })
+
+    const rawSettings = this.store.getSettings({ maskSecrets: false })
+    let delivery = { delivered: false, channel: 'dry-run', messageId: '' }
+    if (ticket.source === 'feishu' || ticket.chatId || ticket.senderId) {
+      delivery = await replyFeishuTicketCard(rawSettings.feishu, card, {
+        replyToMessageId: ticket.feishuSourceMessageId || '',
+        chatId: ticket.chatId || '',
+        openId: ticket.chatType === 'p2p' ? (ticket.senderId || '') : '',
+      })
+    }
+
+    const pendingConfirmation = {
+      confirmId,
+      question: cleanQuestion,
+      options: finalOptions,
+      feishuCardMessageId: delivery.messageId || '',
+      deliveryChannel: delivery.channel || '',
+      delivered: Boolean(delivery.delivered),
+      status: 'pending',
+      sentBy: operator,
+      sentAt: now,
+    }
+
+    this.store.appendTicketChatTurn(ticketId, {
+      role: 'assistant',
+      text: [
+        `📨 **已向需求方（${ticket.requesterName || ticket.chatName || '飞书用户'}）发送确认卡片，等待回复**`,
+        `• **确认事项**：${cleanQuestion}`,
+        `• **可点选项**：${finalOptions.map(o => `「${o}」`).join('  ')}`,
+      ].join('\n'),
+    })
+
+    const updated = this.store.updateTicketLifecycle(ticketId, {
+      status: 'awaiting_requester',
+      pendingConfirmation,
+    })
+
+    this.store.auditLedger.append({
+      actor: { type: 'human', id: operator, name: operator },
+      action: 'ticket.requester_confirmation_sent',
+      target: { env: 'feishu', kind: 'ops_ticket', ref: ticketId },
+      ticketId,
+      params: { confirmId, question: cleanQuestion, options: finalOptions, delivered: Boolean(delivery.delivered) },
+      result: { ok: true, summary: '已向需求方发送确认卡片' },
+      createdAt: now,
+    })
+
+    return {
+      ok: true,
+      ticketId,
+      confirmId,
+      delivery,
+      ticket: updated,
+      message: delivery.delivered
+        ? '已向飞书需求方发送确认卡片，工单已转入「待需求方确认」'
+        : '已生成需求方确认项并转入「待需求方确认」（当前飞书处于本地演练模式）',
+    }
+  }
+
+  /**
+   * Handle the Feishu requester's confirmation response (either clicking a button on the Confirmation Card
+   * OR replying with text/screenshot in Feishu)! Automatically updates the card in-place and wakes up the
+   * SRE Agent to revise `solutionPlan` based on the requester's decision!
+   */
+  async handleRequesterConfirmationReply({
+    ticketId,
+    confirmId = '',
+    responderOpenId = '',
+    responderName = '',
+    choiceLabel = '',
+    freeText = '',
+    rawImages = [],
+  }) {
+    const ticket = this.store.getTicket(ticketId)
+    if (!ticket) throw new Error(`工单 ${ticketId} 不存在`)
+
+    const prevConfirm = ticket.pendingConfirmation || {}
+    const answerParts = []
+    if (choiceLabel) answerParts.push(`点选「${choiceLabel}」`)
+    if (freeText) answerParts.push(freeText)
+    const answerSummary = answerParts.join(' — ') || '已确认'
+    const now = new Date().toISOString()
+
+    // Patch the Feishu confirmation card in-place so buttons settle cleanly into a confirmed state!
+    const settledCard = buildRequesterConfirmationCard({
+      ticket,
+      confirmId: confirmId || prevConfirm.confirmId || '',
+      question: prevConfirm.question || ticket.title,
+      options: prevConfirm.options || [],
+      operator: prevConfirm.sentBy || '运维工程师',
+      settledChoice: answerSummary,
+    })
+    if (prevConfirm.feishuCardMessageId) {
+      await this.updateFeishuProgressCard(prevConfirm.feishuCardMessageId, settledCard).catch(() => {})
+    }
+
+    const priorChatTurns = ticket.chatTurns || []
+    const responderLabel = responderName || responderOpenId || ticket.requesterName || '需求方'
+    const userReplyLine = `【需求方确认回复 · ${responderLabel}】${answerSummary}`
+    this.store.appendTicketChatTurn(ticketId, {
+      role: 'user',
+      text: userReplyLine,
+    })
+
+    const settledConfirm = {
+      ...prevConfirm,
+      status: 'answered',
+      answeredBy: responderLabel,
+      answeredOpenId: responderOpenId,
+      answerSummary,
+      answeredAt: now,
+    }
+
+    this.store.updateTicketLifecycle(ticketId, {
+      status: 'planning',
+      pendingConfirmation: settledConfirm,
+    })
+
+    this.store.auditLedger.append({
+      actor: { type: 'human', id: responderOpenId || 'requester', name: responderLabel },
+      action: 'ticket.requester_confirmed',
+      target: { env: 'feishu', kind: 'ops_ticket', ref: ticketId },
+      ticketId,
+      params: { confirmId: confirmId || prevConfirm.confirmId || '', answerSummary },
+      result: { ok: true, summary: answerSummary.slice(0, 160) },
+      createdAt: now,
+    })
+
+    const plannerPrompt = `${userReplyLine}\n请根据需求方的上述确认意见更新最终待执行的解决方案（调用 submit_solution_plan）：若需求方已确认同意执行，给出最终明确的 commands 与完结回执 requesterReply（无需再重复生成相同的 requesterConfirmation）；若需求方选择暂不执行/取消，请将 commands 设为空数组 [] 并生成礼貌的取消结单说明。`
+
+    const updatedTicket = await this._runSolutionPlanner({
+      ticketId,
+      priorChatTurns,
+      followUpUserText: plannerPrompt,
+      extraImages: rawImages,
+    })
+
+    return {
+      ok: true,
+      ticketId,
+      ticket: updatedTicket,
+      settledCard,
+      toastText: `已收到您的确认（${answerSummary.slice(0, 28)}），运维侧正在继续处理`,
+    }
+  }
+
+  /**
+   * Stage 3 -> Stage 4 & 5: Human clicks "确认执行并回复需求方" (or `keepInteractive: true` for intermediate step execution) ->
+   * Executes confirmed commands in isolated sandbox, and either stays open for further requester interaction or replies completion card & archives!
    */
   async confirmExecuteTicket({
     ticketId,
     customReplyText = '',
     customCommands = null,
+    keepInteractive = false,
     operator = 'human-sre',
   }) {
     const ticket = this.store.getTicket(ticketId)
@@ -1163,6 +1348,35 @@ export class OpsCockpitService {
         ticket: paused,
         executedResults,
         message: '沙箱执行返回非零状态，已暂停对外回执，请在对话框内检查或修订方案。',
+      }
+    }
+
+    // Intermediate Interactive Execution Mode (`keepInteractive === true`):
+    // Executes the current step in sandbox, posts real stdout back into the dialog, and keeps ticket open at `plan_ready`
+    // so the operator can inspect intermediate outputs or send a confirmation card to the requester before closing!
+    if (keepInteractive) {
+      const stepReport = executedResults.length > 0
+        ? executedResults.map(r => `• ✓ \`${r.command}\` → ${r.stdout || '执行成功 (exit=0)'}`).join('\n')
+        : '• 当前无待执行沙箱命令。'
+      this.store.appendTicketChatTurn(ticketId, {
+        role: 'assistant',
+        text: `⚡ **已完成阶段步骤执行（工单保持开启，可继续交互或向需求方发送确认项）**\n${stepReport}`,
+        toolSteps: executedResults,
+      })
+      const nextPlan = ticket.solutionPlan
+        ? { ...ticket.solutionPlan, commands: [] }
+        : null
+      const keptTicket = this.store.updateTicketLifecycle(ticketId, {
+        status: 'plan_ready',
+        solutionPlan: nextPlan,
+      })
+      return {
+        ok: true,
+        ticketId,
+        keepInteractive: true,
+        ticket: keptTicket,
+        executedResults,
+        message: '已完成当前步骤执行，工单保持开启，可继续对话或向需求方发送下一阶段确认卡片。',
       }
     }
 

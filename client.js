@@ -640,6 +640,14 @@ window.__ModuleLoader__.load({
         display: grid;
         gap: 10px;
       }
+      .sre-req-confirm-box {
+        padding: 12px 14px;
+        border-radius: 11px;
+        border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 48%, var(--dsw-alias-border-l1));
+        background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 7%, var(--dsw-alias-bg-base));
+        display: grid;
+        gap: 9px;
+      }
       .sre-approval-inline {
         padding: 10px 12px;
         border-radius: 10px;
@@ -776,6 +784,7 @@ window.__ModuleLoader__.load({
         background: color-mix(in srgb, var(--dsw-alias-link) 4%, var(--dsw-alias-bg-base));
       }
       .sre-ticket-card[data-stage="pending_review"] { --sre-tk-accent: var(--dsw-alias-state-warn-primary); }
+      .sre-ticket-card[data-stage="awaiting_requester"] { --sre-tk-accent: var(--dsw-alias-state-warn-primary); }
       .sre-ticket-card[data-stage="planning"], .sre-ticket-card[data-stage="plan_ready"], .sre-ticket-card[data-stage="executing"] {
         --sre-tk-accent: var(--dsw-alias-link);
       }
@@ -941,28 +950,40 @@ window.__ModuleLoader__.load({
       return '只读检查'
     }
 
-    function getTicketStatusMeta(status) {
+    function getTicketStatusMeta(status, ticket = null) {
       switch (status) {
         case 'pending_review':
         case 'observed_would_accept':
-          return { label: '待核实接单', dot: '🟠', tone: 'warn', stage: 'pending_review', isPendingReview: true, isArchived: false }
+          return { label: '待核实接单', dot: '🟠', tone: 'warn', stage: 'pending_review', isPendingReview: true, isAwaitingRequester: false, isArchived: false }
         case 'planning':
         case 'running':
         case 'queued':
-          return { label: '已接单 · 生成方案中', dot: '🔵', tone: 'info', stage: 'planning', isPendingReview: false, isArchived: false }
-        case 'plan_ready':
-          return { label: '待确认执行', dot: '🟣', tone: 'info', stage: 'plan_ready', isPendingReview: false, isArchived: false }
+          return { label: '已接单 · 生成方案中', dot: '🔵', tone: 'info', stage: 'planning', isPendingReview: false, isAwaitingRequester: false, isArchived: false }
+        case 'awaiting_requester':
+          return { label: '待需求方确认', dot: '🟡', tone: 'warn', stage: 'awaiting_requester', isPendingReview: false, isAwaitingRequester: true, isArchived: false }
+        case 'plan_ready': {
+          const confirmed = ticket?.pendingConfirmation?.status === 'answered'
+          return {
+            label: confirmed ? '需求方已确认 · 待执行' : '待确认执行',
+            dot: '🟣',
+            tone: confirmed ? 'ok' : 'info',
+            stage: 'plan_ready',
+            isPendingReview: false,
+            isAwaitingRequester: false,
+            isArchived: false,
+          }
+        }
         case 'awaiting_approval':
-          return { label: '待人工审批', dot: '🟠', tone: 'warn', stage: 'plan_ready', isPendingReview: false, isArchived: false }
+          return { label: '待人工审批', dot: '🟠', tone: 'warn', stage: 'plan_ready', isPendingReview: false, isAwaitingRequester: false, isArchived: false }
         case 'executing':
-          return { label: '执行与回执中', dot: '⚡', tone: 'info', stage: 'executing', isPendingReview: false, isArchived: false }
+          return { label: '执行与回执中', dot: '⚡', tone: 'info', stage: 'executing', isPendingReview: false, isAwaitingRequester: false, isArchived: false }
         case 'archived':
         case 'resolved':
-          return { label: '已完结归档', dot: '🟢', tone: 'ok', stage: 'archived', isPendingReview: false, isArchived: true }
+          return { label: '已完结归档', dot: '🟢', tone: 'ok', stage: 'archived', isPendingReview: false, isAwaitingRequester: false, isArchived: true }
         case 'dismissed':
-          return { label: '已忽略归档', dot: '⚪', tone: undefined, stage: 'dismissed', isPendingReview: false, isArchived: true }
+          return { label: '已忽略归档', dot: '⚪', tone: undefined, stage: 'dismissed', isPendingReview: false, isAwaitingRequester: false, isArchived: true }
         default:
-          return { label: status || '未知状态', dot: '⚪', tone: undefined, stage: 'planning', isPendingReview: false, isArchived: false }
+          return { label: status || '未知状态', dot: '⚪', tone: undefined, stage: 'planning', isPendingReview: false, isAwaitingRequester: false, isArchived: false }
       }
     }
 
@@ -1205,9 +1226,15 @@ window.__ModuleLoader__.load({
         // Feishu QR Binding & Monitored Chat Checkbox Modal State
         const [showFeishuModal, setShowFeishuModal] = useState(false)
         const [qrState, setQrState] = useState(null)
-        const [scopeTypeFilter, setScopeTypeFilter] = useState('all') // 'all' | 'p2p' | 'group'
+        const [scopeTypeFilter, setScopeTypeFilter] = useState('p2p') // Default highlight 'p2p' / 'all' | 'p2p' | 'group'
         const [scopeSearch, setScopeSearch] = useState('')
         const [manualTargetForm, setManualTargetForm] = useState({ chatType: 'p2p', id: '', name: '' })
+        const [autoSyncedModalOnce, setAutoSyncedModalOnce] = useState(false)
+
+        // Interactive Requester Confirmation Composer State (per ticket)
+        const [openConfirmComposers, setOpenConfirmComposers] = useState({})
+        const [confirmQuestionDrafts, setConfirmQuestionDrafts] = useState({})
+        const [confirmOptionsDrafts, setConfirmOptionsDrafts] = useState({})
 
         const dialogScrollRef = useRef(null)
 
@@ -1244,18 +1271,25 @@ window.__ModuleLoader__.load({
           return () => clearInterval(timer)
         }, [loadOverview])
 
-        // Live QR Scan Polling while Feishu Onboarding Modal has an active QR code
+        // Live QR Scan Polling while Feishu Onboarding Modal has an active Bot QR or Personal Account User-Directory QR
         useEffect(() => {
           if (!showFeishuModal) return undefined
-          const st = qrState?.qrSession?.status
-          if (st !== 'starting' && st !== 'qr_ready' && st !== 'polling') return undefined
+          const botQrSt = qrState?.qrSession?.status
+          const userQrSt = qrState?.userAuthSession?.status
+          const botPolling = botQrSt === 'starting' || botQrSt === 'qr_ready' || botQrSt === 'polling'
+          const userPolling = userQrSt === 'starting' || userQrSt === 'qr_ready' || userQrSt === 'polling'
+          if (!botPolling && !userPolling) return undefined
 
           const timer = setInterval(async () => {
             try {
               const latest = await callRpc('feishu-qr-status', {})
               setQrState(latest)
-              if (latest?.qrSession?.status === 'bound') {
-                setNotice('🎉 飞书机器人扫码绑定成功！长连接已启动，请勾选需侦听的私聊或群聊')
+              if (botPolling && latest?.qrSession?.status === 'bound') {
+                setNotice('🎉 飞书机器人扫码成功！已自动同步可私聊用户与群聊列表')
+                await loadOverview(false)
+              }
+              if (userPolling && latest?.userAuthSession?.status === 'authorized') {
+                setNotice('🎉 个人飞书账号授权成功！已罗列该账号下全部可见私聊用户')
                 await loadOverview(false)
               }
             } catch {
@@ -1263,7 +1297,22 @@ window.__ModuleLoader__.load({
             }
           }, 1800)
           return () => clearInterval(timer)
-        }, [showFeishuModal, qrState?.qrSession?.status, callRpc, loadOverview])
+        }, [showFeishuModal, qrState?.qrSession?.status, qrState?.userAuthSession?.status, callRpc, loadOverview])
+
+        // Automatically sync all private-chat users & groups when opening the modal on an already-bound bot
+        useEffect(() => {
+          if (!showFeishuModal || autoSyncedModalOnce) return
+          if (!data?.feishuBinding?.bound) return
+          setAutoSyncedModalOnce(true)
+          void (async () => {
+            try {
+              await callRpc('feishu-sync-chats', {})
+              await loadOverview(false)
+            } catch {
+              // ignore silent auto-sync error
+            }
+          })()
+        }, [showFeishuModal, autoSyncedModalOnce, data?.feishuBinding?.bound, callRpc, loadOverview])
 
         useEffect(() => {
           if (!notice) return undefined
@@ -1398,16 +1447,45 @@ window.__ModuleLoader__.load({
           })
         }
 
-        const onConfirmExecuteTicket = async (tk) => {
+        const onConfirmExecuteTicket = async (tk, { keepInteractive = false } = {}) => {
           const draftKey = `${tk.id}:${tk.solutionPlan?.generatedAt || ''}`
           const customReply = replyDraftEdits[draftKey] !== undefined
             ? replyDraftEdits[draftKey]
             : (tk.solutionPlan?.replyDraft || '')
-          await handleAction(`确认执行方案并回复需求方 (${tk.id})`, async () => {
-            const res = await callRpc('confirm-execute-ticket', {
+          await handleAction(
+            keepInteractive ? `执行当前阶段步骤 (${tk.id})` : `确认执行方案并回复需求方 (${tk.id})`,
+            async () => {
+              const res = await callRpc('confirm-execute-ticket', {
+                ticketId: tk.id,
+                customReplyText: customReply,
+                keepInteractive,
+              })
+              return res.message
+            },
+          )
+        }
+
+        const onSendRequesterConfirmation = async (tk) => {
+          const aiConf = tk.solutionPlan?.requesterConfirmation
+          const confKey = `${tk.id}:${tk.solutionPlan?.generatedAt || ''}`
+          const question = (confirmQuestionDrafts[confKey] !== undefined
+            ? confirmQuestionDrafts[confKey]
+            : (aiConf?.question || `工单「${tk.title}」已生成处理方案（${tk.solutionPlan?.summary || '请查看'}），请确认是否继续执行？`)).trim()
+          const rawOpts = confirmOptionsDrafts[confKey] !== undefined
+            ? confirmOptionsDrafts[confKey]
+            : ((aiConf?.options && aiConf.options.length > 0) ? aiConf.options.join(', ') : '✅ 确认继续执行, ✖ 暂不执行')
+          const options = String(rawOpts)
+            .split(/[,，\n]/)
+            .map(s => s.trim())
+            .filter(Boolean)
+
+          await handleAction(`向飞书需求方发送确认项 (${tk.id})`, async () => {
+            const res = await callRpc('send-requester-confirmation', {
               ticketId: tk.id,
-              customReplyText: customReply,
+              question,
+              options,
             })
+            setOpenConfirmComposers({ ...openConfirmComposers, [tk.id]: false })
             return res.message
           })
         }
@@ -1444,11 +1522,13 @@ window.__ModuleLoader__.load({
           }
         }
 
-        // ── MODAL: Feishu QR-Code Binding + Checkbox Monitored Scope Picker ──
+        // ── MODAL: Feishu QR-Code Binding + Full Account Private-Chat Users & Groups Checkbox Picker ──
         const renderFeishuScopeModal = () => {
           if (!showFeishuModal) return null
           const qr = feishuBinding?.qrSession
           const qrActive = qr && (qr.status === 'starting' || qr.status === 'qr_ready' || qr.status === 'polling')
+          const uQr = feishuBinding?.userAuthSession
+          const uQrActive = uQr && (uQr.status === 'starting' || uQr.status === 'qr_ready' || uQr.status === 'polling')
           const p2pTargets = feishuTargets.filter(it => it.chatType === 'p2p')
           const groupTargets = feishuTargets.filter(it => it.chatType !== 'p2p')
 
@@ -1458,6 +1538,7 @@ window.__ModuleLoader__.load({
             if (scopeSearch.trim()) {
               const q = scopeSearch.trim().toLowerCase()
               return String(it.name || '').toLowerCase().includes(q)
+                || String(it.subtitle || '').toLowerCase().includes(q)
                 || String(it.chatId || '').toLowerCase().includes(q)
                 || String(it.userOpenId || '').toLowerCase().includes(q)
             }
@@ -1469,7 +1550,7 @@ window.__ModuleLoader__.load({
               // Modal Header
               h('div', { className: 'sre-dialog-header', style: { padding: '10px 16px' } },
                 h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } },
-                  h('strong', { style: { fontSize: '13.5px' } }, '📱 飞书扫码绑定与工单侦听范围管理'),
+                  h('strong', { style: { fontSize: '13.5px' } }, '📱 飞书扫码绑定与私聊/群聊侦听勾选'),
                   feishuBinding.bound
                     ? h('span', { className: 'sre-badge', 'data-tone': 'ok' },
                         `已绑定 · ${feishuBinding.wsState === 'connected' ? '长连接实时在线' : (feishuBinding.wsEnabled ? '长连接就绪' : 'Webhook 模式')}`)
@@ -1479,9 +1560,9 @@ window.__ModuleLoader__.load({
               ),
 
               // Modal Body
-              h('div', { style: { padding: '14px 18px 18px', overflowY: 'auto', display: 'grid', gap: '14px' } },
+              h('div', { style: { padding: '14px 18px 18px', overflowY: 'auto', display: 'grid', gap: '12px' } },
                 // Step 1: Feishu QR Binding Card
-                h('div', { className: 'sre-panel', style: { padding: '12px 14px' } },
+                h('div', { className: 'sre-panel', style: { padding: '11px 14px' } },
                   h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' } },
                     h('div', null,
                       h('div', { style: { fontSize: '13px', fontWeight: 600 } },
@@ -1490,10 +1571,10 @@ window.__ModuleLoader__.load({
                           : '1. 手机飞书扫码一键创建 / 绑定运维机器人（免公网 IP 长连接）'),
                       h('div', { className: 'sre-muted', style: { marginTop: '2px' } },
                         feishuBinding.bound
-                          ? `App ID: ${feishuBinding.appId} · 支持免公网 WebSocket 双向长连接自动接收消息与推送结单卡片`
-                          : '无需手工去开放平台复制凭证或配置公网回调，手机飞书扫码确认后即自动开通机器人与长连接'),
+                          ? `App ID: ${feishuBinding.appId} · WebSocket 长连接双向收发消息与确认卡片`
+                          : '手机飞书扫码确认后即自动开通机器人、建立长连接并拉取全部私聊用户与群聊列表'),
                     ),
-                    h('div', { style: { display: 'flex', gap: '6px' } },
+                    h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } },
                       qrActive
                         ? h('button', {
                             type: 'button',
@@ -1523,90 +1604,151 @@ window.__ModuleLoader__.load({
                     ),
                   ),
 
-                  // QR Code Display Panel when active
+                  // Bot QR Code Display Panel
                   qrActive ? h('div', {
                     style: {
-                      marginTop: '12px',
-                      padding: '14px',
+                      marginTop: '10px',
+                      padding: '12px',
                       borderRadius: '10px',
                       background: 'var(--dsw-alias-bg-base)',
                       border: '0.5px solid var(--dsw-alias-border-l1)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      gap: '18px',
+                      gap: '16px',
                       flexWrap: 'wrap',
                     },
                   },
                   qr.qrSvgDataUrl
-                    ? h('div', {
-                        style: {
-                          padding: '8px',
-                          borderRadius: '10px',
-                          background: '#ffffff',
-                          border: '1px solid #e5e7eb',
-                          lineHeight: 0,
-                        },
-                      }, h('img', {
-                        src: qr.qrSvgDataUrl,
-                        alt: '飞书扫码绑定二维码',
-                        width: 176,
-                        height: 176,
-                      }))
-                    : h('div', { className: 'sre-muted' }, '正在向飞书申请绑定二维码…'),
-                  h('div', { style: { maxWidth: '320px', display: 'grid', gap: '8px' } },
-                    h('div', { style: { fontSize: '13px', fontWeight: 600 } }, '请使用手机「飞书」扫一扫'),
+                    ? h('div', { style: { padding: '8px', borderRadius: '10px', background: '#ffffff', border: '1px solid #e5e7eb', lineHeight: 0 } },
+                        h('img', { src: qr.qrSvgDataUrl, alt: '飞书扫码二维码', width: 168, height: 168 }))
+                    : h('div', { className: 'sre-muted' }, '正在生成飞书授权二维码…'),
+                  h('div', { style: { maxWidth: '330px', display: 'grid', gap: '7px' } },
+                    h('div', { style: { fontSize: '13px', fontWeight: 600 } },
+                      qr.mode === 'upgrade_scopes' ? '请用手机飞书扫码确认补齐通讯录权限' : '请使用手机「飞书」扫一扫'),
                     h('div', { className: 'sre-muted', style: { lineHeight: 1.55 } },
-                      '扫码后在手机端点击「确认创建/授权」，系统将自动完成凭证下发、启动长连接并拉取群聊与私聊列表。'),
+                      qr.mode === 'upgrade_scopes'
+                        ? '扫码确认后将为当前机器人开通通讯录读取权限，自动枚举企业内全部可私聊用户。'
+                        : '扫码点击确认后，系统自动完成凭证下发、启动长连接并罗列全部私聊用户与群聊。'),
                     h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
                       h('span', { className: 'sre-badge', 'data-tone': 'info' },
                         qr.status === 'polling' ? '⏳ 等待手机飞书确认中…' : '📱 二维码已就绪'),
                       qr.qrUrl
-                        ? h('a', {
-                            href: qr.qrUrl,
-                            target: '_blank',
-                            rel: 'noopener noreferrer',
-                            style: { fontSize: '11.5px', color: 'var(--dsw-alias-link)' },
-                          }, '↗ 或在桌面浏览器打开飞书授权链接')
+                        ? h('a', { href: qr.qrUrl, target: '_blank', rel: 'noopener noreferrer', style: { fontSize: '11.5px', color: 'var(--dsw-alias-link)' } },
+                            '↗ 或在浏览器打开授权链接')
                         : null,
                     ),
                   )) : null,
-
-                  qr?.status === 'error' || qr?.status === 'expired'
-                    ? h('div', { className: 'sre-muted', style: { marginTop: '8px', color: 'var(--dsw-alias-state-error-primary)' } },
-                        `扫码未完成：${qr.error || '二维码已过期，请重新点击生成二维码'}`)
-                    : null,
                 ),
 
-                // Step 2: Checkbox Scope Selector for Private DMs & Group Chats
+                // Step 2: Full Account Private-Chat Users (`👤 私聊`) & Group Chats (`👥 群聊`) Checkbox Selector
                 h('div', { className: 'sre-panel', style: { padding: '12px 14px', display: 'grid', gap: '10px' } },
                   h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' } },
                     h('div', null,
                       h('div', { style: { fontSize: '13px', fontWeight: 600 } },
-                        `2. 勾选指定侦听的私聊与群聊（已勾选 ${monitoredTargetsCount} 个）`),
+                        `2. 勾选指定侦听的私聊用户与群聊（已勾选 ${monitoredTargetsCount} 个 · 共发现 ${p2pTargets.length} 位私聊用户 / ${groupTargets.length} 个群）`),
                       h('div', { className: 'sre-muted' },
-                        '仅对已勾选会话中的消息自动识别运维需求并生成「待核实接单」工单卡片；未勾选会话不会建单或打扰。'),
+                        '自动合并通讯录可见成员、所有同群同事与个人账号可见联系人；仅已勾选的私聊用户或群聊会自动识别生成运维工单。'),
                     ),
-                    h('div', { style: { display: 'flex', gap: '6px' } },
+                    h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } },
                       h('button', {
                         type: 'button',
                         className: 'sre-btn sre-btn-primary',
                         disabled: busy,
-                        onClick: () => handleAction('同步飞书机器人所在群与私聊列表', async () => {
+                        onClick: () => handleAction('全量同步飞书私聊用户与群聊列表', async () => {
                           const r = await callRpc('feishu-sync-chats', {})
-                          return `已同步 ${r.syncedGroups} 个飞书群（当前共 ${r.targets.length} 个可选会话）`
+                          return `已同步 ${r.p2pCount} 位可私聊用户与 ${r.groupCount} 个飞书群`
                         }),
-                      }, '🔄 同步飞书群与会话'),
+                      }, '🔄 同步全部私聊用户与群聊'),
                     ),
                   ),
 
-                  // Filter & Batch Toggle Toolbar
+                  // Optional Scope Expansion Bar when enterprise restricts app contact scope or user wants personal-account directory
+                  feishuBinding.bound ? h('div', {
+                    style: {
+                      padding: '8px 10px',
+                      borderRadius: '8px',
+                      background: 'var(--dsw-alias-bg-base)',
+                      border: '0.5px solid var(--dsw-alias-border-l1)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '8px',
+                      flexWrap: 'wrap',
+                    },
+                  },
+                  h('span', { className: 'sre-muted', style: { fontSize: '11.5px' } },
+                    feishuBinding.hasUserDirectoryToken
+                      ? '🟢 已授权读取个人飞书账号可见联系人（支持全量同事罗列与远程搜人）'
+                      : '💡 如果部分未进群的同事未显示在私聊列表中，可扫码授权读取您飞书账号下的全部可见联系人：'),
+                  h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } },
+                    uQrActive
+                      ? h('button', {
+                          type: 'button',
+                          className: 'sre-btn sre-btn-danger',
+                          onClick: async () => {
+                            const st = await callRpc('feishu-user-oauth-cancel', {})
+                            setQrState(st)
+                          },
+                        }, '取消账号授权扫码')
+                      : h('button', {
+                          type: 'button',
+                          className: 'sre-btn',
+                          disabled: busy,
+                          onClick: () => handleAction('生成个人飞书账号联系人读取二维码', async () => {
+                            const st = await callRpc('feishu-user-oauth-start', {})
+                            setQrState(st)
+                            return '请用手机飞书扫码授权读取本账号可见联系人'
+                          }),
+                        }, feishuBinding.hasUserDirectoryToken ? '👤 重新扫码刷新账号联系人' : '👤 扫码加载本账号全部可见用户'),
+                    !qrActive ? h('button', {
+                      type: 'button',
+                      className: 'sre-btn',
+                      disabled: busy,
+                      onClick: async () => {
+                        const st = await callRpc('feishu-qr-start', {
+                          botName: feishuBinding.botName || 'DSH 运维工单智能体',
+                          existingAppId: feishuBinding.appId,
+                        })
+                        setQrState(st)
+                      },
+                    }, '🔑 扫码补齐机器人通讯录权限') : null,
+                  )) : null,
+
+                  // Personal Account OAuth Device-Code QR Panel when active
+                  uQrActive ? h('div', {
+                    style: {
+                      padding: '12px',
+                      borderRadius: '10px',
+                      background: 'var(--dsw-alias-bg-base)',
+                      border: '0.5px solid var(--dsw-alias-link)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '16px',
+                      flexWrap: 'wrap',
+                    },
+                  },
+                  uQr.qrSvgDataUrl
+                    ? h('div', { style: { padding: '8px', borderRadius: '10px', background: '#ffffff', border: '1px solid #e5e7eb', lineHeight: 0 } },
+                        h('img', { src: uQr.qrSvgDataUrl, alt: '个人飞书账号联系人授权二维码', width: 156, height: 156 }))
+                    : null,
+                  h('div', { style: { maxWidth: '330px', display: 'grid', gap: '6px' } },
+                    h('strong', { style: { fontSize: '12.5px' } }, '手机飞书扫码：同步本账号下所有可私聊联系人'),
+                    h('div', { className: 'sre-muted' }, '授权后将立即把您飞书账号组织架构可见范围内的所有同事罗列到下方「👤 私聊」列表中供直接勾选。'),
+                    uQr.qrUrl
+                      ? h('a', { href: uQr.qrUrl, target: '_blank', rel: 'noopener noreferrer', style: { fontSize: '11.5px', color: 'var(--dsw-alias-link)' } },
+                          '↗ 或在浏览器打开飞书授权页')
+                      : null,
+                  )) : null,
+
+                  // Filter, Search & Batch Toggle Toolbar
                   h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
                     h('div', { className: 'sre-seg-tabs' },
                       [
-                        { id: 'all', label: `全部 (${feishuTargets.length})` },
-                        { id: 'p2p', label: `👤 私聊 (${p2pTargets.length})` },
+                        { id: 'p2p', label: `👤 私聊用户 (${p2pTargets.length})` },
                         { id: 'group', label: `👥 群聊 (${groupTargets.length})` },
+                        { id: 'all', label: `全部 (${feishuTargets.length})` },
                       ].map(tab => h('button', {
                         key: tab.id,
                         type: 'button',
@@ -1615,112 +1757,155 @@ window.__ModuleLoader__.load({
                         onClick: () => setScopeTypeFilter(tab.id),
                       }, tab.label)),
                     ),
-                    h('input', {
-                      className: 'sre-input',
-                      style: { width: '190px' },
-                      placeholder: '搜索群名 / 用户名 / ID…',
-                      value: scopeSearch,
-                      onChange: e => setScopeSearch(e.target.value),
-                    }),
+                    h('div', { style: { display: 'flex', gap: '5px', alignItems: 'center' } },
+                      h('input', {
+                        className: 'sre-input',
+                        style: { width: '185px' },
+                        placeholder: '按姓名 / 部门 / 群名筛选…',
+                        value: scopeSearch,
+                        onChange: e => setScopeSearch(e.target.value),
+                        onKeyDown: (e) => {
+                          if (e.key === 'Enter' && scopeSearch.trim() && feishuBinding.hasUserDirectoryToken) {
+                            void handleAction(`搜索飞书用户 "${scopeSearch.trim()}"`, async () => {
+                              const r = await callRpc('feishu-search-users', { keyword: scopeSearch.trim() })
+                              return `远程匹配到 ${r.remoteFound} 位飞书用户`
+                            })
+                          }
+                        },
+                      }),
+                      feishuBinding.hasUserDirectoryToken && scopeSearch.trim()
+                        ? h('button', {
+                            type: 'button',
+                            className: 'sre-btn',
+                            disabled: busy,
+                            onClick: () => handleAction(`搜索飞书用户 "${scopeSearch.trim()}"`, async () => {
+                              const r = await callRpc('feishu-search-users', { keyword: scopeSearch.trim() })
+                              return `远程匹配到 ${r.remoteFound} 位飞书用户`
+                            }),
+                          }, '🔍 远端搜人')
+                        : null,
+                    ),
                     filteredTargets.length > 0 ? h('div', { style: { display: 'flex', gap: '5px' } },
                       h('button', {
                         type: 'button',
                         className: 'sre-btn',
-                        onClick: () => handleAction('全选当前列表会话', async () => {
+                        onClick: () => handleAction('全选当前列表', async () => {
                           await callRpc('feishu-toggle-monitor', {
                             items: filteredTargets.map(it => ({ targetKey: it.targetKey, monitored: true })),
                           })
-                          return '已批量开启侦听'
+                          return `已批量勾选 ${filteredTargets.length} 项`
                         }),
-                      }, '全选'),
+                      }, '全选当前'),
                       h('button', {
                         type: 'button',
                         className: 'sre-btn',
-                        onClick: () => handleAction('取消当前列表侦听', async () => {
+                        onClick: () => handleAction('清空当前列表勾选', async () => {
                           await callRpc('feishu-toggle-monitor', {
                             items: filteredTargets.map(it => ({ targetKey: it.targetKey, monitored: false })),
                           })
-                          return '已批量取消侦听'
+                          return '已取消当前列表勾选'
                         }),
-                      }, '清空'),
+                      }, '清空当前'),
                     ) : null,
                   ),
 
-                  // Checkbox List of Chats & DMs
-                  h('div', { style: { maxHeight: '230px', overflowY: 'auto', display: 'grid', gap: '6px' } },
+                  // Checkbox List of Private-Chat Users & Group Chats
+                  h('div', { style: { maxHeight: '250px', overflowY: 'auto', display: 'grid', gap: '6px' } },
                     filteredTargets.length === 0
                       ? h('div', { className: 'sre-muted', style: { padding: '18px 10px', textAlign: 'center' } },
-                        '暂无会话记录。把机器人拉入飞书群后点击「🔄 同步飞书群与会话」，或给机器人发一条私聊消息即可自动出现在此处供勾选；也可在下方手动填入 ID。')
-                      : filteredTargets.map(target => h('label', {
-                        key: target.targetKey,
-                        className: 'sre-scope-row',
-                        'data-checked': String(Boolean(target.monitored)),
-                      },
-                      h('div', { style: { display: 'flex', alignItems: 'center', gap: '9px', minWidth: 0 } },
-                        h('input', {
-                          type: 'checkbox',
-                          checked: Boolean(target.monitored),
-                          onChange: async (e) => {
-                            const checked = e.target.checked
-                            await callRpc('feishu-toggle-monitor', { targetKey: target.targetKey, monitored: checked })
-                            await loadOverview(false)
-                          },
-                        }),
-                        h('span', { className: 'sre-badge', 'data-tone': target.chatType === 'p2p' ? 'info' : undefined },
-                          target.chatType === 'p2p' ? '👤 私聊' : '👥 群聊'),
-                        h('div', { style: { minWidth: 0 } },
-                          h('div', { style: { fontSize: '12.5px', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
-                            target.name || target.chatId || target.userOpenId),
-                          target.lastMessagePreview
-                            ? h('div', { className: 'sre-muted', style: { fontSize: '11px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
-                                `最近消息：${target.lastMessagePreview}`)
-                            : h('div', { className: 'sre-muted sre-mono', style: { fontSize: '10.5px' } },
-                                target.chatId || target.userOpenId),
+                        scopeTypeFilter === 'p2p'
+                          ? '正在等待同步私聊用户… 点击右上角「🔄 同步全部私聊用户与群聊」或「👤 扫码加载本账号全部可见用户」即可自动罗列所有同事供勾选。'
+                          : '暂无匹配的会话记录，点击「🔄 同步全部私聊用户与群聊」刷新。')
+                      : filteredTargets.map((target) => {
+                        const cleanDisplayName = String(target.name || target.chatId || target.userOpenId)
+                          .replace(/^私聊\s*·\s*/, '')
+                        const subInfo = target.lastMessagePreview
+                          ? `最近消息：${target.lastMessagePreview}`
+                          : (target.subtitle || target.chatId || target.userOpenId)
+                        return h('label', {
+                          key: target.targetKey,
+                          className: 'sre-scope-row',
+                          'data-checked': String(Boolean(target.monitored)),
+                        },
+                        h('div', { style: { display: 'flex', alignItems: 'center', gap: '9px', minWidth: 0 } },
+                          h('input', {
+                            type: 'checkbox',
+                            checked: Boolean(target.monitored),
+                            onChange: async (e) => {
+                              const checked = e.target.checked
+                              await callRpc('feishu-toggle-monitor', { targetKey: target.targetKey, monitored: checked })
+                              await loadOverview(false)
+                            },
+                          }),
+                          target.avatarUrl
+                            ? h('img', {
+                                src: target.avatarUrl,
+                                alt: '',
+                                width: 24,
+                                height: 24,
+                                style: { borderRadius: '50%', flexShrink: 0 },
+                              })
+                            : h('span', { className: 'sre-badge', 'data-tone': target.chatType === 'p2p' ? 'info' : undefined },
+                                target.chatType === 'p2p' ? '👤 私聊' : '👥 群聊'),
+                          h('div', { style: { minWidth: 0 } },
+                            h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px' } },
+                              h('span', { style: { fontSize: '12.5px', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
+                                cleanDisplayName),
+                              target.avatarUrl
+                                ? h('span', { className: 'sre-badge', style: { fontSize: '10px' } }, target.chatType === 'p2p' ? '私聊' : '群聊')
+                                : null,
+                            ),
+                            h('div', { className: 'sre-muted', style: { fontSize: '11px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
+                              subInfo),
+                          ),
                         ),
-                      ),
-                      h('span', { className: 'sre-badge', 'data-tone': target.monitored ? 'ok' : undefined },
-                        target.monitored ? '🟢 侦听建单中' : '未侦听'))),
+                        h('span', { className: 'sre-badge', 'data-tone': target.monitored ? 'ok' : undefined },
+                          target.monitored ? '🟢 侦听建单中' : '未勾选'))
+                      }),
                   ),
 
-                  // Quick Manual Add Row (P2P User OpenID or Group Chat ID)
-                  h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', paddingTop: '6px', borderTop: '0.5px solid var(--dsw-alias-border-l1)' } },
-                    h('select', {
-                      className: 'sre-select',
-                      style: { width: '110px' },
-                      value: manualTargetForm.chatType,
-                      onChange: e => setManualTargetForm({ ...manualTargetForm, chatType: e.target.value }),
-                    },
-                    h('option', { value: 'p2p' }, '👤 私聊用户'),
-                    h('option', { value: 'group' }, '👥 飞书群聊')),
-                    h('input', {
-                      className: 'sre-input',
-                      style: { flex: '1 1 160px' },
-                      placeholder: manualTargetForm.chatType === 'p2p' ? '输入用户 OpenID (ou_xxx)' : '输入群 Chat ID (oc_xxx)',
-                      value: manualTargetForm.id,
-                      onChange: e => setManualTargetForm({ ...manualTargetForm, id: e.target.value }),
-                    }),
-                    h('input', {
-                      className: 'sre-input',
-                      style: { width: '145px' },
-                      placeholder: '备注名称（可选）',
-                      value: manualTargetForm.name,
-                      onChange: e => setManualTargetForm({ ...manualTargetForm, name: e.target.value }),
-                    }),
-                    h('button', {
-                      type: 'button',
-                      className: 'sre-btn',
-                      disabled: busy || !manualTargetForm.id.trim(),
-                      onClick: () => handleAction('添加并勾选侦听目标', async () => {
-                        await callRpc('feishu-add-target', {
-                          chatType: manualTargetForm.chatType,
-                          id: manualTargetForm.id.trim(),
-                          name: manualTargetForm.name.trim(),
-                          monitored: true,
-                        })
-                        setManualTargetForm({ ...manualTargetForm, id: '', name: '' })
-                        return '已添加并开启侦听'
+                  // Tucked-away Advanced Manual ID Add
+                  h('details', { style: { fontSize: '11.5px', color: 'var(--dsw-alias-label-secondary)' } },
+                    h('summary', { style: { cursor: 'pointer', padding: '2px 0' } }, '高级：手动通过 OpenID / 群 Chat ID 添加'),
+                    h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '6px' } },
+                      h('select', {
+                        className: 'sre-select',
+                        style: { width: '110px' },
+                        value: manualTargetForm.chatType,
+                        onChange: e => setManualTargetForm({ ...manualTargetForm, chatType: e.target.value }),
+                      },
+                      h('option', { value: 'p2p' }, '👤 私聊用户'),
+                      h('option', { value: 'group' }, '👥 飞书群聊')),
+                      h('input', {
+                        className: 'sre-input',
+                        style: { flex: '1 1 160px' },
+                        placeholder: manualTargetForm.chatType === 'p2p' ? '用户 OpenID (ou_xxx)' : '群 Chat ID (oc_xxx)',
+                        value: manualTargetForm.id,
+                        onChange: e => setManualTargetForm({ ...manualTargetForm, id: e.target.value }),
                       }),
-                    }, '+ 添加并侦听'),
+                      h('input', {
+                        className: 'sre-input',
+                        style: { width: '140px' },
+                        placeholder: '显示名称（可选）',
+                        value: manualTargetForm.name,
+                        onChange: e => setManualTargetForm({ ...manualTargetForm, name: e.target.value }),
+                      }),
+                      h('button', {
+                        type: 'button',
+                        className: 'sre-btn',
+                        disabled: busy || !manualTargetForm.id.trim(),
+                        onClick: () => handleAction('添加并勾选侦听目标', async () => {
+                          await callRpc('feishu-add-target', {
+                            chatType: manualTargetForm.chatType,
+                            id: manualTargetForm.id.trim(),
+                            name: manualTargetForm.name.trim(),
+                            monitored: true,
+                          })
+                          setManualTargetForm({ ...manualTargetForm, id: '', name: '' })
+                          return '已添加并开启侦听'
+                        }),
+                      }, '+ 添加并勾选'),
+                    ),
                   ),
                 ),
               ),
@@ -1754,19 +1939,35 @@ window.__ModuleLoader__.load({
           const displayedWidgets = showUnreadyProbes ? [...readyWidgets, ...unreadyWidgets] : readyWidgets
 
           const filteredTickets = allTickets.filter((tk) => {
-            const meta = getTicketStatusMeta(tk.status)
+            const meta = getTicketStatusMeta(tk.status, tk)
             if (ticketFilter === 'pending') return meta.isPendingReview
+            if (ticketFilter === 'awaiting_requester') return meta.isAwaitingRequester
             if (ticketFilter === 'in_progress') return !meta.isPendingReview && !meta.isArchived
             if (ticketFilter === 'archived') return meta.isArchived
             return !meta.isArchived // 'active'
           })
 
-          const activeMeta = activeTicket ? getTicketStatusMeta(activeTicket.status) : null
+          const activeMeta = activeTicket ? getTicketStatusMeta(activeTicket.status, activeTicket) : null
           const activePlan = activeTicket?.solutionPlan || null
           const activePlanCommands = Array.isArray(activePlan?.commands) ? activePlan.commands : []
           const draftKey = activeTicket ? `${activeTicket.id}:${activePlan?.generatedAt || ''}` : ''
           const currentReplyDraft = activeTicket
             ? (replyDraftEdits[draftKey] !== undefined ? replyDraftEdits[draftKey] : (activePlan?.replyDraft || activeTicket.diagnosis?.rootCause || ''))
+            : ''
+          const aiReqConfirm = activePlan?.requesterConfirmation || null
+          const showReqConfirmComposer = Boolean(
+            activeTicket
+            && (openConfirmComposers[activeTicket.id] || (aiReqConfirm && openConfirmComposers[activeTicket.id] !== false)),
+          )
+          const currentConfirmQuestion = activeTicket
+            ? (confirmQuestionDrafts[draftKey] !== undefined
+                ? confirmQuestionDrafts[draftKey]
+                : (aiReqConfirm?.question || `已排查「${activeTicket.title}」，拟按方案「${activePlan?.summary || '执行处理'}」推进，请确认是否继续？`))
+            : ''
+          const currentConfirmOptions = activeTicket
+            ? (confirmOptionsDrafts[draftKey] !== undefined
+                ? confirmOptionsDrafts[draftKey]
+                : ((aiReqConfirm?.options && aiReqConfirm.options.length > 0) ? aiReqConfirm.options.join(', ') : '✅ 确认继续执行, ✖ 暂不执行'))
             : ''
           const pendingTicketApproval = activeTicket?.diagnosis?.approvalId
             ? approvalsById[activeTicket.diagnosis.approvalId]
@@ -1940,7 +2141,7 @@ window.__ModuleLoader__.load({
                       onClick: () => setSelectedTicketId(''),
                     }, '+ 新对话'),
                     allTickets.slice(0, 12).map((tk) => {
-                      const st = getTicketStatusMeta(tk.status)
+                      const st = getTicketStatusMeta(tk.status, tk)
                       return h('button', {
                         key: tk.id,
                         type: 'button',
@@ -2137,10 +2338,103 @@ window.__ModuleLoader__.load({
                       activeTicket && activeTicket.status === 'planning' ? h('div', { className: 'sre-muted', style: { padding: '8px 2px' } },
                         '✦ 已接单！运维智能体正在连接隔离沙箱执行只读取证并生成解决方案…') : null,
 
+                      // STAGE 2.5: Waiting for Requester Confirmation in Feishu (`awaiting_requester`)
+                      activeTicket && activeTicket.status === 'awaiting_requester' ? h('div', { className: 'sre-req-confirm-box' },
+                        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+                          h('strong', { style: { fontSize: '13px' } }, '🟡 等待飞书需求提出方确认中'),
+                          h('span', { className: 'sre-badge', 'data-tone': 'warn' },
+                            `已发往：${activeTicket.requesterName || activeTicket.chatName || '需求方'}`),
+                        ),
+                        h('div', { style: { fontSize: '12.5px', lineHeight: 1.55 } },
+                          `确认问题：${activeTicket.pendingConfirmation?.question || ''}`),
+                        h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' } },
+                          (activeTicket.pendingConfirmation?.options || []).map((opt, oi) => h('span', {
+                            key: oi,
+                            className: 'sre-badge',
+                            'data-tone': 'info',
+                          }, `选项 ${oi + 1}：${opt}`)),
+                        ),
+                        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+                          h('span', { className: 'sre-muted' },
+                            '💡 需求方在飞书卡片点击按钮或直接回复文字后，确认结果将自动回流至本对话并实时更新执行方案。'),
+                          h('button', {
+                            type: 'button',
+                            className: 'sre-btn',
+                            disabled: busy,
+                            onClick: () => setOpenConfirmComposers({ ...openConfirmComposers, [activeTicket.id]: !openConfirmComposers[activeTicket.id] }),
+                          }, openConfirmComposers[activeTicket.id] ? '收起修改' : '🔄 修改并重发确认项'),
+                        ),
+                        openConfirmComposers[activeTicket.id] ? h('div', { style: { display: 'grid', gap: '7px', paddingTop: '6px', borderTop: '0.5px solid var(--dsw-alias-border-l1)' } },
+                          h('textarea', {
+                            className: 'sre-textarea',
+                            value: currentConfirmQuestion,
+                            onChange: e => setConfirmQuestionDrafts({ ...confirmQuestionDrafts, [draftKey]: e.target.value }),
+                          }),
+                          h('input', {
+                            className: 'sre-input',
+                            placeholder: '确认按钮选项（逗号分隔）',
+                            value: currentConfirmOptions,
+                            onChange: e => setConfirmOptionsDrafts({ ...confirmOptionsDrafts, [draftKey]: e.target.value }),
+                          }),
+                          h('div', { style: { display: 'flex', justifyContent: 'flex-end' } },
+                            h('button', {
+                              type: 'button',
+                              className: 'sre-btn sre-btn-primary',
+                              disabled: busy,
+                              onClick: () => void onSendRequesterConfirmation(activeTicket),
+                            }, '📨 重新发送确认卡片给需求方')),
+                        ) : null,
+                      ) : null,
+
+                      // Interactive Requester Confirmation Composer (`📨 向需求方发送确认项`) during `plan_ready`
+                      activeTicket && activeTicket.status === 'plan_ready' && showReqConfirmComposer ? h('div', { className: 'sre-req-confirm-box' },
+                        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+                          h('strong', { style: { fontSize: '13px' } },
+                            aiReqConfirm ? '📨 智能体建议先向需求提出方确认以下事项' : '📨 向飞书需求提出方发送确认卡片'),
+                          h('button', {
+                            type: 'button',
+                            className: 'sre-btn',
+                            onClick: () => setOpenConfirmComposers({ ...openConfirmComposers, [activeTicket.id]: false }),
+                          }, '暂不发确认'),
+                        ),
+                        h('div', { className: 'sre-field' },
+                          h('label', null, '发给需求方的确认说明 / 问题：'),
+                          h('textarea', {
+                            className: 'sre-textarea',
+                            style: { minHeight: '54px' },
+                            value: currentConfirmQuestion,
+                            onChange: e => setConfirmQuestionDrafts({ ...confirmQuestionDrafts, [draftKey]: e.target.value }),
+                          }),
+                        ),
+                        h('div', { className: 'sre-field' },
+                          h('label', null, '飞书卡片可点击确认按钮（用逗号分隔 2~5 个选项，需求方也可直接打字回复）：'),
+                          h('input', {
+                            className: 'sre-input',
+                            value: currentConfirmOptions,
+                            onChange: e => setConfirmOptionsDrafts({ ...confirmOptionsDrafts, [draftKey]: e.target.value }),
+                          }),
+                        ),
+                        h('div', { style: { display: 'flex', justifyContent: 'flex-end', gap: '8px' } },
+                          h('button', {
+                            type: 'button',
+                            className: 'sre-btn sre-btn-primary',
+                            style: { fontWeight: 600 },
+                            disabled: busy || chatSending,
+                            onClick: () => void onSendRequesterConfirmation(activeTicket),
+                          }, '📨 发送飞书确认卡片给需求方'),
+                        ),
+                      ) : null,
+
                       // STAGE 3 GATE: Structured Solution Plan & Human Confirm Execute Button (`plan_ready`)
                       activeTicket && activeTicket.status === 'plan_ready' && activePlan ? h('div', { className: 'sre-solution-box' },
                         h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
-                          h('strong', { style: { fontSize: '13px' } }, '📋 待确认解决方案'),
+                          h('div', { style: { display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' } },
+                            h('strong', { style: { fontSize: '13px' } }, '📋 待确认解决方案'),
+                            activeTicket.pendingConfirmation?.status === 'answered'
+                              ? h('span', { className: 'sre-badge', 'data-tone': 'ok' },
+                                  `✅ 需求方已确认：${String(activeTicket.pendingConfirmation.answerSummary || '').slice(0, 32)}`)
+                              : null,
+                          ),
                           h('span', { className: 'sre-badge', 'data-tone': activePlanCommands.length > 0 ? 'warn' : 'ok' },
                             activePlanCommands.length > 0
                               ? `含 ${activePlanCommands.length} 项待执行命令`
@@ -2162,26 +2456,44 @@ window.__ModuleLoader__.load({
                         h('div', { className: 'sre-field' },
                           h('label', null,
                             activeTicket.source === 'feishu'
-                              ? '📨 执行完成后自动回应给飞书需求方工单卡片的结单内容（可编辑微调）：'
+                              ? '📨 办结后自动回应给飞书需求方工单卡片的结单内容（可编辑微调）：'
                               : '📝 工单归档结论摘要（可编辑微调）：'),
                           h('textarea', {
                             className: 'sre-textarea',
-                            style: { minHeight: '58px' },
+                            style: { minHeight: '56px' },
                             value: currentReplyDraft,
                             onChange: e => setReplyDraftEdits({ ...replyDraftEdits, [draftKey]: e.target.value }),
                           }),
                         ),
 
                         h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
-                          h('span', { className: 'sre-muted' }, '💡 如需修改排查思路或命令，可在下方输入框继续对话让智能体调整方案'),
+                          h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' } },
+                            (activeTicket.source === 'feishu' || activeTicket.chatId) && !showReqConfirmComposer
+                              ? h('button', {
+                                  type: 'button',
+                                  className: 'sre-btn',
+                                  disabled: busy || chatSending,
+                                  onClick: () => setOpenConfirmComposers({ ...openConfirmComposers, [activeTicket.id]: true }),
+                                }, '📨 发确认项给需求方')
+                              : null,
+                            activePlanCommands.length > 0
+                              ? h('button', {
+                                  type: 'button',
+                                  className: 'sre-btn',
+                                  title: '先在沙箱执行当前命令并将回显输出到对话中，暂不结单归档，便于分步排查与再次向需求方确认',
+                                  disabled: busy || chatSending,
+                                  onClick: () => void onConfirmExecuteTicket(activeTicket, { keepInteractive: true }),
+                                }, '⚡ 执行步骤并继续交互')
+                              : null,
+                          ),
                           h('button', {
                             type: 'button',
                             className: 'sre-btn sre-btn-success',
                             style: { padding: '6px 14px', fontSize: '12.5px' },
                             disabled: busy || chatSending,
-                            onClick: () => void onConfirmExecuteTicket(activeTicket),
+                            onClick: () => void onConfirmExecuteTicket(activeTicket, { keepInteractive: false }),
                           }, activeTicket.source === 'feishu'
-                            ? (activePlanCommands.length > 0 ? '🚀 确认执行并自动回复需求方（归档工单）' : '📨 确认结论并自动回复需求方（归档工单）')
+                            ? (activePlanCommands.length > 0 ? '🚀 确认执行并办结回执（归档）' : '📨 确认结论并办结回执（归档）')
                             : (activePlanCommands.length > 0 ? '🚀 确认执行并归档工单' : '📦 确认结论并归档工单')),
                         ),
                       ) : null,
@@ -2263,9 +2575,10 @@ window.__ModuleLoader__.load({
                 // Status Filter Tabs
                 h('div', { className: 'sre-ticket-filter-bar' },
                   [
-                    { id: 'active', label: '待办工单', count: counts.pendingReview + counts.inProgress, tone: counts.pendingReview > 0 ? 'warn' : 'info' },
-                    { id: 'pending', label: '待核实接单', count: counts.pendingReview, tone: 'warn' },
-                    { id: 'in_progress', label: '方案/执行中', count: counts.inProgress, tone: 'info' },
+                    { id: 'active', label: '待办', count: counts.pendingReview + counts.inProgress, tone: counts.pendingReview > 0 ? 'warn' : 'info' },
+                    { id: 'pending', label: '待接单', count: counts.pendingReview, tone: 'warn' },
+                    { id: 'awaiting_requester', label: '待需求方确认', count: counts.awaitingRequester || 0, tone: 'warn' },
+                    { id: 'in_progress', label: '方案/执行', count: counts.inProgress, tone: 'info' },
                     { id: 'archived', label: '已归档', count: counts.archived, tone: 'ok' },
                   ].map(f => h('button', {
                     key: f.id,
@@ -2297,7 +2610,7 @@ window.__ModuleLoader__.load({
                           }, feishuBinding.bound ? '☑️ 勾选侦听的私聊与群聊' : '📱 扫码绑定飞书并勾选侦听范围'))
                         : null)
                     : filteredTickets.map((tk) => {
-                      const st = getTicketStatusMeta(tk.status)
+                      const st = getTicketStatusMeta(tk.status, tk)
                       const isSelected = activeTicket?.id === tk.id
                       const rawReq = tk.observedPayload?.observed_text || tk.title
                       const imgCount = tk.observedPayload?.imageKeys?.length || 0
@@ -2363,6 +2676,11 @@ window.__ModuleLoader__.load({
 
                       tk.status === 'planning'
                         ? h('div', { className: 'sre-muted', style: { fontSize: '11px' } }, '✦ 正在只读取证并生成解决方案…')
+                        : null,
+
+                      tk.status === 'awaiting_requester'
+                        ? h('div', { className: 'sre-muted', style: { fontSize: '11px', color: 'var(--dsw-alias-state-warn-primary)' } },
+                            `🟡 已发送确认卡片，等待 ${tk.requesterName || '需求方'} 在飞书确认…`)
                         : null,
 
                       tk.status === 'plan_ready'

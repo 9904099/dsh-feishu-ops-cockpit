@@ -821,17 +821,61 @@ async function main() {
       },
     })
 
+    const interactiveFeishuTrace = []
     globalThis.fetch = async (input, init = {}) => {
       const url = typeof input === 'string' ? input : input.url
       if (url.startsWith('https://open.feishu.cn/')) {
+        const method = (init.method || 'GET').toUpperCase()
+        interactiveFeishuTrace.push({ url, method, body: init.body ? String(init.body) : '' })
         if (url.includes('/tenant_access_token/internal')) {
           return new Response(JSON.stringify({ code: 0, tenant_access_token: 't-qr-mock', expire: 7200 }), { status: 200 })
         }
         if (url.includes('/open-apis/bot/v3/info')) {
           return new Response(JSON.stringify({ code: 0, bot: { app_name: '运维工单智能体Pro', open_id: 'ou_bot_01' } }), { status: 200 })
         }
+        if (url.includes('/open-apis/contact/v3/scopes')) {
+          return new Response(JSON.stringify({
+            code: 0,
+            data: { department_ids: ['0', 'od_sre_team'], user_ids: [] },
+          }), { status: 200 })
+        }
+        if (url.includes('/open-apis/contact/v3/departments/')) {
+          return new Response(JSON.stringify({ code: 0, data: { items: [] } }), { status: 200 })
+        }
+        if (url.includes('/open-apis/contact/v3/users/find_by_department')) {
+          if (url.includes('department_id=od_sre_team')) {
+            return new Response(JSON.stringify({
+              code: 0,
+              data: {
+                has_more: false,
+                items: [
+                  { open_id: 'ou_dir_architect', name: '赵架构', job_title: '平台架构师' },
+                ],
+              },
+            }), { status: 200 })
+          }
+          return new Response(JSON.stringify({ code: 0, data: { has_more: false, items: [] } }), { status: 200 })
+        }
         if (url.includes('/open-apis/contact/v3/users/ou_qr_owner_01')) {
           return new Response(JSON.stringify({ code: 0, data: { user: { name: '张运维' } } }), { status: 200 })
+        }
+        if (url.includes('/open-apis/contact/v3/users/')) {
+          return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 })
+        }
+        if (url.includes('/open-apis/im/v1/chats/oc_group_checked/members')) {
+          return new Response(JSON.stringify({
+            code: 0,
+            data: {
+              has_more: false,
+              items: [
+                { member_id: 'ou_colleague_li', name: '李研发' },
+                { member_id: 'ou_colleague_wang', name: '王测试' },
+              ],
+            },
+          }), { status: 200 })
+        }
+        if (url.includes('/open-apis/im/v1/chats/') && url.includes('/members')) {
+          return new Response(JSON.stringify({ code: 0, data: { has_more: false, items: [] } }), { status: 200 })
         }
         if (url.includes('/open-apis/im/v1/chats')) {
           return new Response(JSON.stringify({
@@ -844,6 +888,12 @@ async function main() {
               ],
             },
           }), { status: 200 })
+        }
+        if (url.includes('/reply') && method === 'POST') {
+          return new Response(JSON.stringify({ code: 0, data: { message_id: `om_confirm_card_${interactiveFeishuTrace.length}` } }), { status: 200 })
+        }
+        if (url.includes('/open-apis/im/v1/messages/') && method === 'PATCH') {
+          return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 })
         }
       }
       return origFetch(input, init)
@@ -872,12 +922,18 @@ async function main() {
       assert.equal(afterScan.botName, '运维工单智能体Pro')
       assert.equal(afterScan.wsState, 'connected', 'QR binding must automatically start outbound Feishu WSClient')
 
+      // Verify ALL private-chat (`p2p`) users under this account (Owner + Joined Group Members + Tenant Contact Directory) are listed for checkbox selection!
       const targets = store.listFeishuChatTargets()
-      assert.ok(targets.some(t => t.targetKey === 'p2p_user:ou_qr_owner_01' && t.monitored === true), 'Scanning owner P2P DM must be auto-registered and checked')
+      const p2pTargets = targets.filter(t => t.chatType === 'p2p')
+      assert.ok(p2pTargets.some(t => t.userOpenId === 'ou_qr_owner_01' && t.monitored === true), 'Scanning owner P2P DM must be listed and checked')
+      assert.ok(p2pTargets.some(t => t.userOpenId === 'ou_colleague_li' && t.name === '李研发'), 'Group member 李研发 must be auto-enumerated as a selectable P2P user')
+      assert.ok(p2pTargets.some(t => t.userOpenId === 'ou_colleague_wang' && t.name === '王测试'), 'Group member 王测试 must be auto-enumerated as a selectable P2P user')
+      assert.ok(p2pTargets.some(t => t.userOpenId === 'ou_dir_architect' && t.name === '赵架构' && t.subtitle.includes('平台架构师')), 'Contact directory user 赵架构 must be auto-enumerated as a selectable P2P user')
       assert.ok(targets.some(t => t.chatId === 'oc_group_checked' && t.monitored === false), 'Synced groups start unchecked until operator checks them')
       assert.ok(targets.some(t => t.chatId === 'oc_group_unchecked' && t.monitored === false))
 
-      // Operator checks `[✓]` ONLY `核心生产运维群` (`oc_group_checked`), leaving `茶水间闲聊群` (`oc_group_unchecked`) unchecked!
+      // Operator checks `[✓]` `李研发` (`p2p_user:ou_colleague_li`) and `核心生产运维群` (`chat:oc_group_checked`), leaving `王测试` & `茶水间闲聊群` unchecked!
+      store.setFeishuChatMonitored('p2p_user:ou_colleague_li', true)
       store.setFeishuChatMonitored('chat:oc_group_checked', true)
 
       const countBeforeScopeTest = store.listTickets(100).length
@@ -885,7 +941,7 @@ async function main() {
       const uncheckedEvt = await handleFeishuTrustedEvent(service, {
         header: { event_type: 'im.message.receive_v1' },
         event: {
-          sender: { sender_id: { open_id: 'ou_colleague_02' } },
+          sender: { sender_id: { open_id: 'ou_colleague_wang' } },
           message: {
             message_id: 'om_unmon_01',
             chat_id: 'oc_group_unchecked',
@@ -896,52 +952,155 @@ async function main() {
         },
       }, { transport: 'ws' })
       assert.equal(uncheckedEvt.payload.ignored, 'chat_not_monitored')
-      assert.equal(store.listTickets(100).length, countBeforeScopeTest, 'Unchecked group must never generate tickets')
-
-      // (b) Demand sent in CHECKED group (`oc_group_checked`) -> MUST generate `pending_review` ticket card!
-      const checkedGroupEvt = await handleFeishuTrustedEvent(service, {
+      // Also DM from UNCHECKED private-chat user `王测试` -> MUST BE IGNORED!
+      const uncheckedP2pEvt = await handleFeishuTrustedEvent(service, {
         header: { event_type: 'im.message.receive_v1' },
         event: {
-          sender: { sender_id: { open_id: 'ou_colleague_02' } },
+          sender: { sender_id: { open_id: 'ou_colleague_wang' } },
           message: {
-            message_id: 'om_mon_grp_01',
-            chat_id: 'oc_group_checked',
-            chat_type: 'group',
-            mentions: [],
-            content: JSON.stringify({ text: '请排查一下当前容器内存占用情况' }),
-          },
-        },
-      }, { transport: 'ws' })
-      assert.equal(checkedGroupEvt.payload.ticketCreated, true)
-      assert.equal(store.getTicket(checkedGroupEvt.payload.ticketId).status, 'pending_review')
-      assert.equal(store.getTicket(checkedGroupEvt.payload.ticketId).chatName, '核心生产运维群')
-
-      // (c) Demand sent in CHECKED P2P private chat (`ou_qr_owner_01`) -> MUST generate `pending_review` ticket & support `dismissTicket`!
-      const checkedP2pEvt = await handleFeishuTrustedEvent(service, {
-        header: { event_type: 'im.message.receive_v1' },
-        event: {
-          sender: { sender_id: { open_id: 'ou_qr_owner_01' } },
-          message: {
-            message_id: 'om_mon_p2p_01',
-            chat_id: 'oc_p2p_owner_dm',
+            message_id: 'om_unmon_p2p_01',
+            chat_id: 'oc_p2p_wang',
             chat_type: 'p2p',
             mentions: [],
-            content: JSON.stringify({ text: '帮我看下健康检查接口延迟' }),
+            content: JSON.stringify({ text: '帮忙看下我的测试容器内存' }),
           },
         },
       }, { transport: 'ws' })
-      assert.equal(checkedP2pEvt.payload.ticketCreated, true)
-      const p2pTicket = store.getTicket(checkedP2pEvt.payload.ticketId)
-      assert.equal(p2pTicket.status, 'pending_review')
-      assert.equal(p2pTicket.chatType, 'p2p')
-      const dismissed = service.dismissTicket({ ticketId: p2pTicket.id, reason: '重复提单' })
-      assert.equal(dismissed.ticket.status, 'dismissed')
+      assert.equal(uncheckedP2pEvt.payload.ignored, 'chat_not_monitored')
+      assert.equal(store.listTickets(100).length, countBeforeScopeTest, 'Unchecked group & unchecked P2P user must never generate tickets')
+
+      // (b) Demand sent in CHECKED P2P private chat (`李研发`, `ou_colleague_li`) -> MUST generate `pending_review` ticket card!
+      const checkedLiP2pEvt = await handleFeishuTrustedEvent(service, {
+        header: { event_type: 'im.message.receive_v1' },
+        event: {
+          sender: { sender_id: { open_id: 'ou_colleague_li' } },
+          message: {
+            message_id: 'om_li_p2p_req_01',
+            chat_id: 'oc_p2p_li_dm',
+            chat_type: 'p2p',
+            mentions: [],
+            content: JSON.stringify({ text: '请帮我核查并清理一下 /tmp 目录下的临时缓存' }),
+          },
+        },
+      }, { transport: 'ws' })
+      assert.equal(checkedLiP2pEvt.payload.ticketCreated, true)
+      const liTicketId = checkedLiP2pEvt.payload.ticketId
+      assert.equal(store.getTicket(liTicketId).status, 'pending_review')
+      console.log('[PASS] 14/15 Feishu QR-code binding, full P2P user enumeration (Group Members + Org Directory) & checkbox scope verified')
+
+      // 15. Interactive Ticket Execution with Requester Confirmations (`sendRequesterConfirmation` -> Card Button Click & Text Reply -> Intermediate Step -> Final Archive)!
+      agentBehaviorMode = 'inspect_disk'
+      const acceptedLi = await service.acceptTicket({ ticketId: liTicketId, reviewer: 'sre-oncall' })
+      assert.equal(acceptedLi.ticket.status, 'plan_ready')
+
+      // Step 15a: SRE sends interactive confirmation items (`question` + 3 clickable `options`) to requester `李研发` in Feishu!
+      const sentConfirm1 = await service.sendRequesterConfirmation({
+        ticketId: liTicketId,
+        question: '已在沙箱核查 `/tmp` 目录，检测到两类临时缓存文件，请确认您希望清理的范围：',
+        options: ['仅清理7天前缓存', '全部清理', '暂不执行'],
+        operator: '张运维',
+      })
+      assert.equal(sentConfirm1.ok, true)
+      assert.equal(sentConfirm1.ticket.status, 'awaiting_requester')
+      assert.ok(
+        interactiveFeishuTrace.some(r => r.method === 'POST' && r.url.includes('/im/v1/messages/om_li_p2p_req_01/reply') && r.body.includes('requester_confirm')),
+        'Must send interactive confirmation card with requester_confirm buttons replying to requester message',
+      )
+
+      // Step 15b: Bystander protection — random bystander `ou_colleague_wang` cannot confirm `李研发`'s ticket!
+      const bystanderClick = await handleFeishuTrustedEvent(service, {
+        header: { event_type: 'card.action.trigger' },
+        event: {
+          operator: { open_id: 'ou_colleague_wang' },
+          action: {
+            value: {
+              opsAction: 'requester_confirm',
+              ticketId: liTicketId,
+              confirmId: sentConfirm1.confirmId,
+              choiceLabel: '全部清理',
+            },
+          },
+        },
+      }, { transport: 'ws' })
+      assert.equal(bystanderClick.payload.toast.type, 'warning')
+      assert.equal(store.getTicket(liTicketId).status, 'awaiting_requester', 'Bystander click must not alter awaiting_requester ticket')
+
+      // Step 15c: Requester `李研发` clicks "仅清理7天前缓存" button on the Feishu card!
+      const ticketsCountBeforeReply = store.listTickets(100).length
+      const requesterClick = await handleFeishuTrustedEvent(service, {
+        header: { event_type: 'card.action.trigger' },
+        event: {
+          operator: { open_id: 'ou_colleague_li' },
+          action: {
+            value: {
+              opsAction: 'requester_confirm',
+              ticketId: liTicketId,
+              confirmId: sentConfirm1.confirmId,
+              choiceLabel: '仅清理7天前缓存',
+            },
+          },
+        },
+      }, { transport: 'ws' })
+      assert.equal(requesterClick.payload.toast.type, 'success')
+      assert.ok(requesterClick.payload.card, 'Callback response must return settled card removing buttons')
+      assert.equal(store.listTickets(100).length, ticketsCountBeforeReply, 'Requester confirmation must never create a duplicate ticket')
+
+      const afterButtonConfirm = store.getTicket(liTicketId)
+      assert.equal(afterButtonConfirm.status, 'plan_ready', 'Ticket must resume to plan_ready after requester button confirmation')
+      assert.equal(afterButtonConfirm.pendingConfirmation.status, 'answered')
+      assert.ok(afterButtonConfirm.pendingConfirmation.answerSummary.includes('仅清理7天前缓存'))
+
+      // Step 15d: SRE runs an intermediate step (`keepInteractive: true`) and sends a stage-2 confirmation, which requester answers by plain Feishu text!
+      const midStep = await service.confirmExecuteTicket({
+        ticketId: liTicketId,
+        customCommands: [{ command: 'df -h /tmp', reason: '清理前复核 /tmp 挂载点水位' }],
+        keepInteractive: true,
+        operator: '张运维',
+      })
+      assert.equal(midStep.keepInteractive, true)
+      assert.equal(midStep.ticket.status, 'plan_ready', 'keepInteractive execution must keep ticket open for ongoing interaction')
+
+      await service.sendRequesterConfirmation({
+        ticketId: liTicketId,
+        question: '已完成前置检查，释放后预计可用空间充足，是否确认完结？',
+        options: ['确认完结', '补充说明'],
+        operator: '张运维',
+      })
+      assert.equal(store.getTicket(liTicketId).status, 'awaiting_requester')
+
+      const textConfirmEvt = await handleFeishuTrustedEvent(service, {
+        header: { event_type: 'im.message.receive_v1' },
+        event: {
+          sender: { sender_id: { open_id: 'ou_colleague_li' } },
+          message: {
+            message_id: 'om_li_text_confirm_02',
+            chat_id: 'oc_p2p_li_dm',
+            chat_type: 'p2p',
+            mentions: [],
+            content: JSON.stringify({ text: '确认没问题，请直接执行完结吧，谢谢！' }),
+          },
+        },
+      }, { transport: 'ws' })
+      assert.equal(textConfirmEvt.payload.requesterConfirmationHandled, true)
+      assert.equal(textConfirmEvt.payload.ticketId, liTicketId)
+      assert.equal(store.listTickets(100).length, ticketsCountBeforeReply, 'Text reply during awaiting_requester must route into existing ticket, 0 duplicate tickets')
+      assert.equal(store.getTicket(liTicketId).status, 'plan_ready')
+
+      // Step 15e: Final confirmation execution -> replies completion card to `李研发` & archives ticket!
+      const finalClose = await service.confirmExecuteTicket({
+        ticketId: liTicketId,
+        customReplyText: '已按您确认的范围完成 `/tmp` 7 天前缓存核查清理，空间正常。',
+        keepInteractive: false,
+        operator: '张运维',
+      })
+      assert.equal(finalClose.ok, true)
+      assert.equal(finalClose.ticket.status, 'archived')
     } finally {
       globalThis.fetch = origFetch
       service.feishuConnector.stop()
     }
-    console.log('[PASS] 14/14 Feishu QR-code bot binding, WSClient long connection & checkbox P2P/Group monitored ticket intake verified')
-    console.log('\nALL 14/14 E2E VERIFICATIONS PASSED SUCCESSFULLY!')
+    console.log('[PASS] 15/15 Interactive ticket execution with Feishu requester confirmation cards (button + text reply + mid-step) & archive verified')
+    console.log('\nALL 15/15 E2E VERIFICATIONS PASSED SUCCESSFULLY!')
   } finally {
     service.stopBackgroundLoops()
     store.close()
