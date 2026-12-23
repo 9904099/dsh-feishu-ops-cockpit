@@ -10,6 +10,8 @@ import {
 } from './audit-ledger.js'
 import { OpsTargetRegistry } from './targets-model.js'
 import { OpsSecurityPolicy } from './security-policy.js'
+import { DEFAULT_ENGINEER_PROFILE } from './engineer-persona.js'
+import { slugifyProjectName } from './project-brain.js'
 
 const DEFAULT_SETTINGS = {
   admissionMode: 'observe', // 'off' | 'observe' | 'auto'
@@ -411,6 +413,114 @@ export class OpsCockpitStore {
         created_at TEXT NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS engineer_growth_events (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL DEFAULT '',
+        ticket_id TEXT NOT NULL DEFAULT '',
+        kind TEXT NOT NULL,
+        title TEXT NOT NULL,
+        detail TEXT NOT NULL DEFAULT '',
+        exp_delta INTEGER NOT NULL DEFAULT 10,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_engineer_growth_created ON engineer_growth_events (created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS projects (
+        id TEXT PRIMARY KEY,
+        slug TEXT NOT NULL,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        env TEXT NOT NULL DEFAULT 'prod',
+        owner TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'active',
+        sandbox_ids_json TEXT NOT NULL DEFAULT '[]',
+        feishu_target_keys_json TEXT NOT NULL DEFAULT '[]',
+        domains_json TEXT NOT NULL DEFAULT '[]',
+        dossier_md TEXT NOT NULL DEFAULT '',
+        onboarding_state_json TEXT NOT NULL DEFAULT '{}',
+        workspace_dir TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS project_assets (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        name TEXT NOT NULL,
+        value TEXT NOT NULL,
+        metadata_json TEXT NOT NULL DEFAULT '{}',
+        source TEXT NOT NULL DEFAULT 'manual',
+        verified INTEGER NOT NULL DEFAULT 1,
+        hit_count INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_project_assets_proj ON project_assets (project_id, kind);
+
+      CREATE TABLE IF NOT EXISTS project_sops (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        trigger_pattern TEXT NOT NULL DEFAULT '',
+        diagnostic_commands_json TEXT NOT NULL DEFAULT '[]',
+        remediation_commands_json TEXT NOT NULL DEFAULT '[]',
+        notes TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'verified',
+        hit_count INTEGER NOT NULL DEFAULT 0,
+        success_count INTEGER NOT NULL DEFAULT 0,
+        author TEXT NOT NULL DEFAULT 'human',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_project_sops_proj ON project_sops (project_id);
+
+      CREATE TABLE IF NOT EXISTS project_redlines (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL,
+        rule_text TEXT NOT NULL,
+        severity TEXT NOT NULL DEFAULT 'high',
+        source TEXT NOT NULL DEFAULT 'human',
+        active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_project_redlines_proj ON project_redlines (project_id);
+
+      CREATE TABLE IF NOT EXISTS project_patrols (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL DEFAULT '',
+        name TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        config_json TEXT NOT NULL DEFAULT '{}',
+        enabled INTEGER NOT NULL DEFAULT 1,
+        interval_sec INTEGER NOT NULL DEFAULT 180,
+        last_run_at TEXT,
+        last_status TEXT NOT NULL DEFAULT 'pending',
+        last_value TEXT NOT NULL DEFAULT '',
+        last_detail TEXT NOT NULL DEFAULT '',
+        active_ticket_id TEXT NOT NULL DEFAULT '',
+        run_count INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_project_patrols_proj ON project_patrols (project_id, enabled);
+
+      CREATE TABLE IF NOT EXISTS ticket_inductions (
+        id TEXT PRIMARY KEY,
+        ticket_id TEXT NOT NULL,
+        project_id TEXT NOT NULL DEFAULT '',
+        kind TEXT NOT NULL,
+        title TEXT NOT NULL,
+        summary TEXT NOT NULL DEFAULT '',
+        payload_json TEXT NOT NULL DEFAULT '{}',
+        conflict_hint TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'pending',
+        created_at TEXT NOT NULL,
+        applied_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_ticket_inductions_tkt ON ticket_inductions (ticket_id, status);
+
       CREATE INDEX IF NOT EXISTS idx_token_usage_created_at ON token_usage (created_at);
     `)
 
@@ -430,6 +540,11 @@ export class OpsCockpitStore {
     this._ensureColumn('tickets', 'executed_by', "TEXT NOT NULL DEFAULT ''")
     this._ensureColumn('tickets', 'archived_at', 'TEXT')
     this._ensureColumn('tickets', 'pending_confirmation_json', 'TEXT')
+    this._ensureColumn('tickets', 'project_id', "TEXT NOT NULL DEFAULT ''")
+    this._ensureColumn('tickets', 'ticket_type', "TEXT NOT NULL DEFAULT 'incident'")
+    this._ensureColumn('tickets', 'priority', "TEXT NOT NULL DEFAULT 'P2'")
+    this._ensureColumn('tickets', 'dedup_fingerprint', "TEXT NOT NULL DEFAULT ''")
+    this._ensureColumn('tickets', 'requester_verified', 'INTEGER NOT NULL DEFAULT 0')
     this._ensureColumn('feishu_chat_targets', 'subtitle', "TEXT NOT NULL DEFAULT ''")
     this._ensureColumn('approvals', 'task_id', 'TEXT')
     this._ensureColumn('approvals', 'step_id', 'TEXT')
@@ -466,6 +581,15 @@ export class OpsCockpitStore {
       this.db.prepare('INSERT INTO kv_store (key, value_json, updated_at) VALUES (?, ?, ?)').run(
         'settings',
         JSON.stringify(DEFAULT_SETTINGS),
+        now,
+      )
+    }
+
+    const existingEngineer = this.db.prepare('SELECT value_json FROM kv_store WHERE key = ?').get('engineer_profile')
+    if (!existingEngineer) {
+      this.db.prepare('INSERT INTO kv_store (key, value_json, updated_at) VALUES (?, ?, ?)').run(
+        'engineer_profile',
+        JSON.stringify({ ...DEFAULT_ENGINEER_PROFILE, createdAt: now, updatedAt: now }),
         now,
       )
     }
@@ -1499,6 +1623,10 @@ export class OpsCockpitStore {
 
   createPendingOpsTicket({
     source = 'feishu',
+    projectId = '',
+    ticketType = 'incident',
+    priority = 'P2',
+    dedupFingerprint = '',
     senderId = '',
     requesterName = '',
     chatId = '',
@@ -1511,10 +1639,26 @@ export class OpsCockpitStore {
   }) {
     return this._inTransaction(() => {
       const settings = this.getSettings({ maskSecrets: false })
-      const targetSandbox = settings.sandboxes.find(s => s.enabled && (!sandboxId || s.id === sandboxId))
+      const proj = projectId ? this.getProject(projectId) : null
+      const preferredSandboxId = sandboxId || proj?.sandboxIds?.[0] || ''
+      const targetSandbox = settings.sandboxes.find(s => s.enabled && (!preferredSandboxId || s.id === preferredSandboxId))
+        || settings.sandboxes.find(s => s.enabled)
         || settings.sandboxes[0]
       if (!targetSandbox) {
         return { created: false, reason: 'No enabled sandbox node configured.' }
+      }
+
+      if (dedupFingerprint) {
+        const existingOpen = this.findOpenTicketByFingerprint(dedupFingerprint)
+        if (existingOpen) {
+          return {
+            created: false,
+            deduplicated: true,
+            ticketId: existingOpen.id,
+            sandboxId: existingOpen.sandboxId,
+            ticket: existingOpen,
+          }
+        }
       }
 
       const ticketId = `tkt-${randomUUID().slice(0, 8)}`
@@ -1539,13 +1683,18 @@ export class OpsCockpitStore {
 
       this.db.prepare(`
         INSERT INTO tickets (
-          id, source, request_strength, admission_mode, status, sandbox_id, title,
+          id, source, project_id, ticket_type, priority, dedup_fingerprint,
+          request_strength, admission_mode, status, sandbox_id, title,
           sender_id, requester_name, chat_id, chat_type, chat_name, feishu_source_message_id,
           mandate_json, observed_payload_json, diagnosis_json, chat_turns_json, created_at, updated_at
-        ) VALUES (?, ?, 'explicit', 'human_gated_ticket', 'pending_review', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, 'explicit', 'human_gated_ticket', 'pending_review', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         ticketId,
         String(source),
+        String(projectId || ''),
+        String(ticketType || 'incident'),
+        String(priority || 'P2'),
+        String(dedupFingerprint || ''),
         targetSandbox.id,
         String(title || initialUserText).slice(0, 200),
         String(senderId || ''),
@@ -1565,15 +1714,18 @@ export class OpsCockpitStore {
       this.auditLedger?.append({
         actor: { type: 'system', id: source, name: requesterName || senderId || source },
         action: 'ticket.pending_review_created',
-        target: { env: 'sandbox-local', kind: 'ops_ticket', ref: ticketId },
+        target: { env: proj?.env || 'sandbox-local', kind: 'ops_ticket', ref: ticketId },
         ticketId,
-        params: { chatId, chatType, chatName, requesterName },
+        params: { projectId, ticketType, priority, chatId, chatType, chatName, requesterName },
         result: { ok: true, summary: String(title || initialUserText).slice(0, 140) },
         createdAt: now,
       })
 
       this.appendAudit('ticket', senderId || source, 'pending_ticket_created', {
         ticketId,
+        projectId,
+        ticketType,
+        priority,
         chatId,
         chatType,
         chatName,
@@ -1584,6 +1736,18 @@ export class OpsCockpitStore {
     })
   }
 
+  findOpenTicketByFingerprint(fingerprint) {
+    const fp = String(fingerprint || '').trim()
+    if (!fp) return null
+    const row = this.db.prepare(`
+      SELECT id FROM tickets
+      WHERE dedup_fingerprint = ?
+        AND status NOT IN ('archived', 'dismissed', 'resolved', 'silent_ignored')
+      ORDER BY updated_at DESC LIMIT 1
+    `).get(fp)
+    return row ? this.getTicket(row.id) : null
+  }
+
   updateTicketLifecycle(ticketId, patch = {}) {
     const cur = this.db.prepare('SELECT * FROM tickets WHERE id = ?').get(String(ticketId))
     if (!cur) return null
@@ -1592,6 +1756,13 @@ export class OpsCockpitStore {
 
     const nextStatus = patch.status ?? cur.status
     const nextTitle = patch.title !== undefined ? String(patch.title).slice(0, 200) : cur.title
+    const nextProjectId = patch.projectId !== undefined ? String(patch.projectId || '') : (cur.project_id || '')
+    const nextTicketType = patch.ticketType !== undefined ? String(patch.ticketType || 'incident') : (cur.ticket_type || 'incident')
+    const nextPriority = patch.priority !== undefined ? String(patch.priority || 'P2') : (cur.priority || 'P2')
+    const nextSandboxId = patch.sandboxId !== undefined && patch.sandboxId ? String(patch.sandboxId) : cur.sandbox_id
+    const nextRequesterVerified = patch.requesterVerified !== undefined
+      ? (patch.requesterVerified ? 1 : 0)
+      : (cur.requester_verified || 0)
     const nextDiagnosis = patch.diagnosis !== undefined
       ? JSON.stringify(redactSensitiveData(patch.diagnosis ?? {}, knownSecrets))
       : cur.diagnosis_json
@@ -1611,12 +1782,18 @@ export class OpsCockpitStore {
 
     this.db.prepare(`
       UPDATE tickets
-      SET status = ?, title = ?, diagnosis_json = ?, solution_plan_json = ?, execution_summary_json = ?,
+      SET status = ?, title = ?, project_id = ?, ticket_type = ?, priority = ?, sandbox_id = ?,
+          requester_verified = ?, diagnosis_json = ?, solution_plan_json = ?, execution_summary_json = ?,
           pending_confirmation_json = ?, accepted_by = ?, accepted_at = ?, executed_by = ?, archived_at = ?, updated_at = ?
       WHERE id = ?
     `).run(
       nextStatus,
       nextTitle,
+      nextProjectId,
+      nextTicketType,
+      nextPriority,
+      nextSandboxId,
+      nextRequesterVerified,
       nextDiagnosis,
       nextPlan,
       nextExec,
@@ -1696,6 +1873,11 @@ export class OpsCockpitStore {
     return {
       id: r.id,
       source: r.source,
+      projectId: r.project_id || '',
+      ticketType: r.ticket_type || 'incident',
+      priority: r.priority || 'P2',
+      dedupFingerprint: r.dedup_fingerprint || '',
+      requesterVerified: Boolean(r.requester_verified),
       requestStrength: r.request_strength,
       admissionMode: r.admission_mode,
       status: r.status,
@@ -1717,6 +1899,7 @@ export class OpsCockpitStore {
       solutionPlan,
       executionSummary,
       pendingConfirmation,
+      inductions: this.listTicketInductions(r.id),
       acceptedBy: r.accepted_by || '',
       acceptedAt: r.accepted_at || null,
       executedBy: r.executed_by || '',
@@ -1727,38 +1910,11 @@ export class OpsCockpitStore {
     }
   }
 
-  listTickets(limit = 40) {
-    return this.db.prepare('SELECT * FROM tickets ORDER BY updated_at DESC, created_at DESC LIMIT ?').all(limit).map(r => ({
-      id: r.id,
-      source: r.source,
-      requestStrength: r.request_strength,
-      admissionMode: r.admission_mode,
-      status: r.status,
-      sandboxId: r.sandbox_id,
-      title: r.title,
-      senderId: r.sender_id,
-      requesterName: r.requester_name || r.sender_id || '',
-      chatId: r.chat_id,
-      chatType: r.chat_type || 'group',
-      chatName: r.chat_name || r.chat_id || '',
-      feishuSourceMessageId: r.feishu_source_message_id || '',
-      feishuReplyMessageId: r.feishu_reply_message_id || '',
-      dshSessionId: r.dsh_session_id || null,
-      dshWorkspacePath: r.dsh_workspace_path || null,
-      observedPayload: r.observed_payload_json ? JSON.parse(r.observed_payload_json) : null,
-      diagnosis: r.diagnosis_json ? JSON.parse(r.diagnosis_json) : null,
-      chatTurns: r.chat_turns_json ? JSON.parse(r.chat_turns_json) : null,
-      solutionPlan: r.solution_plan_json ? JSON.parse(r.solution_plan_json) : null,
-      executionSummary: r.execution_summary_json ? JSON.parse(r.execution_summary_json) : null,
-      pendingConfirmation: r.pending_confirmation_json ? JSON.parse(r.pending_confirmation_json) : null,
-      acceptedBy: r.accepted_by || '',
-      acceptedAt: r.accepted_at || null,
-      executedBy: r.executed_by || '',
-      archivedAt: r.archived_at || null,
-      tokenUsage: this.getTicketTokenUsage(r.id),
-      createdAt: r.created_at,
-      updatedAt: r.updated_at,
-    }))
+  listTickets(limit = 60) {
+    return this.db.prepare('SELECT id FROM tickets ORDER BY updated_at DESC, created_at DESC LIMIT ?')
+      .all(limit)
+      .map(r => this.getTicket(r.id))
+      .filter(Boolean)
   }
 
   // ── High-Risk Command Approval Queue (with Display Hash & Four-Eyes) ──────
@@ -2314,6 +2470,764 @@ export class OpsCockpitStore {
       byKind,
       byModel,
     }
+  }
+
+  // ── V2 Virtual Ops Engineer Persona & Growth Ledger ────────────────────────
+
+  getEngineerProfile() {
+    const row = this.db.prepare('SELECT value_json FROM kv_store WHERE key = ?').get('engineer_profile')
+    if (!row) return structuredClone(DEFAULT_ENGINEER_PROFILE)
+    try {
+      return { ...DEFAULT_ENGINEER_PROFILE, ...JSON.parse(row.value_json) }
+    } catch {
+      return structuredClone(DEFAULT_ENGINEER_PROFILE)
+    }
+  }
+
+  updateEngineerProfile(patch = {}, actor = 'human') {
+    const cur = this.getEngineerProfile()
+    const now = new Date().toISOString()
+    const next = {
+      ...cur,
+      ...(patch.name !== undefined ? { name: String(patch.name || '灵枢').trim().slice(0, 32) || '灵枢' } : {}),
+      ...(patch.codename !== undefined ? { codename: String(patch.codename || '').trim().slice(0, 32) } : {}),
+      ...(patch.roleTitle !== undefined ? { roleTitle: String(patch.roleTitle || '驻场虚拟运维工程师').trim().slice(0, 48) } : {}),
+      ...(patch.avatarEmoji !== undefined ? { avatarEmoji: String(patch.avatarEmoji || '🧑‍💻').trim().slice(0, 8) } : {}),
+      ...(patch.workingStyle !== undefined ? { workingStyle: String(patch.workingStyle || '').trim().slice(0, 140) } : {}),
+      ...(patch.motto !== undefined ? { motto: String(patch.motto || '').trim().slice(0, 200) } : {}),
+      ...(patch.autoAskBlindSpots !== undefined ? { autoAskBlindSpots: Boolean(patch.autoAskBlindSpots) } : {}),
+      ...(patch.sendAcceptAckDefault !== undefined ? { sendAcceptAckDefault: Boolean(patch.sendAcceptAckDefault) } : {}),
+      ...(patch.onboardingCompleted !== undefined ? { onboardingCompleted: Boolean(patch.onboardingCompleted) } : {}),
+      updatedAt: now,
+    }
+    this.db.prepare('INSERT OR REPLACE INTO kv_store (key, value_json, updated_at) VALUES (?, ?, ?)').run(
+      'engineer_profile',
+      JSON.stringify(next),
+      now,
+    )
+    this.appendAudit('engineer', actor, 'profile_updated', { name: next.name, roleTitle: next.roleTitle })
+    return next
+  }
+
+  recordEngineerGrowthEvent({
+    projectId = '',
+    ticketId = '',
+    kind = 'milestone',
+    title,
+    detail = '',
+    expDelta = 15,
+  }) {
+    const id = `egr-${randomUUID().slice(0, 8)}`
+    const now = new Date().toISOString()
+    const cleanDetail = redactSensitiveData(String(detail || ''), this.collectKnownSecrets()).slice(0, 300)
+    this.db.prepare(`
+      INSERT INTO engineer_growth_events (id, project_id, ticket_id, kind, title, detail, exp_delta, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id,
+      String(projectId || ''),
+      String(ticketId || ''),
+      String(kind || 'milestone'),
+      String(title || '成长记录').slice(0, 140),
+      cleanDetail,
+      Math.max(0, Math.round(Number(expDelta) || 10)),
+      now,
+    )
+    return { id, projectId, ticketId, kind, title, detail: cleanDetail, expDelta, createdAt: now }
+  }
+
+  listEngineerGrowthEvents(limit = 30) {
+    return this.db.prepare(`
+      SELECT id, project_id AS projectId, ticket_id AS ticketId, kind, title, detail, exp_delta AS expDelta, created_at AS createdAt
+      FROM engineer_growth_events ORDER BY created_at DESC LIMIT ?
+    `).all(Math.max(1, Number(limit) || 30))
+  }
+
+  incrementPatrolRunCounter(checkedCount = 1) {
+    const row = this.db.prepare('SELECT value_json FROM kv_store WHERE key = ?').get('patrol_stats')
+    let cur = { runs: 0, checks: 0 }
+    try { if (row) cur = JSON.parse(row.value_json) } catch { /* ignore */ }
+    const next = {
+      runs: (Number(cur.runs) || 0) + 1,
+      checks: (Number(cur.checks) || 0) + Math.max(0, Number(checkedCount) || 0),
+      lastAt: new Date().toISOString(),
+    }
+    this.db.prepare('INSERT OR REPLACE INTO kv_store (key, value_json, updated_at) VALUES (?, ?, ?)').run(
+      'patrol_stats',
+      JSON.stringify(next),
+      next.lastAt,
+    )
+    return next
+  }
+
+  getProjectBrainAggregateCounts() {
+    const assetsCount = this.db.prepare('SELECT COUNT(*) AS c FROM project_assets').get()?.c || 0
+    const sopsCount = this.db.prepare('SELECT COUNT(*) AS c FROM project_sops').get()?.c || 0
+    const redlinesCount = this.db.prepare('SELECT COUNT(*) AS c FROM project_redlines WHERE active = 1').get()?.c || 0
+    const patrolsCount = this.db.prepare('SELECT COUNT(*) AS c FROM project_patrols').get()?.c || 0
+    const enabledPatrolsCount = this.db.prepare('SELECT COUNT(*) AS c FROM project_patrols WHERE enabled = 1').get()?.c || 0
+    const appliedInductionsCount = this.db.prepare(`SELECT COUNT(*) AS c FROM ticket_inductions WHERE status = 'applied'`).get()?.c || 0
+    const patrolRow = this.db.prepare('SELECT value_json FROM kv_store WHERE key = ?').get('patrol_stats')
+    let patrolRunsCount = 0
+    try { if (patrolRow) patrolRunsCount = Number(JSON.parse(patrolRow.value_json)?.runs || 0) } catch { /* ignore */ }
+    return {
+      assetsCount,
+      sopsCount,
+      redlinesCount,
+      patrolsCount,
+      enabledPatrolsCount,
+      appliedInductionsCount,
+      patrolRunsCount,
+    }
+  }
+
+  // ── V2 Project Space & Holistic Project Brain CRUD ─────────────────────────
+
+  _hydrateProjectRow(r) {
+    if (!r) return null
+    return {
+      id: r.id,
+      slug: r.slug,
+      name: r.name,
+      description: r.description || '',
+      env: r.env || 'prod',
+      owner: r.owner || '',
+      status: r.status || 'active',
+      sandboxIds: r.sandbox_ids_json ? JSON.parse(r.sandbox_ids_json) : [],
+      feishuTargetKeys: r.feishu_target_keys_json ? JSON.parse(r.feishu_target_keys_json) : [],
+      domains: r.domains_json ? JSON.parse(r.domains_json) : [],
+      dossierMd: r.dossier_md || '',
+      onboardingState: r.onboarding_state_json ? JSON.parse(r.onboarding_state_json) : {},
+      workspaceDir: r.workspace_dir || '',
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    }
+  }
+
+  getProject(id) {
+    if (!id) return null
+    const r = this.db.prepare('SELECT * FROM projects WHERE id = ?').get(String(id))
+    return this._hydrateProjectRow(r)
+  }
+
+  listProjects() {
+    return this.db.prepare('SELECT * FROM projects ORDER BY updated_at DESC, created_at ASC')
+      .all()
+      .map(r => this._hydrateProjectRow(r))
+      .filter(Boolean)
+  }
+
+  upsertProject(input = {}) {
+    return this._inTransaction(() => {
+      const now = new Date().toISOString()
+      const existing = input.id ? this.getProject(input.id) : null
+      const id = existing?.id || input.id || `prj-${randomUUID().slice(0, 8)}`
+      const name = String(input.name ?? existing?.name ?? '未命名项目').trim().slice(0, 80) || '未命名项目'
+      const slug = String(input.slug || existing?.slug || slugifyProjectName(name, id)).slice(0, 48)
+      const description = String(input.description ?? existing?.description ?? '').trim().slice(0, 500)
+      const env = String(input.env ?? existing?.env ?? 'prod').trim().slice(0, 32) || 'prod'
+      const owner = String(input.owner ?? existing?.owner ?? '').trim().slice(0, 64)
+      const status = String(input.status ?? existing?.status ?? 'active').trim()
+      const sandboxIds = Array.isArray(input.sandboxIds)
+        ? [...new Set(input.sandboxIds.map(s => String(s || '').trim()).filter(Boolean))]
+        : (existing?.sandboxIds || [this.getSettings()?.sandboxes?.[0]?.id || 'sandbox-primary'])
+      const feishuTargetKeys = Array.isArray(input.feishuTargetKeys)
+        ? [...new Set(input.feishuTargetKeys.map(s => String(s || '').trim()).filter(Boolean))]
+        : (existing?.feishuTargetKeys || [])
+      const domains = Array.isArray(input.domains)
+        ? [...new Set(input.domains.map(s => String(s || '').trim()).filter(Boolean))]
+        : (existing?.domains || [])
+      const knownSecrets = this.collectKnownSecrets()
+      const dossierMd = redactSensitiveData(
+        String(input.dossierMd ?? existing?.dossierMd ?? ''),
+        knownSecrets,
+      ).slice(0, 30000)
+      const onboardingState = input.onboardingState !== undefined
+        ? (input.onboardingState || {})
+        : (existing?.onboardingState || {})
+      const workspaceDir = String(input.workspaceDir ?? existing?.workspaceDir ?? '')
+
+      if (existing) {
+        this.db.prepare(`
+          UPDATE projects
+          SET slug = ?, name = ?, description = ?, env = ?, owner = ?, status = ?,
+              sandbox_ids_json = ?, feishu_target_keys_json = ?, domains_json = ?,
+              dossier_md = ?, onboarding_state_json = ?, workspace_dir = ?, updated_at = ?
+          WHERE id = ?
+        `).run(
+          slug, name, description, env, owner, status,
+          JSON.stringify(sandboxIds), JSON.stringify(feishuTargetKeys), JSON.stringify(domains),
+          dossierMd, JSON.stringify(onboardingState), workspaceDir, now, id,
+        )
+      } else {
+        this.db.prepare(`
+          INSERT INTO projects (
+            id, slug, name, description, env, owner, status,
+            sandbox_ids_json, feishu_target_keys_json, domains_json,
+            dossier_md, onboarding_state_json, workspace_dir, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(
+          id, slug, name, description, env, owner, status,
+          JSON.stringify(sandboxIds), JSON.stringify(feishuTargetKeys), JSON.stringify(domains),
+          dossierMd, JSON.stringify(onboardingState), workspaceDir, now, now,
+        )
+      }
+
+      // Ensure any explicitly attached Feishu chat targets are marked monitored so demands flow in immediately!
+      if (feishuTargetKeys.length > 0) {
+        for (const key of feishuTargetKeys) {
+          const t = this.getFeishuChatTarget(key)
+          if (t && !t.monitored) {
+            this.setFeishuChatMonitored(key, true)
+          }
+        }
+      }
+
+      // Ensure domains are also present as domain assets
+      for (const dom of domains) {
+        let hostLabel = dom
+        try { hostLabel = new URL(/^https?:\/\//i.test(dom) ? dom : `https://${dom}`).hostname } catch { /* ignore */ }
+        if (!this.findProjectAsset(id, 'domain', hostLabel)) {
+          this.db.prepare(`
+            INSERT INTO project_assets (id, project_id, kind, name, value, metadata_json, source, verified, hit_count, created_at, updated_at)
+            VALUES (?, ?, 'domain', ?, ?, '{}', 'project_init', 1, 0, ?, ?)
+          `).run(`ast-${randomUUID().slice(0, 8)}`, id, hostLabel, dom, now, now)
+        }
+      }
+
+      if (owner && !this.findProjectAsset(id, 'contact', '项目负责人')) {
+        this.db.prepare(`
+          INSERT INTO project_assets (id, project_id, kind, name, value, metadata_json, source, verified, hit_count, created_at, updated_at)
+          VALUES (?, ?, 'contact', '项目负责人', ?, '{}', 'project_init', 1, 0, ?, ?)
+        `).run(`ast-${randomUUID().slice(0, 8)}`, id, owner, now, now)
+      }
+
+      return this.getProject(id)
+    })
+  }
+
+  updateProjectWorkspaceDir(projectId, workspaceDir) {
+    this.db.prepare('UPDATE projects SET workspace_dir = ? WHERE id = ?')
+      .run(String(workspaceDir || ''), String(projectId))
+  }
+
+  deleteProject(projectId) {
+    return this._inTransaction(() => {
+      const pid = String(projectId || '')
+      this.db.prepare('DELETE FROM project_assets WHERE project_id = ?').run(pid)
+      this.db.prepare('DELETE FROM project_sops WHERE project_id = ?').run(pid)
+      this.db.prepare('DELETE FROM project_redlines WHERE project_id = ?').run(pid)
+      this.db.prepare('DELETE FROM project_patrols WHERE project_id = ?').run(pid)
+      this.db.prepare(`UPDATE tickets SET project_id = '' WHERE project_id = ?`).run(pid)
+      this.db.prepare('DELETE FROM projects WHERE id = ?').run(pid)
+      return { ok: true, deletedId: pid }
+    })
+  }
+
+  // ── Project Assets (`project_assets`) ──────────────────────────────────────
+
+  _hydrateProjectAsset(r) {
+    if (!r) return null
+    return {
+      id: r.id,
+      projectId: r.project_id,
+      kind: r.kind,
+      name: r.name,
+      value: r.value,
+      metadata: r.metadata_json ? JSON.parse(r.metadata_json) : {},
+      source: r.source,
+      verified: Boolean(r.verified),
+      hitCount: Number(r.hit_count || 0),
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    }
+  }
+
+  findProjectAsset(projectId, kind, name) {
+    const r = this.db.prepare(`
+      SELECT * FROM project_assets
+      WHERE project_id = ? AND kind = ? AND lower(name) = lower(?)
+      LIMIT 1
+    `).get(String(projectId), String(kind), String(name || '').trim())
+    return this._hydrateProjectAsset(r)
+  }
+
+  listProjectAssets(projectId) {
+    return this.db.prepare('SELECT * FROM project_assets WHERE project_id = ? ORDER BY kind ASC, updated_at DESC')
+      .all(String(projectId))
+      .map(r => this._hydrateProjectAsset(r))
+      .filter(Boolean)
+  }
+
+  upsertProjectAsset({
+    id = '',
+    projectId,
+    kind = 'service',
+    name,
+    value,
+    metadata = {},
+    source = 'manual',
+    verified = true,
+  }) {
+    if (!projectId) throw new Error('projectId is required for project asset')
+    const now = new Date().toISOString()
+    const cleanName = String(name || '').trim().slice(0, 100)
+    const cleanVal = redactSensitiveData(String(value || '').trim(), this.collectKnownSecrets()).slice(0, 500)
+    if (!cleanName || !cleanVal) throw new Error('Asset name and value are required')
+
+    const existing = id
+      ? this._hydrateProjectAsset(this.db.prepare('SELECT * FROM project_assets WHERE id = ?').get(String(id)))
+      : this.findProjectAsset(projectId, kind, cleanName)
+
+    if (existing) {
+      this.db.prepare(`
+        UPDATE project_assets
+        SET kind = ?, name = ?, value = ?, metadata_json = ?, source = ?, verified = ?, updated_at = ?
+        WHERE id = ?
+      `).run(
+        String(kind),
+        cleanName,
+        cleanVal,
+        JSON.stringify(redactSensitiveData(metadata || {}, this.collectKnownSecrets())),
+        String(source || existing.source),
+        verified ? 1 : 0,
+        now,
+        existing.id,
+      )
+      return this._hydrateProjectAsset(this.db.prepare('SELECT * FROM project_assets WHERE id = ?').get(existing.id))
+    }
+
+    const newId = `ast-${randomUUID().slice(0, 8)}`
+    this.db.prepare(`
+      INSERT INTO project_assets (id, project_id, kind, name, value, metadata_json, source, verified, hit_count, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+    `).run(
+      newId,
+      String(projectId),
+      String(kind),
+      cleanName,
+      cleanVal,
+      JSON.stringify(redactSensitiveData(metadata || {}, this.collectKnownSecrets())),
+      String(source || 'manual'),
+      verified ? 1 : 0,
+      now,
+      now,
+    )
+    return this._hydrateProjectAsset(this.db.prepare('SELECT * FROM project_assets WHERE id = ?').get(newId))
+  }
+
+  deleteProjectAsset(assetId) {
+    this.db.prepare('DELETE FROM project_assets WHERE id = ?').run(String(assetId))
+    return { ok: true }
+  }
+
+  // ── Project SOPs (`project_sops`) ──────────────────────────────────────────
+
+  _hydrateProjectSop(r) {
+    if (!r) return null
+    return {
+      id: r.id,
+      projectId: r.project_id,
+      title: r.title,
+      triggerPattern: r.trigger_pattern,
+      diagnosticCommands: r.diagnostic_commands_json ? JSON.parse(r.diagnostic_commands_json) : [],
+      remediationCommands: r.remediation_commands_json ? JSON.parse(r.remediation_commands_json) : [],
+      notes: r.notes || '',
+      status: r.status || 'verified',
+      hitCount: Number(r.hit_count || 0),
+      successCount: Number(r.success_count || 0),
+      author: r.author || 'human',
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    }
+  }
+
+  listProjectSops(projectId) {
+    return this.db.prepare('SELECT * FROM project_sops WHERE project_id = ? ORDER BY updated_at DESC')
+      .all(String(projectId))
+      .map(r => this._hydrateProjectSop(r))
+      .filter(Boolean)
+  }
+
+  upsertProjectSop({
+    id = '',
+    projectId,
+    title,
+    triggerPattern = '',
+    diagnosticCommands = [],
+    remediationCommands = [],
+    notes = '',
+    status = 'verified',
+    author = 'human',
+  }) {
+    if (!projectId) throw new Error('projectId is required for SOP')
+    const cleanTitle = String(title || '').trim().slice(0, 120)
+    if (!cleanTitle) throw new Error('SOP title is required')
+    const now = new Date().toISOString()
+
+    const existing = id
+      ? this.db.prepare('SELECT * FROM project_sops WHERE id = ?').get(String(id))
+      : this.db.prepare('SELECT * FROM project_sops WHERE project_id = ? AND lower(title) = lower(?) LIMIT 1').get(String(projectId), cleanTitle)
+
+    if (existing) {
+      this.db.prepare(`
+        UPDATE project_sops
+        SET title = ?, trigger_pattern = ?, diagnostic_commands_json = ?, remediation_commands_json = ?,
+            notes = ?, status = ?, updated_at = ?
+        WHERE id = ?
+      `).run(
+        cleanTitle,
+        String(triggerPattern || cleanTitle).slice(0, 200),
+        JSON.stringify(Array.isArray(diagnosticCommands) ? diagnosticCommands.filter(Boolean) : []),
+        JSON.stringify(Array.isArray(remediationCommands) ? remediationCommands.filter(Boolean) : []),
+        String(notes || '').slice(0, 1000),
+        String(status || 'verified'),
+        now,
+        existing.id,
+      )
+      return this._hydrateProjectSop(this.db.prepare('SELECT * FROM project_sops WHERE id = ?').get(existing.id))
+    }
+
+    const newId = `sop-${randomUUID().slice(0, 8)}`
+    this.db.prepare(`
+      INSERT INTO project_sops (
+        id, project_id, title, trigger_pattern, diagnostic_commands_json, remediation_commands_json,
+        notes, status, hit_count, success_count, author, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)
+    `).run(
+      newId,
+      String(projectId),
+      cleanTitle,
+      String(triggerPattern || cleanTitle).slice(0, 200),
+      JSON.stringify(Array.isArray(diagnosticCommands) ? diagnosticCommands.filter(Boolean) : []),
+      JSON.stringify(Array.isArray(remediationCommands) ? remediationCommands.filter(Boolean) : []),
+      String(notes || '').slice(0, 1000),
+      String(status || 'verified'),
+      String(author || 'human'),
+      now,
+      now,
+    )
+    return this._hydrateProjectSop(this.db.prepare('SELECT * FROM project_sops WHERE id = ?').get(newId))
+  }
+
+  deleteProjectSop(sopId) {
+    this.db.prepare('DELETE FROM project_sops WHERE id = ?').run(String(sopId))
+    return { ok: true }
+  }
+
+  matchProjectSops(projectId, queryText = '') {
+    if (!projectId) return []
+    const sops = this.listProjectSops(projectId)
+    const lower = String(queryText || '').toLowerCase()
+    if (!lower) return sops.slice(0, 4)
+    const scored = sops.map((s) => {
+      const tokens = `${s.title},${s.triggerPattern}`.toLowerCase().split(/[\s,，;|/]+/).filter(t => t.length >= 2)
+      const score = tokens.reduce((acc, tk) => acc + (lower.includes(tk) ? 1 : 0), 0)
+      return { sop: s, score }
+    }).filter(x => x.score > 0).sort((a, b) => b.score - a.score)
+    return scored.slice(0, 4).map(x => x.sop)
+  }
+
+  // ── Project Redlines (`project_redlines`) ──────────────────────────────────
+
+  listProjectRedlines(projectId) {
+    return this.db.prepare('SELECT * FROM project_redlines WHERE project_id = ? AND active = 1 ORDER BY updated_at DESC')
+      .all(String(projectId))
+      .map(r => ({
+        id: r.id,
+        projectId: r.project_id,
+        ruleText: r.rule_text,
+        severity: r.severity || 'high',
+        source: r.source || 'human',
+        active: Boolean(r.active),
+        createdAt: r.created_at,
+        updatedAt: r.updated_at,
+      }))
+  }
+
+  upsertProjectRedline({
+    id = '',
+    projectId,
+    ruleText,
+    severity = 'high',
+    source = 'human',
+  }) {
+    if (!projectId) throw new Error('projectId is required for redline')
+    const cleanRule = String(ruleText || '').trim().slice(0, 320)
+    if (!cleanRule) throw new Error('Redline ruleText is required')
+    const now = new Date().toISOString()
+
+    const existing = id
+      ? this.db.prepare('SELECT * FROM project_redlines WHERE id = ?').get(String(id))
+      : this.db.prepare('SELECT * FROM project_redlines WHERE project_id = ? AND lower(rule_text) = lower(?) LIMIT 1').get(String(projectId), cleanRule)
+
+    if (existing) {
+      this.db.prepare('UPDATE project_redlines SET rule_text = ?, severity = ?, active = 1, updated_at = ? WHERE id = ?')
+        .run(cleanRule, String(severity || 'high'), now, existing.id)
+      return this.listProjectRedlines(projectId).find(r => r.id === existing.id)
+    }
+
+    const newId = `rdl-${randomUUID().slice(0, 8)}`
+    this.db.prepare(`
+      INSERT INTO project_redlines (id, project_id, rule_text, severity, source, active, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, 1, ?, ?)
+    `).run(newId, String(projectId), cleanRule, String(severity || 'high'), String(source || 'human'), now, now)
+    return this.listProjectRedlines(projectId).find(r => r.id === newId)
+  }
+
+  deleteProjectRedline(redlineId) {
+    this.db.prepare('DELETE FROM project_redlines WHERE id = ?').run(String(redlineId))
+    return { ok: true }
+  }
+
+  // ── Project Continuous Patrols (`project_patrols`) ─────────────────────────
+
+  _hydrateProjectPatrol(r) {
+    if (!r) return null
+    return {
+      id: r.id,
+      projectId: r.project_id,
+      name: r.name,
+      kind: r.kind,
+      config: r.config_json ? JSON.parse(r.config_json) : {},
+      enabled: Boolean(r.enabled),
+      intervalSec: Number(r.interval_sec || 180),
+      lastRunAt: r.last_run_at || null,
+      lastStatus: r.last_status || 'pending',
+      lastValue: r.last_value || '',
+      lastDetail: r.last_detail || '',
+      activeTicketId: r.active_ticket_id || '',
+      runCount: Number(r.run_count || 0),
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    }
+  }
+
+  getProjectPatrol(id) {
+    const r = this.db.prepare('SELECT * FROM project_patrols WHERE id = ?').get(String(id))
+    return this._hydrateProjectPatrol(r)
+  }
+
+  listProjectPatrols({ projectId = '', onlyEnabled = false } = {}) {
+    let sql = 'SELECT * FROM project_patrols WHERE 1=1'
+    const params = []
+    if (projectId) {
+      sql += ' AND project_id = ?'
+      params.push(String(projectId))
+    }
+    if (onlyEnabled) {
+      sql += ' AND enabled = 1'
+    }
+    sql += ' ORDER BY updated_at DESC'
+    return this.db.prepare(sql).all(...params).map(r => this._hydrateProjectPatrol(r)).filter(Boolean)
+  }
+
+  upsertProjectPatrol({
+    id = '',
+    projectId = '',
+    name,
+    kind = 'http_url',
+    config = {},
+    enabled = true,
+    intervalSec = 180,
+  }) {
+    const cleanName = String(name || '').trim().slice(0, 120)
+    if (!cleanName) throw new Error('Patrol name is required')
+    const now = new Date().toISOString()
+
+    let existing = id
+      ? this.db.prepare('SELECT * FROM project_patrols WHERE id = ?').get(String(id))
+      : this.db.prepare('SELECT * FROM project_patrols WHERE project_id = ? AND lower(name) = lower(?) LIMIT 1').get(String(projectId || ''), cleanName)
+
+    if (!existing && projectId) {
+      const sameProjPatrols = this.listProjectPatrols({ projectId })
+      if (kind === 'http_url' && config?.url) {
+        const matchByUrl = sameProjPatrols.find(p => p.kind === 'http_url' && p.config?.url === config.url)
+        if (matchByUrl) existing = this.db.prepare('SELECT * FROM project_patrols WHERE id = ?').get(matchByUrl.id)
+      } else if (kind === 'sandbox_metric' && config?.metricKey) {
+        const matchByMetric = sameProjPatrols.find(p => p.kind === 'sandbox_metric' && p.config?.metricKey === config.metricKey && (p.config?.sandboxId || '') === (config.sandboxId || ''))
+        if (matchByMetric) existing = this.db.prepare('SELECT * FROM project_patrols WHERE id = ?').get(matchByMetric.id)
+      }
+    }
+
+    if (existing) {
+      this.db.prepare(`
+        UPDATE project_patrols
+        SET project_id = ?, name = ?, kind = ?, config_json = ?, enabled = ?, interval_sec = ?, updated_at = ?
+        WHERE id = ?
+      `).run(
+        String(projectId ?? existing.project_id),
+        cleanName,
+        String(kind || existing.kind),
+        JSON.stringify(config || {}),
+        enabled ? 1 : 0,
+        Math.max(30, Number(intervalSec) || 180),
+        now,
+        existing.id,
+      )
+      return this.getProjectPatrol(existing.id)
+    }
+
+    const newId = `ptl-${randomUUID().slice(0, 8)}`
+    this.db.prepare(`
+      INSERT INTO project_patrols (
+        id, project_id, name, kind, config_json, enabled, interval_sec,
+        last_status, last_value, last_detail, active_ticket_id, run_count, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', '', '', '', 0, ?, ?)
+    `).run(
+      newId,
+      String(projectId || ''),
+      cleanName,
+      String(kind || 'http_url'),
+      JSON.stringify(config || {}),
+      enabled ? 1 : 0,
+      Math.max(30, Number(intervalSec) || 180),
+      now,
+      now,
+    )
+    return this.getProjectPatrol(newId)
+  }
+
+  updateProjectPatrolRuntime(patrolId, { lastStatus, lastValue = '', lastDetail = '', activeTicketId = '' }) {
+    const now = new Date().toISOString()
+    this.db.prepare(`
+      UPDATE project_patrols
+      SET last_run_at = ?, last_status = ?, last_value = ?, last_detail = ?,
+          active_ticket_id = ?, run_count = run_count + 1, updated_at = ?
+      WHERE id = ?
+    `).run(
+      now,
+      String(lastStatus || 'healthy'),
+      String(lastValue || '').slice(0, 80),
+      redactSensitiveData(String(lastDetail || ''), this.collectKnownSecrets()).slice(0, 300),
+      String(activeTicketId || ''),
+      now,
+      String(patrolId),
+    )
+    return this.getProjectPatrol(patrolId)
+  }
+
+  deleteProjectPatrol(patrolId) {
+    this.db.prepare('DELETE FROM project_patrols WHERE id = ?').run(String(patrolId))
+    return { ok: true }
+  }
+
+  getProjectFullBundle(projectId) {
+    const project = this.getProject(projectId)
+    if (!project) return null
+    return {
+      project,
+      assets: this.listProjectAssets(project.id),
+      sops: this.listProjectSops(project.id),
+      redlines: this.listProjectRedlines(project.id),
+      patrols: this.listProjectPatrols({ projectId: project.id }),
+    }
+  }
+
+  // ── Execution-Time Ticket Knowledge Inductions (`ticket_inductions`) ───────
+
+  _hydrateTicketInduction(r) {
+    if (!r) return null
+    return {
+      id: r.id,
+      ticketId: r.ticket_id,
+      projectId: r.project_id || '',
+      kind: r.kind,
+      title: r.title,
+      summary: r.summary || '',
+      payload: r.payload_json ? JSON.parse(r.payload_json) : {},
+      conflictHint: r.conflict_hint || '',
+      status: r.status || 'pending',
+      createdAt: r.created_at,
+      appliedAt: r.applied_at || null,
+    }
+  }
+
+  getTicketInduction(id) {
+    const r = this.db.prepare('SELECT * FROM ticket_inductions WHERE id = ?').get(String(id))
+    return this._hydrateTicketInduction(r)
+  }
+
+  listTicketInductions(ticketId) {
+    if (!ticketId) return []
+    return this.db.prepare('SELECT * FROM ticket_inductions WHERE ticket_id = ? ORDER BY created_at ASC')
+      .all(String(ticketId))
+      .map(r => this._hydrateTicketInduction(r))
+      .filter(Boolean)
+  }
+
+  stageTicketInduction({
+    ticketId,
+    projectId = '',
+    kind = 'asset',
+    title,
+    summary = '',
+    payload = {},
+  }) {
+    if (!ticketId) throw new Error('ticketId is required to stage induction')
+    const cleanTitle = String(title || '').trim().slice(0, 120)
+    if (!cleanTitle) throw new Error('Induction title is required')
+
+    const ticket = this.db.prepare('SELECT project_id FROM tickets WHERE id = ?').get(String(ticketId))
+    const effProjectId = String(projectId || ticket?.project_id || '')
+
+    // Deduplicate identical title + kind on the same ticket
+    const existing = this.db.prepare(`
+      SELECT * FROM ticket_inductions
+      WHERE ticket_id = ? AND kind = ? AND lower(title) = lower(?)
+      LIMIT 1
+    `).get(String(ticketId), String(kind), cleanTitle)
+
+    const knownSecrets = this.collectKnownSecrets()
+    const cleanSummary = redactSensitiveData(String(summary || ''), knownSecrets).slice(0, 400)
+    const cleanPayload = redactSensitiveData(payload || {}, knownSecrets)
+
+    // Detect if an asset induction updates an existing project asset value!
+    let conflictHint = ''
+    if (kind === 'asset' && effProjectId && cleanPayload.name) {
+      const prevAsset = this.findProjectAsset(effProjectId, cleanPayload.assetKind || 'service', cleanPayload.name)
+      if (prevAsset && prevAsset.value && cleanPayload.value && prevAsset.value !== cleanPayload.value) {
+        conflictHint = `原记录为「${prevAsset.value.slice(0, 60)}」，确认后将更新为最新实测值`
+      }
+    }
+
+    const now = new Date().toISOString()
+    if (existing) {
+      this.db.prepare(`
+        UPDATE ticket_inductions
+        SET project_id = ?, summary = ?, payload_json = ?, conflict_hint = ?
+        WHERE id = ?
+      `).run(effProjectId, cleanSummary, JSON.stringify(cleanPayload), conflictHint, existing.id)
+      return this.getTicketInduction(existing.id)
+    }
+
+    const id = `ind-${randomUUID().slice(0, 8)}`
+    this.db.prepare(`
+      INSERT INTO ticket_inductions (
+        id, ticket_id, project_id, kind, title, summary, payload_json, conflict_hint, status, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+    `).run(
+      id,
+      String(ticketId),
+      effProjectId,
+      String(kind),
+      cleanTitle,
+      cleanSummary,
+      JSON.stringify(cleanPayload),
+      conflictHint,
+      now,
+    )
+    return this.getTicketInduction(id)
+  }
+
+  markTicketInductionStatus(inductionId, status = 'applied', projectId = '') {
+    const now = new Date().toISOString()
+    this.db.prepare(`
+      UPDATE ticket_inductions
+      SET status = ?, project_id = CASE WHEN ? != '' THEN ? ELSE project_id END, applied_at = ?
+      WHERE id = ?
+    `).run(String(status), String(projectId || ''), String(projectId || ''), status === 'applied' ? now : null, String(inductionId))
+    return this.getTicketInduction(inductionId)
   }
 
   close() {

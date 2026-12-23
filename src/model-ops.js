@@ -16,6 +16,8 @@ import { randomUUID } from 'node:crypto'
 import { Buffer } from 'node:buffer'
 import { callModel, extractJsonObject } from './model-client.js'
 import { redactSensitiveData } from './audit-ledger.js'
+import { buildVirtualEngineerPersonaPrompt, computeEngineerGrowthSummary } from './engineer-persona.js'
+import { assembleProjectBrainPrompt, parseNaturalProjectInput } from './project-brain.js'
 
 const DEMAND_CACHE_TTL_MS = 5 * 60 * 1000
 const DEMAND_CACHE_MAX_ENTRIES = 200
@@ -571,6 +573,31 @@ export class ModelOpsEmployee {
         },
       },
       {
+        name: 'stage_project_induction',
+        description: '在工单排查或与需求方/运维对话过程中，当你发现所属项目尚未记录或需要更新的重要信息（如新的域名/跳转链路、目录/配置/日志路径、服务端口、操作红线禁忌、可复用的排障修复 SOP、或建议转为 7x24 持续巡检的探针）时，调用此工具将其加入本工单的「项目知识归纳候选项」（运维结单确认后将正式合入项目全景记忆库）。',
+        parameters: {
+          type: 'object',
+          properties: {
+            kind: {
+              type: 'string',
+              description: '归纳类型: "asset" (域名/服务/主机/目录/配置/联系人拓扑), "dossier_note" (架构或业务背景补充), "sop" (标准排障与恢复SOP), "redline" (操作红线与禁忌), "patrol" (建议开启的持续巡检项)。',
+            },
+            title: { type: 'string', description: '简明中文归纳标题（例如 "tier0.dev 经 CloudFront 跳转至 studio.tier0.app" 或 "归档目录 /data/archive 禁删红线"）。' },
+            summary: { type: 'string', description: '归纳详情或原因说明。' },
+            assetKind: { type: 'string', description: '当 kind="asset" 时必填: "domain" | "service" | "host" | "path" | "config" | "log_path" | "contact" | "dependency"。' },
+            assetName: { type: 'string', description: '当 kind="asset" 时资产名称。' },
+            assetValue: { type: 'string', description: '当 kind="asset" 时具体地址、路径或拓扑描述。' },
+            ruleText: { type: 'string', description: '当 kind="redline" 时的具体红线条文。' },
+            triggerPattern: { type: 'string', description: '当 kind="sop" 时逗号分隔的症状触发词。' },
+            diagnosticCommands: { type: 'array', items: { type: 'string' }, description: '当 kind="sop" 时的只读排查命令列表。' },
+            remediationCommands: { type: 'array', items: { type: 'string' }, description: '当 kind="sop" 时的处置修复命令列表。' },
+            patrolUrl: { type: 'string', description: '当 kind="patrol" 且为 HTTP 探活时的目标 URL。' },
+            patrolCommand: { type: 'string', description: '当 kind="patrol" 且为沙箱 L0 命令检查时的只读命令。' },
+          },
+          required: ['kind', 'title', 'summary'],
+        },
+      },
+      {
         name: 'evolve_cockpit',
         description: 'Add or update a monitoring metric widget and optional L0 probe on the SRE Monitoring Big-Screen when you discover a monitoring blind spot.',
         parameters: {
@@ -666,10 +693,22 @@ export class ModelOpsEmployee {
     if (!selection) throw new Error('model selection unavailable')
 
     const tools = this._agentToolSchemas({ planOnly })
+    const engineerSummary = computeEngineerGrowthSummary(this.store)
+    const projectContextText = assembleProjectBrainPrompt(
+      this.store,
+      ticket.projectId || '',
+      followUpUserText || ticket.observedPayload?.observed_text || ticket.title,
+    )
+    const personaHeader = buildVirtualEngineerPersonaPrompt({
+      engineer: engineerSummary,
+      projectContextText,
+    })
     const planningAddendum = planOnly
-      ? '\n\n【当前阶段：运维工单已由人工核实接单 → 生成待确认解决方案】\n1. 请先使用只读工具（collect_golden_signals、probe_http_url、L0 只读命令、recall_ops_knowledge）采集真实现场证据。\n2. 任何变更或受控命令在此阶段均不立即执行，请调用 `submit_solution_plan` 提交结构化解决方案（包含一句话摘要 `summary`、待人工确认执行的 `commands` 清单、以及执行后将自动回复给飞书提单人的 `requesterReply` 文案）。若纯查询类需求通过只读检查已得出明确结论，`commands` 传 `[]` 即可。\n3. 最后在对话回复中向值班运维工程师清晰汇报你的排查依据与方案设计（人类可在对话框中继续与你讨论微调方案，满意后点击「确认执行」按钮）。'
+      ? '\n\n【当前阶段：运维工单已由人工核实接单 → 生成待确认解决方案与项目归纳】\n1. 请结合 `<project_brain>` 中的项目全景记忆，先使用只读工具（probe_http_url、L0 只读命令、collect_golden_signals、recall_ops_knowledge）采集真实现场证据，严禁违反项目运维红线。\n2. 在排查与沟通中发现项目档案尚未记载的新路径、域名跳转、服务拓扑、需求方特殊禁忌或有效 SOP 时，请调用 `stage_project_induction` 登记为本单归纳项。\n3. 任何变更或受控命令在此阶段均不立即执行，请调用 `submit_solution_plan` 提交结构化解决方案（含 `summary`、`commands`、`requesterReply`，若需需求方做选择确认请同时填写 `requesterConfirmation`）。若纯查询类需求通过只读检查已得出明确结论，`commands` 传 `[]`。\n4. 最后以驻场虚拟运维工程师的身份向值班同事清晰汇报排查依据与方案设计。'
       : ''
-    const system = (resumedRun?.systemPrompt || SRE_AGENT_SYSTEM_PROMPT) + planningAddendum
+    const system = resumedRun?.systemPrompt
+      ? `${resumedRun.systemPrompt}${planningAddendum}`
+      : `${personaHeader}\n\n${SRE_AGENT_SYSTEM_PROMPT}${planningAddendum}`
     const knownSecrets = this.store.collectKnownSecrets?.() || []
 
     let messages
@@ -1125,6 +1164,55 @@ export class ModelOpsEmployee {
           } catch (err) {
             isError = true
             resultText = `Distill error: ${String(err?.message ?? err)}`
+          }
+        } else if (call.name === 'stage_project_induction') {
+          try {
+            const kind = ['asset', 'dossier_note', 'sop', 'redline', 'patrol'].includes(args.kind)
+              ? args.kind
+              : 'dossier_note'
+            const payload = {}
+            if (kind === 'asset') {
+              payload.assetKind = String(args.assetKind || 'service')
+              payload.name = String(args.assetName || args.title || '')
+              payload.value = String(args.assetValue || args.summary || '')
+            } else if (kind === 'redline') {
+              payload.ruleText = String(args.ruleText || args.summary || args.title)
+            } else if (kind === 'sop') {
+              payload.title = String(args.title)
+              payload.triggerPattern = String(args.triggerPattern || args.title)
+              payload.diagnosticCommands = Array.isArray(args.diagnosticCommands) ? args.diagnosticCommands : []
+              payload.remediationCommands = Array.isArray(args.remediationCommands) ? args.remediationCommands : []
+              payload.notes = String(args.summary || '')
+            } else if (kind === 'patrol') {
+              payload.name = String(args.title)
+              if (args.patrolUrl) {
+                payload.patrolKind = 'http_url'
+                payload.url = String(args.patrolUrl)
+              } else {
+                payload.patrolKind = 'sandbox_command'
+                payload.command = String(args.patrolCommand || 'df -h')
+              }
+            } else {
+              payload.content = String(args.summary || '')
+            }
+            const staged = this.store.stageTicketInduction({
+              ticketId: ticket.id,
+              projectId: ticket.projectId || '',
+              kind,
+              title: String(args.title || '工单新发现归纳'),
+              summary: String(args.summary || ''),
+              payload,
+            })
+            resultText = compactJson({
+              ok: true,
+              induction: staged,
+              note: staged.conflictHint
+                ? `已登记归纳候选项（检测到与旧记录差异：${staged.conflictHint}，结单时将由运维确认更新）。`
+                : '已登记至本工单右栏「本单知识归纳清单」，结单时可一键合入项目全景记忆库。',
+            })
+          } catch (err) {
+            isError = true
+            resultText = `Stage induction error: ${String(err?.message ?? err)}`
           }
         } else if (call.name === 'evolve_cockpit') {
           try {

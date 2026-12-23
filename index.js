@@ -66,7 +66,7 @@ export async function apply(ctx) {
     }
   })
 
-  // 2. Inject verified Human-Taught Ops Iron-Rules into DSH System Prompt
+  // 2. Inject Virtual Ops Engineer Project Memory & Verified Redlines into DSH System Prompt
   ctx.inject(['systemPrompt'], (promptCtx) => {
     if (typeof promptCtx.systemPrompt?.section !== 'function') return
     promptCtx.effect(() => promptCtx.systemPrompt.section({
@@ -74,15 +74,18 @@ export async function apply(ctx) {
       order: 9000,
       interpolate: false,
       text: () => {
+        const engineer = store.getEngineerProfile()
+        const projects = store.listProjects()
         const mem = store.recallMemory('')
-        const rules = (mem.envFacts ?? []).slice(0, 8).map(f => `- ${f.ruleText}`)
-        if (rules.length === 0) return ''
+        const projectRedlines = projects.flatMap(p => store.listProjectRedlines(p.id).map(r => `- [${p.name}] ${r.ruleText}`))
+        const rules = [...projectRedlines, ...(mem.envFacts ?? []).map(f => `- ${f.ruleText}`)].slice(0, 10)
+        if (rules.length === 0 && projects.length === 0) return ''
         return [
           '<ops_cockpit_memory>',
-          'Feishu Proactive Ops Cockpit is active. Before diagnosing servers/containers, read `ops_cockpit_read` and `ops_memory_recall`.',
-          'When you discover new monitoring blind spots or receive human Ops corrections, evolve the cockpit (`ops_cockpit_evolve`) and persist lessons (`ops_learning_record`).',
-          'Verified Human Ops Rules:',
-          ...rules,
+          `Virtual Ops Engineer "${engineer.name}" (${engineer.roleTitle}) is active across ${projects.length} project(s): ${projects.map(p => `${p.name}[${p.id}]`).join(', ') || 'none yet'}.`,
+          'Before diagnosing or modifying servers/containers, inspect project memory via `ops_project_manage` and `ops_memory_recall`.',
+          'When you discover new project topology, SOPs, or human Ops corrections, persist them via `ops_project_manage` (mode="induct") or `ops_learning_record`.',
+          ...(rules.length > 0 ? ['Verified Project & Ops Redlines:', ...rules] : []),
           '</ops_cockpit_memory>',
         ].join('\n')
       },
@@ -155,6 +158,10 @@ export async function apply(ctx) {
         if (endpoint === 'accept-ticket') {
           const res = await service.acceptTicket({
             ticketId: args.ticketId,
+            projectId: args.projectId,
+            ticketType: args.ticketType,
+            priority: args.priority,
+            sendAcceptAck: args.sendAcceptAck,
             operatorNote: args.operatorNote || '',
             title: args.title || '',
             reviewer: 'human-cockpit-ui',
@@ -167,8 +174,144 @@ export async function apply(ctx) {
             customReplyText: args.customReplyText || '',
             customCommands: Array.isArray(args.customCommands) ? args.customCommands : null,
             keepInteractive: Boolean(args.keepInteractive),
+            applyInductionIds: args.applyInductionIds,
             operator: 'human-cockpit-ui',
           })
+          return { ok: true, value: res }
+        }
+        if (endpoint === 'reopen-ticket') {
+          const res = await service.reopenTicket({
+            ticketId: args.ticketId,
+            actorName: '值班运维',
+            actorId: 'human-cockpit-ui',
+            reason: args.reason || '运维工作台重开继续处理',
+          })
+          return { ok: true, value: res }
+        }
+        if (endpoint === 'ticket-update-meta') {
+          const updated = store.updateTicketLifecycle(args.ticketId, {
+            ...(args.projectId !== undefined ? { projectId: args.projectId } : {}),
+            ...(args.ticketType !== undefined ? { ticketType: args.ticketType } : {}),
+            ...(args.priority !== undefined ? { priority: args.priority } : {}),
+            ...(args.title !== undefined ? { title: args.title } : {}),
+            ...(args.sandboxId !== undefined ? { sandboxId: args.sandboxId } : {}),
+          })
+          return { ok: true, value: updated }
+        }
+        if (endpoint === 'ticket-create') {
+          const res = await service.createManualOpsTicket({
+            title: args.title,
+            detail: args.detail || '',
+            projectId: args.projectId || '',
+            ticketType: args.ticketType || '',
+            priority: args.priority || '',
+            sandboxId: args.sandboxId || '',
+            autoAccept: Boolean(args.autoAccept),
+            operator: 'human-cockpit-ui',
+          })
+          return { ok: true, value: res }
+        }
+        if (endpoint === 'ticket-induction-stage') {
+          const res = store.stageTicketInduction({
+            ticketId: args.ticketId,
+            projectId: args.projectId || '',
+            kind: args.kind || 'dossier_note',
+            title: args.title,
+            summary: args.summary || '',
+            payload: args.payload || {},
+          })
+          return { ok: true, value: res }
+        }
+        if (endpoint === 'ticket-induction-apply') {
+          const res = service.applyTicketInductionItems({
+            ticketId: args.ticketId,
+            inductionIds: Array.isArray(args.inductionIds) ? args.inductionIds : null,
+            projectId: args.projectId || '',
+          })
+          return { ok: true, value: res }
+        }
+        if (endpoint === 'ticket-induction-dismiss') {
+          const res = service.dismissTicketInduction({ inductionId: args.inductionId })
+          return { ok: true, value: res }
+        }
+        if (endpoint === 'ticket-to-patrol') {
+          const res = service.convertTicketToPatrol({
+            ticketId: args.ticketId,
+            name: args.name || '',
+            kind: args.kind || '',
+            url: args.url || '',
+            command: args.command || '',
+            intervalSec: args.intervalSec || 180,
+          })
+          return { ok: true, value: res }
+        }
+        if (endpoint === 'engineer-profile-save') {
+          const res = service.saveEngineerProfile(args.patch || {})
+          return { ok: true, value: res }
+        }
+        if (endpoint === 'project-guided-chat') {
+          const res = await service.runGuidedOnboardingChat({
+            projectId: args.projectId || '',
+            userText: args.userText || '',
+            engineerName: args.engineerName || '',
+          })
+          return { ok: true, value: res }
+        }
+        if (endpoint === 'project-upsert') {
+          const res = service.upsertProjectWithSync(args.project || args)
+          return { ok: true, value: res }
+        }
+        if (endpoint === 'project-delete') {
+          const res = store.deleteProject(args.projectId)
+          return { ok: true, value: res }
+        }
+        if (endpoint === 'project-auto-scan') {
+          const res = await service.scanProjectEnvironment({
+            projectId: args.projectId,
+            sandboxId: args.sandboxId || '',
+            extraDomains: Array.isArray(args.extraDomains) ? args.extraDomains : [],
+          })
+          return { ok: true, value: res }
+        }
+        if (endpoint === 'project-import-docs') {
+          const res = await service.importProjectDocs({
+            projectId: args.projectId,
+            rawText: args.rawText || '',
+            sourceLabel: args.sourceLabel || 'manual_import',
+            localDirPath: args.localDirPath || '',
+          })
+          return { ok: true, value: res }
+        }
+        if (endpoint === 'project-asset-upsert') {
+          const res = store.upsertProjectAsset(args)
+          return { ok: true, value: res }
+        }
+        if (endpoint === 'project-asset-delete') {
+          const res = store.deleteProjectAsset(args.assetId)
+          return { ok: true, value: res }
+        }
+        if (endpoint === 'project-sop-upsert') {
+          const res = store.upsertProjectSop(args)
+          return { ok: true, value: res }
+        }
+        if (endpoint === 'project-sop-delete') {
+          const res = store.deleteProjectSop(args.sopId)
+          return { ok: true, value: res }
+        }
+        if (endpoint === 'project-redline-upsert') {
+          const res = store.upsertProjectRedline(args)
+          return { ok: true, value: res }
+        }
+        if (endpoint === 'project-redline-delete') {
+          const res = store.deleteProjectRedline(args.redlineId)
+          return { ok: true, value: res }
+        }
+        if (endpoint === 'project-patrol-upsert') {
+          const res = store.upsertProjectPatrol(args)
+          return { ok: true, value: res }
+        }
+        if (endpoint === 'project-patrol-delete') {
+          const res = store.deleteProjectPatrol(args.patrolId)
           return { ok: true, value: res }
         }
         if (endpoint === 'send-requester-confirmation') {
@@ -189,7 +332,7 @@ export async function apply(ctx) {
           return { ok: true, value: res }
         }
         if (endpoint === 'run-patrol') {
-          const res = await service.runSilentPatrol()
+          const res = await service.runSilentPatrol({ projectId: args.projectId || '' })
           return { ok: true, value: res }
         }
         if (endpoint === 'dispatch-ticket') {
@@ -207,16 +350,16 @@ export async function apply(ctx) {
             ticketId: args.ticketId || '',
             text: args.text || '',
             sandboxId: args.sandboxId || '',
+            projectId: args.projectId || '',
           })
           return { ok: true, value: res }
         }
         if (endpoint === 'simulate-alert') {
-          const res = await service.submitExternalTrigger({
-            source: 'alert-webhook',
-            isExplicitMention: false,
+          const res = await service.ingestAlertWebhookTicket({
             sandboxId: args.sandboxId || '',
+            projectId: args.projectId || '',
             title: String(args.title || 'Alertmanager: HighDiskAndLogUsage (/var/log > 85%)'),
-            observedPayload: args.payload || { alertname: 'HighDiskLogGrowth', severity: 'warning' },
+            payload: args.payload || { alertname: 'HighDiskLogGrowth', severity: 'warning' },
           })
           return { ok: true, value: res }
         }
@@ -407,14 +550,13 @@ export async function apply(ctx) {
             ? `[Alertmanager] ${firstAlert.labels?.alertname || 'Alert'}: ${firstAlert.annotations?.summary || firstAlert.annotations?.description || ''}`
             : (payload.title || payload.ruleName || 'External Monitoring Alert')
 
-          const admission = await service.submitExternalTrigger({
-            source: 'alert-webhook',
-            isExplicitMention: false,
+          const intake = await service.ingestAlertWebhookTicket({
             sandboxId: payload.sandboxId || '',
+            projectId: payload.projectId || '',
             title: String(title).slice(0, 180),
-            observedPayload: payload,
+            payload,
           })
-          writeJson(res, 200, { ok: true, admission })
+          writeJson(res, 200, { ok: true, intake, admission: { admitted: intake.created, ticketId: intake.ticketId, deduplicated: Boolean(intake.deduplicated) } })
         } catch (err) {
           writeJson(res, 400, { ok: false, error: String(err?.message ?? err) })
         }

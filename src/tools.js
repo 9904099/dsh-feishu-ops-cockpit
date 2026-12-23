@@ -538,7 +538,133 @@ export async function buildOpsTools(service) {
     },
   })
 
+  const projectManageTool = defineTool({
+    name: 'ops_project_manage',
+    description: 'Read, onboard, import documentation into, or induct operational facts/SOPs/redlines/patrols into the Virtual Ops Engineer Project Brain ("了解项目的一切").',
+    parameters: {
+      mode: {
+        type: 'string',
+        required: true,
+        description: '"list" (list all projects & Virtual Ops Engineer growth stats), "read" (read full 8-dimension memory & OPS.md of projectId), "import_docs" (digest Markdown/architecture notes into projectId), or "induct" (record an asset, SOP, redline, or patrol into projectId).',
+      },
+      projectId: {
+        type: 'string',
+        description: 'Project ID (defaults to first project if omitted on read/induct).',
+      },
+      rawText: {
+        type: 'string',
+        description: 'Markdown or project notes text when mode="import_docs".',
+      },
+      inductKind: {
+        type: 'string',
+        description: 'When mode="induct": "asset" | "sop" | "redline" | "patrol".',
+      },
+      assetKind: {
+        type: 'string',
+        description: 'When inductKind="asset": "domain" | "service" | "host" | "path" | "config" | "log_path" | "contact".',
+      },
+      name: {
+        type: 'string',
+        description: 'Asset name, SOP title, or Patrol name when mode="induct".',
+      },
+      value: {
+        type: 'string',
+        description: 'Asset value, Redline ruleText, SOP triggerPattern, or Patrol URL/command when mode="induct".',
+      },
+      diagnosticCommands: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Read-only diagnostic commands when inductKind="sop".',
+      },
+      remediationCommands: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Remediation commands when inductKind="sop".',
+      },
+    },
+    output: {
+      schema: { type: 'string' },
+      render: (_args, value) => [{ type: 'text', text: value }],
+    },
+    async execute(args) {
+      if (args.mode === 'list') {
+        const overview = await service.getDashboardOverview({ refreshProbes: false })
+        return JSON.stringify({
+          engineer: overview.engineer,
+          projects: (overview.projects || []).map(p => ({
+            id: p.id,
+            name: p.name,
+            env: p.env,
+            owner: p.owner,
+            mastery: p.mastery,
+            openTicketsCount: p.openTicketsCount,
+          })),
+        }, null, 2)
+      }
+      const effProjectId = args.projectId || service.store.listProjects()[0]?.id || ''
+      if (!effProjectId) {
+        return JSON.stringify({ ok: false, error: '当前尚未初始化任何运维项目，请先在工作台通过虚拟工程师引导创建项目。' })
+      }
+      if (args.mode === 'read') {
+        const overview = await service.getDashboardOverview({ refreshProbes: false })
+        const proj = (overview.projects || []).find(p => p.id === effProjectId)
+        return JSON.stringify({ ok: true, project: proj }, null, 2)
+      }
+      if (args.mode === 'import_docs') {
+        const res = await service.importProjectDocs({
+          projectId: effProjectId,
+          rawText: args.rawText || '',
+          sourceLabel: 'dsh-agent',
+        })
+        return JSON.stringify(res, null, 2)
+      }
+      if (args.mode === 'induct') {
+        if (args.inductKind === 'redline') {
+          const r = service.store.upsertProjectRedline({
+            projectId: effProjectId,
+            ruleText: args.value || args.name || '',
+            source: 'dsh-agent',
+          })
+          return JSON.stringify({ ok: true, redline: r }, null, 2)
+        }
+        if (args.inductKind === 'sop') {
+          const s = service.store.upsertProjectSop({
+            projectId: effProjectId,
+            title: args.name || 'Agent 归纳 SOP',
+            triggerPattern: args.value || args.name || '',
+            diagnosticCommands: args.diagnosticCommands || [],
+            remediationCommands: args.remediationCommands || [],
+            author: 'dsh-agent',
+          })
+          return JSON.stringify({ ok: true, sop: s }, null, 2)
+        }
+        if (args.inductKind === 'patrol') {
+          const val = String(args.value || '').trim()
+          const isHttp = /^https?:\/\//i.test(val)
+          const p = service.store.upsertProjectPatrol({
+            projectId: effProjectId,
+            name: args.name || `持续巡检 · ${val.slice(0, 24)}`,
+            kind: isHttp ? 'http_url' : 'sandbox_command',
+            config: isHttp ? { url: val } : { command: val || 'df -h' },
+            enabled: true,
+          })
+          return JSON.stringify({ ok: true, patrol: p }, null, 2)
+        }
+        const a = service.store.upsertProjectAsset({
+          projectId: effProjectId,
+          kind: args.assetKind || 'service',
+          name: args.name || 'project-fact',
+          value: args.value || '',
+          source: 'dsh-agent',
+        })
+        return JSON.stringify({ ok: true, asset: a }, null, 2)
+      }
+      throw new Error(`Unsupported ops_project_manage mode "${args.mode}"`)
+    },
+  })
+
   return [
+    projectManageTool,
     cockpitReadTool,
     cockpitEvolveTool,
     sandboxDiagnoseTool,

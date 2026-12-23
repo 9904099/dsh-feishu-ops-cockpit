@@ -526,11 +526,38 @@ export function buildRequesterConfirmationCard({
  * Clean, professional Ops Ticket Completion Card delivered back to the Feishu requester
  * (quoted on their original message when possible) once the human SRE confirms execution!
  */
+export function buildTicketAcceptedAckCard({
+  ticket,
+  projectName = '',
+  engineerName = '灵枢',
+  reviewer = '值班运维',
+}) {
+  const shortTopic = stripInlineBackticks(String(ticket.title || '运维需求')).replace(/\s+/g, ' ').slice(0, 30)
+  return buildFeishuInteractiveCard({
+    headerTitle: `🎫 运维工单已受理 · ${shortTopic}`,
+    subtitle: `${ticket.id} · 驻场虚拟运维工程师「${engineerName}」正在协同排查`,
+    template: 'blue',
+    fields: [
+      { label: '工单编号', value: ticket.id },
+      { label: '归属项目', value: projectName || '通用运维工作区' },
+      { label: '经办协同', value: `${engineerName} · ${reviewer}` },
+      { label: '当前进度', value: '已接单 · 只读取证分析中' },
+    ],
+    sections: [
+      '您的运维诉求已核实接单，正在结合项目全景记忆与实时环境做只读排查；如需您确认操作范围或已完成处置，将在本消息线程第一时间推送卡片回执。',
+    ],
+    footnotes: [`接单时间 ${new Date().toISOString().slice(0, 19).replace('T', ' ')}`],
+  })
+}
+
 export function buildTicketCompletionCard({
   ticket,
   finalReplyText,
   executedSteps = [],
   operator = '运维工程师',
+  projectName = '',
+  engineerName = '',
+  feedbackState = '',
   allSucceeded = true,
 }) {
   const shortTopic = stripInlineBackticks(String(ticket.title || '运维需求')).replace(/\s+/g, ' ').slice(0, 30)
@@ -547,22 +574,44 @@ export function buildTicketCompletionCard({
     sections.push('hr', `**执行核验记录**\n${stepSummary}`)
   }
 
+  if (feedbackState === 'verified') {
+    sections.push('hr', '✅ **需求方已确认问题解决，工单完结闭环**')
+  } else if (feedbackState === 'reopened') {
+    sections.push('hr', '🔄 **需求方已点击「仍需跟进」，工单已重开继续跟进**')
+  }
+
   const fields = [
     { label: '工单编号', value: ticket.id },
-    { label: '当前状态', value: allSucceeded ? '已办结归档' : '已处理（需关注）' },
-    { label: '需求来源', value: ticket.chatName || (ticket.chatType === 'p2p' ? '飞书私聊' : '飞书群聊') },
-    { label: '经办确认', value: operator },
+    { label: '当前状态', value: feedbackState === 'reopened' ? '已重开跟进中' : (allSucceeded ? '已办结归档' : '已处理（需关注）') },
+    { label: '归属项目', value: projectName || ticket.chatName || (ticket.chatType === 'p2p' ? '飞书私聊' : '飞书群聊') },
+    { label: '经办确认', value: engineerName ? `${engineerName} · ${operator}` : operator },
   ]
 
+  const actions = !feedbackState
+    ? [
+        {
+          label: '✅ 已解决',
+          type: 'primary',
+          value: { opsAction: 'requester_feedback_ok', ticketId: ticket.id },
+        },
+        {
+          label: '🔄 仍需跟进',
+          type: 'default',
+          value: { opsAction: 'requester_reopen', ticketId: ticket.id },
+        },
+      ]
+    : []
+
   return buildFeishuInteractiveCard({
-    headerTitle: `${allSucceeded ? '✅ 运维工单已办结' : '🟠 运维工单处理回执'} · ${shortTopic}`,
-    subtitle: `${ticket.id} · 已核实执行并归档`,
-    template: allSucceeded ? 'green' : 'orange',
+    headerTitle: `${feedbackState === 'reopened' ? '🔄 运维工单继续跟进' : (allSucceeded ? '✅ 运维工单已办结' : '🟠 运维工单处理回执')} · ${shortTopic}`,
+    subtitle: `${ticket.id} · ${feedbackState === 'verified' ? '需求方已验收确认' : (feedbackState === 'reopened' ? '已重开进入运维工作台' : '已核实执行并归档')}`,
+    template: feedbackState === 'reopened' ? 'orange' : (allSucceeded ? 'green' : 'orange'),
     fields,
     sections,
+    actions,
     footnotes: [
       `完结时间 ${new Date().toISOString().slice(0, 19).replace('T', ' ')}`,
-      '如有后续需求可在会话中继续反馈',
+      '如现场仍未恢复，可直接点击上方「仍需跟进」一键重开本工单',
     ],
   })
 }
@@ -902,6 +951,53 @@ export async function handleFeishuTrustedEvent(service, body, { transport = 'ws'
           content: confirmOut.toastText || `已收到确认：${cardActionVal.choiceLabel}`,
         },
         ...(confirmOut.settledCard ? { card: confirmOut.settledCard } : {}),
+      },
+    }
+  }
+
+  // 2a-2. Interactive Completion Card Feedback (`requester_feedback_ok` & `requester_reopen`)
+  if (cardActionVal && (cardActionVal.opsAction === 'requester_feedback_ok' || cardActionVal.opsAction === 'requester_reopen')) {
+    const ticket = cardActionVal.ticketId ? service.store.getTicket(cardActionVal.ticketId) : null
+    if (!ticket) {
+      return { status: 200, payload: { toast: { type: 'error', content: '关联工单不存在' } } }
+    }
+    const isTicketRequester = Boolean(senderOpenId && ticket.senderId && senderOpenId === ticket.senderId)
+    if (!isTicketRequester && !isAdminSender) {
+      return {
+        status: 200,
+        payload: { toast: { type: 'warning', content: '仅该工单提出人或值班运维可操作验收或重开' } },
+      }
+    }
+    const responderName = (await service.feishuConnector?.resolveUserName?.(senderOpenId).catch(() => ''))
+      || (isTicketRequester ? ticket.requesterName : '')
+      || senderOpenId
+
+    if (cardActionVal.opsAction === 'requester_feedback_ok') {
+      const ackOut = await service.acknowledgeTicketResolved({
+        ticketId: ticket.id,
+        responderName,
+        responderOpenId: senderOpenId,
+      })
+      return {
+        status: 200,
+        payload: {
+          toast: { type: 'success', content: '感谢确认！工单已标记为需求方验收通过' },
+          ...(ackOut.settledCard ? { card: ackOut.settledCard } : {}),
+        },
+      }
+    }
+
+    const reopenOut = await service.reopenTicket({
+      ticketId: ticket.id,
+      actorName: responderName,
+      actorId: senderOpenId,
+      reason: '需求方在飞书完结回执卡点击「仍需跟进」重开工单',
+    })
+    return {
+      status: 200,
+      payload: {
+        toast: { type: 'info', content: '已重开该工单并通知驻场运维工作台继续跟进' },
+        ...(reopenOut.settledCard ? { card: reopenOut.settledCard } : {}),
       },
     }
   }

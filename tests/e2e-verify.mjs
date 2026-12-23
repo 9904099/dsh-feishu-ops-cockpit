@@ -290,8 +290,80 @@ async function main() {
           provider: options.provider,
           model: options.model,
           sessionId: options.sessionId,
+          system: options.system || '',
           messages: structuredClone(options.messages),
         })
+
+        // Handle V2 Project Knowledge Digest LLM calls (`digestProjectDocs`)
+        if (String(options.system || '').includes('项目知识消化引擎')) {
+          yield {
+            type: 'text-delta',
+            index: 0,
+            text: JSON.stringify({
+              architectureSummary: '星海核心交易网关，承接公网支付与订单路由流量。',
+              owner: '陈广正',
+              assets: [
+                { kind: 'service', name: 'order-gateway', value: '核心订单路由服务 (port 8080)' },
+                { kind: 'config', name: '/etc/xinghai/gateway.conf', value: '/etc/xinghai/gateway.conf' },
+              ],
+              redlines: ['工作日晚高峰严禁无灰度直接重启 order-gateway 主实例'],
+              sops: [
+                {
+                  title: '星海网关 502 应急排查 SOP',
+                  triggerPattern: '502,网关,超时,不可用',
+                  diagnosticCommands: ['df -h', 'ss -tulnp'],
+                  remediationCommands: [],
+                  notes: '先确认上游端口监听与磁盘空间，再评估平滑重载。',
+                },
+              ],
+            }),
+          }
+          yield { type: 'usage', usage: { inputTokens: 180, outputTokens: 90, totalTokens: 270 } }
+          yield { type: 'finish', reason: { kind: 'stop' } }
+          return
+        }
+
+        if (agentBehaviorMode === 'v2_project_engineer') {
+          const hasToolResult = options.messages.some(m => m.role === 'tool')
+          if (!hasToolResult) {
+            yield {
+              type: 'tool-call-delta',
+              index: 0,
+              id: 'call-induct-v2-1',
+              name: 'stage_project_induction',
+              argumentsDelta: JSON.stringify({
+                kind: 'asset',
+                title: '星海上游健康检查端口 18080',
+                summary: '排障实测发现 order-gateway 内部健康探针监听在 127.0.0.1:18080/readyz',
+                assetKind: 'endpoint',
+                assetName: 'order-gateway-readyz',
+                assetValue: 'http://127.0.0.1:18080/readyz',
+              }),
+            }
+            yield {
+              type: 'tool-call-delta',
+              index: 1,
+              id: 'call-plan-v2-1',
+              name: 'submit_solution_plan',
+              argumentsDelta: JSON.stringify({
+                summary: '已结合《星海网关 502 应急排查 SOP》完成核查，服务健康并已归纳内部探针端口',
+                commands: [{ command: 'df -h /tmp', reason: '复核节点临时分区可用水位' }],
+                requesterReply: '您好，驻场工程师灵枢Pro已结合项目 SOP 排查完毕，当前网关与磁盘水位均正常。',
+              }),
+            }
+            yield { type: 'usage', usage: { inputTokens: 320, outputTokens: 95, totalTokens: 415 } }
+            yield { type: 'finish', reason: { kind: 'tool-calls' } }
+            return
+          }
+          yield {
+            type: 'text-delta',
+            index: 0,
+            text: '我已参照项目 SOP 完成排查，严格避开了 `/data/archive` 禁删红线，并将新发现的 `18080/readyz` 探针登记到本单归纳清单。',
+          }
+          yield { type: 'usage', usage: { inputTokens: 360, outputTokens: 60, totalTokens: 420 } }
+          yield { type: 'finish', reason: { kind: 'stop' } }
+          return
+        }
 
         if (options.sessionId === 'ops-cockpit:demand-classifier') {
           const promptText = options.messages?.[0]?.content?.[0]?.text || ''
@@ -1099,8 +1171,243 @@ async function main() {
       globalThis.fetch = origFetch
       service.feishuConnector.stop()
     }
-    console.log('[PASS] 15/15 Interactive ticket execution with Feishu requester confirmation cards (button + text reply + mid-step) & archive verified')
-    console.log('\nALL 15/15 E2E VERIFICATIONS PASSED SUCCESSFULLY!')
+    console.log('[PASS] 15/20 Interactive ticket execution with Feishu requester confirmation cards (button + text reply + mid-step) & archive verified')
+
+    // 16. V2 Virtual Ops Engineer Persona & Conversational Guided Project Onboarding (`runGuidedOnboardingChat`)
+    const overviewBeforeOnboarding = await service.getDashboardOverview({ refreshProbes: false })
+    assert.equal(overviewBeforeOnboarding.engineer.needsOnboarding, true, 'Before any project exists, needsOnboarding must be true to trigger Guided Onboarding')
+    assert.equal(overviewBeforeOnboarding.engineer.profile.name, '灵枢')
+
+    // Spin up a local mock business HTTP server to test real domain auto-discovery & continuous patrol watchdogs!
+    const { createServer: createHttpServer } = await import('node:http')
+    let mockBizHealthy = true
+    const mockBizServer = createHttpServer((req, res) => {
+      if (mockBizHealthy) {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+        res.end('<html><head><title>星海核心交易网关 Online</title></head><body>OK</body></html>')
+      } else {
+        res.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' })
+        res.end('502 Bad Gateway - Upstream Timeout')
+      }
+    })
+    await new Promise(resolve => mockBizServer.listen(0, '127.0.0.1', resolve))
+    const bizPort = mockBizServer.address().port
+    const bizHealthUrl = `http://127.0.0.1:${bizPort}/healthz`
+
+    try {
+      const guidedRes = await service.runGuidedOnboardingChat({
+        engineerName: '灵枢Pro',
+        userText: `帮我接管项目：星海核心交易系统，这是生产环境，负责人是陈广正，主入口地址 ${bizHealthUrl}，应用日志在 /var/log/xinghai，严禁未经业务确认删除 /data/archive 归档目录。`,
+      })
+      assert.equal(guidedRes.ok, true)
+      assert.equal(guidedRes.createdNew, true)
+      const projectId = guidedRes.projectId
+      assert.ok(projectId.startsWith('prj-'))
+
+      const afterGuidedOverview = await service.getDashboardOverview({ refreshProbes: false })
+      assert.equal(afterGuidedOverview.engineer.profile.name, '灵枢Pro')
+      assert.equal(afterGuidedOverview.engineer.needsOnboarding, false)
+      const onboardedProj = afterGuidedOverview.projects.find(p => p.id === projectId)
+      assert.ok(onboardedProj, 'Onboarded project must be listed in overview.projects')
+      assert.equal(onboardedProj.env, 'prod')
+      assert.equal(onboardedProj.owner, '陈广正')
+      assert.ok(onboardedProj.redlines.some(r => r.ruleText.includes('/data/archive')), 'Redline must be extracted from guided onboarding chat')
+      assert.ok(onboardedProj.assets.some(a => a.value.includes('/var/log/xinghai')), 'Log path asset must be extracted from guided onboarding chat')
+      assert.ok(existsSync(join(onboardedProj.workspaceDir, 'OPS.md')), 'Living OPS.md dossier must be written to isolated project workspace directory')
+      console.log('[PASS] 16/20 Virtual Ops Engineer persona customization & conversational Guided Project Onboarding verified')
+
+      // 17. V2 1-Click Read-Only Sandbox Auto-Discovery (`scanProjectEnvironment`) & Local Directory Docs Digest (`importProjectDocs`)
+      const scanOut = await service.scanProjectEnvironment({
+        projectId,
+        extraDomains: [bizHealthUrl],
+      })
+      assert.equal(scanOut.ok, true)
+      assert.ok(scanOut.discoveredAssetsCount >= 3, 'Read-only sandbox auto-discovery must discover host, runtime stack, and domain assets')
+      assert.ok(scanOut.patrolsConfiguredCount >= 3, 'Auto-discovery must configure HTTP + Disk + Memory continuous patrols')
+      assert.ok(scanOut.narrative.includes('星海核心交易网关 Online'), 'HTTP probe during auto-discovery must capture page title')
+
+      const sampleDocsDir = join(isolatedOpsWorkspace, 'xinghai-imported-docs')
+      const { mkdirSync: mkDir, writeFileSync: wrFile } = await import('node:fs')
+      mkDir(sampleDocsDir, { recursive: true })
+      wrFile(join(sampleDocsDir, 'ARCHITECTURE.md'), [
+        '# 星海交易系统架构手册',
+        '- 核心配置目录：/etc/xinghai/prod.yml',
+        '- 严禁在交易结算窗口 (23:50-00:10) 执行数据库主从切换',
+        '## 日志激增清理 SOP',
+        '```bash',
+        'df -h',
+        'du -sh /var/log',
+        '```',
+      ].join('\n'), 'utf8')
+
+      const importOut = await service.importProjectDocs({
+        projectId,
+        localDirPath: sampleDocsDir,
+        sourceLabel: 'local_dir_scan',
+      })
+      assert.equal(importOut.ok, true)
+      assert.ok(importOut.importedFiles.includes('ARCHITECTURE.md'))
+      assert.ok(importOut.sopsCount >= 1, 'Docs digest must extract project SOPs')
+      assert.ok(importOut.redlinesCount >= 1, 'Docs digest must extract project redlines')
+      assert.ok(importOut.mastery.score >= 85, `Expected holistic project mastery >= 85%, got ${importOut.mastery.score}%`)
+      console.log('[PASS] 17/20 Read-only sandbox auto-discovery & local directory documentation digest (>=85% project mastery) verified')
+
+      // 18. V2 Project-Routed Feishu Ticket Intake + `<project_brain>` Context + Execution-Time Knowledge Induction -> Merged on Close
+      store.upsertFeishuChatTarget({
+        targetKey: 'chat:oc_xinghai_ops',
+        chatId: 'oc_xinghai_ops',
+        chatType: 'group',
+        name: '星海生产运维群',
+        monitored: true,
+      })
+      service.upsertProjectWithSync({
+        id: projectId,
+        feishuTargetKeys: ['chat:oc_xinghai_ops'],
+      })
+
+      const projFeishuEvt = await handleFeishuTrustedEvent(service, {
+        header: { event_type: 'im.message.receive_v1' },
+        event: {
+          sender: { sender_id: { open_id: 'ou_colleague_li' } },
+          message: {
+            message_id: 'om_xinghai_502_01',
+            chat_id: 'oc_xinghai_ops',
+            chat_type: 'group',
+            mentions: [{ key: '@_user_1' }],
+            content: JSON.stringify({ text: '星海网关偶发 502 超时，请帮忙按 SOP 排查下状态！' }),
+          },
+        },
+      }, { transport: 'ws' })
+      assert.equal(projFeishuEvt.payload.ticketCreated, true)
+      const v2TicketId = projFeishuEvt.payload.ticketId
+      const v2PendingTicket = store.getTicket(v2TicketId)
+      assert.equal(v2PendingTicket.projectId, projectId, 'Ticket from bound Feishu group must automatically route to owning Project')
+      assert.equal(v2PendingTicket.ticketType, 'incident')
+      assert.equal(v2PendingTicket.priority, 'P1')
+
+      agentBehaviorMode = 'v2_project_engineer'
+      const llmCallIdxBeforeAccept = llmCalls.length
+      const v2Accepted = await service.acceptTicket({
+        ticketId: v2TicketId,
+        sendAcceptAck: true,
+        operatorNote: '顺便记录一下：新网关热加载配置在 /etc/xinghai/hot-reload.yml，严禁手工 kill -9 网关主进程',
+        reviewer: '张运维',
+      })
+      assert.equal(v2Accepted.ticket.status, 'plan_ready')
+
+      // Verify `<project_brain>` + Virtual Engineer Persona `灵枢Pro` + Project Redlines & SOPs were injected into LLM system prompt!
+      const v2SystemPrompt = llmCalls[llmCallIdxBeforeAccept]?.system || ''
+      assert.ok(v2SystemPrompt.includes('灵枢Pro'), 'LLM system prompt must embody customized Virtual Ops Engineer persona')
+      assert.ok(v2SystemPrompt.includes('<project_brain'), 'LLM system prompt must inject <project_brain>')
+      assert.ok(v2SystemPrompt.includes('/data/archive'), 'LLM system prompt must carry project redlines')
+      assert.ok(v2SystemPrompt.includes('星海网关 502 应急排查 SOP'), 'LLM system prompt must carry matched project SOPs')
+
+      // Verify execution-time knowledge inductions (from both AI `stage_project_induction` tool AND operator note auto-induction)!
+      const stagedInds = v2Accepted.ticket.inductions.filter(i => i.status === 'pending')
+      assert.ok(stagedInds.some(i => i.title.includes('18080')), 'AI tool stage_project_induction must stage new endpoint discovery')
+      assert.ok(stagedInds.some(i => i.kind === 'asset' && i.title.includes('/etc/xinghai/hot-reload.yml')), 'Auto-induction must capture newly mentioned config path')
+      assert.ok(stagedInds.some(i => i.kind === 'redline' && i.summary.includes('kill -9')), 'Auto-induction must capture newly taught redline')
+
+      // Confirm execute & close ticket -> verify all pending inductions merge into Project Brain & OPS.md!
+      const expBeforeClose = (await service.getDashboardOverview({ refreshProbes: false })).engineer.exp
+      const v2Closed = await service.confirmExecuteTicket({
+        ticketId: v2TicketId,
+        keepInteractive: false,
+        operator: '张运维',
+      })
+      assert.equal(v2Closed.ok, true)
+      assert.equal(v2Closed.ticket.status, 'archived')
+      assert.ok(v2Closed.inductedKnowledgeCount >= 3, 'Closing ticket must merge checked inductions into Project Brain')
+
+      const updatedBundle = store.getProjectFullBundle(projectId)
+      assert.ok(updatedBundle.assets.some(a => a.name === 'order-gateway-readyz' && a.value.includes('18080/readyz')), 'Inducted endpoint must now exist in project_assets')
+      assert.ok(updatedBundle.assets.some(a => a.value.includes('/etc/xinghai/hot-reload.yml')), 'Inducted config path must now exist in project_assets')
+      assert.ok(updatedBundle.redlines.some(r => r.ruleText.includes('kill -9')), 'Inducted redline must now exist in project_redlines')
+      const expAfterClose = (await service.getDashboardOverview({ refreshProbes: false })).engineer.exp
+      assert.ok(expAfterClose > expBeforeClose, 'Virtual Ops Engineer EXP must grow after resolving ticket and inducting project knowledge')
+      console.log('[PASS] 18/20 Project-routed ticket intake, <project_brain> prompt injection & live knowledge induction merge verified')
+
+      // 19. V2 Bidirectional Feishu Reopen (`requester_reopen`) & Verification (`requester_feedback_ok`) + Alertmanager Fingerprint Deduplication
+      const reopenClick = await handleFeishuTrustedEvent(service, {
+        header: { event_type: 'card.action.trigger' },
+        event: {
+          operator: { open_id: 'ou_colleague_li' },
+          action: { value: { opsAction: 'requester_reopen', ticketId: v2TicketId } },
+        },
+      }, { transport: 'ws' })
+      assert.equal(reopenClick.payload.toast.type, 'info')
+      assert.equal(store.getTicket(v2TicketId).status, 'plan_ready', 'Requester clicking 仍需跟进 must reopen archived ticket back to plan_ready')
+
+      await service.confirmExecuteTicket({ ticketId: v2TicketId, keepInteractive: false, operator: '张运维' })
+      const verifyOkClick = await handleFeishuTrustedEvent(service, {
+        header: { event_type: 'card.action.trigger' },
+        event: {
+          operator: { open_id: 'ou_colleague_li' },
+          action: { value: { opsAction: 'requester_feedback_ok', ticketId: v2TicketId } },
+        },
+      }, { transport: 'ws' })
+      assert.equal(verifyOkClick.payload.toast.type, 'success')
+      assert.equal(store.getTicket(v2TicketId).requesterVerified, true, 'Requester clicking 已解决 must mark requesterVerified=true')
+
+      // Alertmanager webhook deduplication test
+      const alert1 = await service.ingestAlertWebhookTicket({
+        title: '[Alertmanager] HighGatewayLatency: 星海核心交易系统 P99 > 2s',
+        payload: { alerts: [{ fingerprint: 'fp-xinghai-lat-01', labels: { alertname: 'HighGatewayLatency', project: '星海核心交易系统' } }] },
+      })
+      assert.equal(alert1.created, true)
+      assert.equal(alert1.ticket.projectId, projectId)
+      const alert2 = await service.ingestAlertWebhookTicket({
+        title: '[Alertmanager] HighGatewayLatency: 星海核心交易系统 P99 > 2.4s',
+        payload: { alerts: [{ fingerprint: 'fp-xinghai-lat-01', labels: { alertname: 'HighGatewayLatency', project: '星海核心交易系统' } }] },
+      })
+      assert.equal(alert2.created, false)
+      assert.equal(alert2.deduplicated, true)
+      assert.equal(alert2.ticketId, alert1.ticketId, 'Repeated alert with identical fingerprint must deduplicate onto active ticket')
+      console.log('[PASS] 19/20 Feishu completion card 1-click Reopen & Resolved verification + Alertmanager fingerprint deduplication verified')
+
+      // 20. V2 Continuous Project Patrol Watchdog Loop (`runSilentPatrol`) & DSH `ops_project_manage` Tool
+      // Keep only our controlled HTTP patrol enabled on this project so host CPU/disk thresholds don't introduce noise
+      for (const pt of store.listProjectPatrols({ projectId })) {
+        if (pt.kind !== 'http_url') {
+          store.upsertProjectPatrol({ ...pt, enabled: false })
+        }
+      }
+      const healthyPatrolRun = await service.runSilentPatrol({ projectId })
+      assert.equal(healthyPatrolRun.healthy, true, 'Continuous HTTP patrol must report healthy when endpoint returns 200 OK')
+
+      // Simulate business endpoint outage (`502 Bad Gateway`) -> Continuous Patrol automatically opens deduplicated project Ops Ticket!
+      mockBizHealthy = false
+      const outagePatrolRun1 = await service.runSilentPatrol({ projectId })
+      assert.equal(outagePatrolRun1.healthy, false)
+      assert.equal(outagePatrolRun1.openedTickets.length, 1)
+      const patrolTicket = outagePatrolRun1.openedTickets[0]
+      assert.equal(patrolTicket.projectId, projectId)
+      assert.equal(patrolTicket.ticketType, 'patrol')
+      assert.equal(patrolTicket.priority, 'P1')
+
+      // Second patrol run while outage continues -> MUST deduplicate onto `patrolTicket.id` (0 new tickets!)
+      const outagePatrolRun2 = await service.runSilentPatrol({ projectId })
+      assert.equal(outagePatrolRun2.healthy, false)
+      assert.equal(outagePatrolRun2.openedTickets.length, 0, 'Consecutive patrol breach must enrich existing open patrol ticket without spamming duplicates')
+      assert.equal(outagePatrolRun2.breaches[0].ticketId, patrolTicket.id)
+
+      // Verify DSH `ops_project_manage` tool
+      const v2Tools = await buildOpsTools(service)
+      const projTool = v2Tools.find(t => t.name === 'ops_project_manage')
+      assert.ok(projTool, 'ops_project_manage tool must be registered for DSH agents')
+      const toolReadOut = JSON.parse(await projTool.execute({ mode: 'read', projectId }))
+      assert.equal(toolReadOut.ok, true)
+      assert.equal(toolReadOut.project.name, '星海核心交易系统')
+
+      // Final SHA-256 Audit Chain Integrity Verification across all 20 suites
+      const finalChain = store.auditLedger.verifyChainIntegrity()
+      assert.equal(finalChain.valid, true, 'SHA-256 tamper-evident audit hash chain must remain 100% valid')
+      console.log('[PASS] 20/20 Continuous Project Patrol Watchdog auto-ticketing, deduplication, ops_project_manage tool & SHA-256 audit chain verified')
+    } finally {
+      mockBizServer.close()
+    }
+
+    console.log('\nALL 20/20 E2E VERIFICATIONS PASSED SUCCESSFULLY!')
   } finally {
     service.stopBackgroundLoops()
     store.close()

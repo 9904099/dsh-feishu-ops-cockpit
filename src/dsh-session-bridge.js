@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path'
 import { homedir } from 'node:os'
 import { randomUUID } from 'node:crypto'
 import { redactSensitiveData } from './audit-ledger.js'
+import { slugifyProjectName, syncProjectDossierFile } from './project-brain.js'
 
 /**
  * Bridges Feishu Ops demands and Cockpit incidents into real interactive DSH Conversations
@@ -36,20 +37,35 @@ export class OpsDshSessionBridge {
     return join(base, 'ops-workspaces', 'feishu-ops')
   }
 
+  resolveTicketWorkspaceDir(ticket) {
+    const baseDir = this.resolveOpsWorkspaceDir()
+    if (ticket?.projectId) {
+      const proj = this.store.getProject?.(ticket.projectId)
+      if (proj) {
+        syncProjectDossierFile(this.store, proj.id, baseDir)
+        return join(baseDir, 'projects', proj.slug || slugifyProjectName(proj.name, proj.id))
+      }
+    }
+    return baseDir
+  }
+
   _writeIncidentWorkspaceBrief(workspaceDir, ticket, extraContext = '') {
     try {
       const incidentsDir = join(workspaceDir, 'incidents')
       mkdirSync(incidentsDir, { recursive: true })
+      const proj = ticket?.projectId ? this.store.getProject?.(ticket.projectId) : null
+      const engineer = this.store.getEngineerProfile?.() || { name: '灵枢' }
 
-      // Ensure an AGENTS.md / README.md exists in the isolated Ops workspace so any DSH session opened here knows its role
+      // Ensure an OPS_WORKSPACE.md exists in the isolated Ops workspace so any DSH session opened here knows its role
       const readmePath = join(workspaceDir, 'OPS_WORKSPACE.md')
       writeFileSync(readmePath, [
-        '# 飞书运维独立协同工作区 (Isolated SRE Ops Workspace)',
+        `# ${proj ? `${proj.name} · ` : ''}驻场虚拟运维工程师协同工作区`,
         '',
-        '本目录是 **飞书主动运维驾驶舱 (`dsh-feishu-ops-cockpit`)** 的独立工作目录，与业务研发代码库完全隔离。',
-        '- `incidents/<ticketId>.md`：每条从飞书或监控告警转入的运维现场上下文、黄金四大指标快照与智能体初筛记录；',
-        '- 在本工作区打开的 DSH 会话可直接调用 `ops_cockpit_read`、`ops_sandbox_diagnose`、`ops_target_query`、`ops_audit_query`、`ops_cockpit_evolve` 等原生工具与人类 SRE 协同排障。',
-      ].join('\n'), 'utf8')
+        `本目录是虚拟运维工程师 **${engineer.name}** 与人类运维协同排障的独立工作目录，与业务研发代码库隔离。`,
+        proj ? '- `OPS.md`：当前项目的全景运维档案（业务架构、入口域名、服务拓扑、关键路径、专属 SOP、运维红线与巡检规则）；' : '',
+        '- `incidents/<ticketId>.md`：每条运维工单的原始诉求、现场取证快照与初筛结论；',
+        '- 在本工作区打开的 DSH 会话可直接调用 `ops_project_manage`、`ops_sandbox_diagnose`、`ops_cockpit_read`、`ops_audit_query` 等原生工具深度协同。',
+      ].filter(Boolean).join('\n'), 'utf8')
 
       const knownSecrets = this.store.collectKnownSecrets?.() || []
       const latestSnap = this.store.latestSnapshots.get(ticket.sandboxId)?.snapshot || null
@@ -58,27 +74,29 @@ export class OpsDshSessionBridge {
         `# 运维协同现场单 — \`${ticket.id}\``,
         '',
         `- **创建时间**：${ticket.createdAt}`,
-        `- **来源渠道**：\`${ticket.source}\` (发送人: \`${ticket.senderId || 'system'}\`, 群聊: \`${ticket.chatId || '-'}\`)`,
+        proj ? `- **归属项目**：${proj.name} (\`${proj.id}\` · \`${proj.env}\`) — 项目全景档案见 \`../OPS.md\` / \`./OPS.md\`` : '',
+        `- **工单分类 / 优先级**：\`${ticket.ticketType || 'incident'}\` / \`${ticket.priority || 'P2'}\``,
+        `- **来源渠道**：\`${ticket.source}\` (提出人: \`${ticket.requesterName || ticket.senderId || 'system'}\`, 会话: \`${ticket.chatName || ticket.chatId || '-'}\`)`,
         `- **目标沙箱**：\`${ticket.sandboxId}\``,
         `- **当前状态**：\`${ticket.status}\``,
         '',
-        '## 1. 原始飞书诉求 / 告警内容',
+        '## 1. 原始诉求 / 告警内容',
         `> ${redactSensitiveData(ticket.observedPayload?.observed_text || ticket.title, knownSecrets)}`,
         '',
         latestSnap?.metrics ? [
-          '## 2. 现场黄金四大指标快照 (Four Golden Signals)',
-          `- **延迟 (Latency)**：探针响应 \`${latestSnap.metrics['golden.latency_ms'] ?? '-'} ms\` / 控制面 RTT \`${latestSnap.metrics['golden.rtt_ms'] ?? '-'} ms\``,
-          `- **流量 (Traffic)**：活跃 TCP 连接 \`${latestSnap.metrics['golden.traffic_conns'] ?? 0}\` / 监听端口 \`${latestSnap.metrics['net.listening_sockets'] ?? 0}\` / RX \`${latestSnap.metrics['golden.traffic_rx_kbps'] ?? 0} KB/s\` / TX \`${latestSnap.metrics['golden.traffic_tx_kbps'] ?? 0} KB/s\``,
-          `- **错误 (Errors)**：异常信号 \`${latestSnap.metrics['golden.error_signals'] ?? 0}\` (僵尸进程 \`${latestSnap.metrics['errors.zombie_procs'] ?? 0}\` / 失败探针 \`${latestSnap.metrics['errors.failed_probes'] ?? 0}\`)`,
-          `- **饱和度 (Saturation)**：峰值 \`${latestSnap.metrics['golden.saturation_pct'] ?? '-'}%\` (CPU \`${latestSnap.metrics['cpu.load_pct']}%\` · 内存 \`${latestSnap.metrics['mem.used_pct']}%\` · 根磁盘 \`${latestSnap.metrics['disk.root_used_pct']}%\` · Inode \`${latestSnap.metrics['disk.root_inode_pct']}%\`)`,
+          '## 2. 关联节点实时资源快照',
+          `- **响应延迟**：探针 \`${latestSnap.metrics['golden.latency_ms'] ?? '-'} ms\` / RTT \`${latestSnap.metrics['golden.rtt_ms'] ?? '-'} ms\``,
+          `- **连接流量**：活跃连接 \`${latestSnap.metrics['golden.traffic_conns'] ?? 0}\` / 监听端口 \`${latestSnap.metrics['net.listening_sockets'] ?? 0}\``,
+          `- **错误信号**：异常 \`${latestSnap.metrics['golden.error_signals'] ?? 0}\` (僵尸进程 \`${latestSnap.metrics['errors.zombie_procs'] ?? 0}\`)`,
+          `- **资源水位**：CPU \`${latestSnap.metrics['cpu.load_pct']}%\` · 内存 \`${latestSnap.metrics['mem.used_pct']}%\` · 根磁盘 \`${latestSnap.metrics['disk.root_used_pct']}%\``,
           '',
         ].join('\n') : '',
         ticket.diagnosis?.rootCause ? [
-          '## 3. 运维智能体初筛结论',
+          `## 3. 虚拟运维工程师（${engineer.name}）初筛结论`,
           redactSensitiveData(ticket.diagnosis.rootCause, knownSecrets),
           '',
         ].join('\n') : '',
-        extraContext ? `## 4. 近期飞书群对话上下文\n${redactSensitiveData(extraContext, knownSecrets)}\n` : '',
+        extraContext ? `## 4. 近期飞书会话上下文\n${redactSensitiveData(extraContext, knownSecrets)}\n` : '',
       ].filter(Boolean).join('\n')
 
       writeFileSync(briefPath, lines, 'utf8')
@@ -89,8 +107,8 @@ export class OpsDshSessionBridge {
     }
   }
 
-  async ensureOpsWorkspace() {
-    const workspaceDir = this.resolveOpsWorkspaceDir()
+  async ensureOpsWorkspace(targetDirOverride = '', titleOverride = '') {
+    const workspaceDir = targetDirOverride || this.resolveOpsWorkspaceDir()
     mkdirSync(workspaceDir, { recursive: true })
 
     const wsCtrl = this.controllers?.getWorkspaceController?.() ?? null
@@ -98,7 +116,7 @@ export class OpsDshSessionBridge {
       return { workspaceId: null, workspacePath: workspaceDir, hostIntegrated: false }
     }
 
-    if (this._cachedWorkspaceId && this._cachedWorkspacePath === workspaceDir) {
+    if (!targetDirOverride && this._cachedWorkspaceId && this._cachedWorkspacePath === workspaceDir) {
       return { workspaceId: this._cachedWorkspaceId, workspacePath: workspaceDir, hostIntegrated: true }
     }
 
@@ -106,10 +124,12 @@ export class OpsDshSessionBridge {
       const created = await wsCtrl.create({ path: workspaceDir })
       const workspaceId = created?.workspace?.workspaceId || created?.workspace?.id || null
       if (workspaceId && created?.created && typeof wsCtrl.rename === 'function') {
-        await wsCtrl.rename({ workspaceId, title: '飞书运维工作台 (Ops)' }).catch(() => {})
+        await wsCtrl.rename({ workspaceId, title: titleOverride || '飞书运维工作台 (Ops)' }).catch(() => {})
       }
-      this._cachedWorkspaceId = workspaceId
-      this._cachedWorkspacePath = workspaceDir
+      if (!targetDirOverride) {
+        this._cachedWorkspaceId = workspaceId
+        this._cachedWorkspacePath = workspaceDir
+      }
       return { workspaceId, workspacePath: workspaceDir, hostIntegrated: Boolean(workspaceId) }
     } catch (err) {
       this.logger.warn?.(`[feishu-ops-cockpit] workspaceController.create fallback: ${String(err?.message ?? err)}`)
@@ -118,14 +138,17 @@ export class OpsDshSessionBridge {
   }
 
   /**
-   * Create or reuse a real DSH Conversation bound to the independent Ops working directory
+   * Create or reuse a real DSH Conversation bound to the independent Ops (or Project) working directory
    * for a given ticket, applying the Cockpit's chosen model and seeding context.
    */
   async ensureSessionForTicket(ticketId, { seedPrompt = true, forceCreate = false } = {}) {
     const ticket = typeof ticketId === 'string' ? this.store.getTicket(ticketId) : ticketId
     if (!ticket) throw new Error('Ticket not found for DSH session creation')
 
-    const ws = await this.ensureOpsWorkspace()
+    const proj = ticket.projectId ? this.store.getProject?.(ticket.projectId) : null
+    const targetDir = this.resolveTicketWorkspaceDir(ticket)
+    const wsTitle = proj ? `运维项目 · ${proj.name}` : '飞书运维工作台 (Ops)'
+    const ws = await this.ensureOpsWorkspace(targetDir, wsTitle)
     const recentMsgs = this.store.listFeishuMessages({ chatId: ticket.chatId || '', limit: 10 })
     const chatContext = recentMsgs.map(m => `[${String(m.createdAt || '').slice(11, 19)}] ${m.senderName}: ${m.contentText}`).join('\n')
     const briefPath = this._writeIncidentWorkspaceBrief(ws.workspacePath, ticket, chatContext)

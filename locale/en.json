@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Feishu SRE Live Cockpit & Multimodal Ops Agent",
-    "description": "Autonomous multimodal SRE AI Agent for Feishu & DSH featuring independent Cockpit model selection, Four Golden Signals live monitoring screen, active incident war-room, live Feishu group chat stream, isolated-workspace DSH session handoff, and orthogonal tool-boundary guardrails."
+    "title": "AIOps Ticket Workbench & Virtual SRE Engineer",
+    "description": "Clean-slate AIOps Ticket Workbench powered by a continually growing Virtual SRE Engineer: guided conversational project onboarding, read-only sandbox auto-discovery, live ticket knowledge induction, Feishu QR long-connection & P2P/group intake, bidirectional requester confirmations, continuous patrols, and SHA-256 hash-chain audit."
   }
 }

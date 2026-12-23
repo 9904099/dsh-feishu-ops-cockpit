@@ -1,8 +1,8 @@
 {
   "name": "dsh-feishu-ops-cockpit",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "license": "MIT",
-  "description": "Proactive Feishu Ops Super-agent plugin for DeepSeek Harness with isolated VM/Container sandbox execution, self-evolving Ops Cockpit, 5-layer security gate, and human-agent continual learning.",
+  "description": "AIOps Ticket Workbench & Continually Growing Virtual SRE Engineer plugin for DeepSeek Harness: guided project onboarding, holistic 8-dimension Project Brain, live ticket knowledge induction, Feishu QR long-connection intake & bidirectional confirmations, isolated sandbox execution, and 24x7 continuous patrols.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/9904099/dsh-feishu-ops-cockpit.git"
