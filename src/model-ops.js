@@ -459,8 +459,8 @@ export class ModelOpsEmployee {
     return [{ type: 'text', text: `${imgNotes}\n\n${textPrompt}` }]
   }
 
-  _agentToolSchemas() {
-    return [
+  _agentToolSchemas({ planOnly = false } = {}) {
+    const base = [
       {
         name: 'stay_silent',
         description: 'Call this ONLY when an unmentioned group message is casual chat/jokes/stickers unrelated to Ops so you stay quiet without disturbing the group.',
@@ -590,10 +590,46 @@ export class ModelOpsEmployee {
         },
       },
     ]
+
+    if (planOnly) {
+      base.push({
+        name: 'submit_solution_plan',
+        description: '在只读取证完毕后提交结构化运维工单解决方案（供人类运维审核并点击「确认执行」按钮；执行完成后系统将使用 requesterReply 自动回复飞书提单人卡片并归档工单）。',
+        parameters: {
+          type: 'object',
+          properties: {
+            summary: {
+              type: 'string',
+              description: '一句话解决方案摘要（例如“平滑重载订单网关配置并验证健康状态”或“已核实磁盘空间正常（12%），无需清理”）。',
+            },
+            commands: {
+              type: 'array',
+              description: '需在人工点击确认执行后下发沙箱执行的命令列表（若纯查询/状态确认类需求已通过只读检查得出明确答案，传空数组 []）。',
+              items: {
+                type: 'object',
+                properties: {
+                  command: { type: 'string', description: '待执行的单条沙箱命令。' },
+                  reason: { type: 'string', description: '该命令的人话操作目的。' },
+                  rollbackCommand: { type: 'string', description: '可选：异常时的回滚恢复命令。' },
+                },
+                required: ['command', 'reason'],
+              },
+            },
+            requesterReply: {
+              type: 'string',
+              description: '执行完成后自动回复给飞书需求方工单卡片的中文结论（简洁人话、直接给结果与建议）。',
+            },
+          },
+          required: ['summary', 'requesterReply'],
+        },
+      })
+    }
+
+    return base
   }
 
   /**
-   * Run the open-ended Multimodal SRE Agent Loop (supports initial ticket turn AND resumed post-approval turn).
+   * Run the open-ended Multimodal SRE Agent Loop (supports initial ticket turn, Ticket Solution Planning `planOnly`, AND resumed post-approval turn).
    */
   async diagnose({
     ticket,
@@ -606,14 +642,19 @@ export class ModelOpsEmployee {
     rawImages = [],
     progressMessageId = '',
     resumedRun = null,
+    planOnly = false,
+    operatorNote = '',
     onProgress,
   }) {
     if (!this.available) throw new Error('model gateway unavailable')
     const selection = resumedRun?.selection || this.resolveSelection()
     if (!selection) throw new Error('model selection unavailable')
 
-    const tools = this._agentToolSchemas()
-    const system = resumedRun?.systemPrompt || SRE_AGENT_SYSTEM_PROMPT
+    const tools = this._agentToolSchemas({ planOnly })
+    const planningAddendum = planOnly
+      ? '\n\n【当前阶段：运维工单已由人工核实接单 → 生成待确认解决方案】\n1. 请先使用只读工具（collect_golden_signals、probe_http_url、L0 只读命令、recall_ops_knowledge）采集真实现场证据。\n2. 任何变更或受控命令在此阶段均不立即执行，请调用 `submit_solution_plan` 提交结构化解决方案（包含一句话摘要 `summary`、待人工确认执行的 `commands` 清单、以及执行后将自动回复给飞书提单人的 `requesterReply` 文案）。若纯查询类需求通过只读检查已得出明确结论，`commands` 传 `[]` 即可。\n3. 最后在对话回复中向值班运维工程师清晰汇报你的排查依据与方案设计（人类可在对话框中继续与你讨论微调方案，满意后点击「确认执行」按钮）。'
+      : ''
+    const system = (resumedRun?.systemPrompt || SRE_AGENT_SYSTEM_PROMPT) + planningAddendum
     const knownSecrets = this.store.collectKnownSecrets?.() || []
 
     let messages
@@ -646,6 +687,8 @@ export class ModelOpsEmployee {
         compactJson({ title: cockpitSpec?.title, widgets: cockpitSpec?.widgets, probes: cockpitSpec?.probes }, 3500),
         '\n【已沉淀的运维铁律与历史经验】',
         compactJson(memoryContext, 3000),
+        operatorNote ? `\n【接单运维工程师核实备注】\n${operatorNote}` : '',
+        planOnly && ticket.solutionPlan ? `\n【当前工单已有待确认方案草稿（如人类提出修改请更新）】\n${compactJson(ticket.solutionPlan, 2000)}` : '',
       ].filter(Boolean).join('\n')
 
       const userContent = await this._buildMultimodalContent({
@@ -672,6 +715,8 @@ export class ModelOpsEmployee {
 
     const trace = []
     const accumulatedReasoning = []
+    const plannedCommands = []
+    let submittedPlan = null
     let snapshot = null
     let finalReport = null
     let evolvedFromTool = null
@@ -841,6 +886,15 @@ export class ModelOpsEmployee {
                 riskTier: 'L0_READONLY',
                 stdout: truncate(out || err, 1200),
               })
+            } else if (planOnly) {
+              // In Ticket Solution Planning mode (`planOnly`), capture mutating commands into the Solution Plan without prematurely executing or suspending!
+              plannedCommands.push({
+                command,
+                reason,
+                riskTier: tier,
+                rollbackCommand: String(args.rollbackCommand || ''),
+              })
+              resultText = `已记录待执行变更命令至工单解决方案清单（风险等级 ${tier}，将在人类运维点击「确认执行」按钮后授权沙箱执行）。请完成其余只读取证并调用 submit_solution_plan 或直接输出完整解决方案说明。`
             } else if (call.name === 'run_readonly_command') {
               // Caller explicitly used the readonly alias on a non-L0 command: inform model cleanly
               isError = true
@@ -1101,6 +1155,42 @@ export class ModelOpsEmployee {
             isError = true
             resultText = `Cockpit evolve rejected: ${String(err?.message ?? err)}`
           }
+        } else if (call.name === 'submit_solution_plan') {
+          const rawCmds = Array.isArray(args.commands) ? args.commands : []
+          const validatedCmds = []
+          let blockedCmd = null
+          for (const item of rawCmds) {
+            const cmdStr = String(item?.command || '').trim()
+            if (!cmdStr) continue
+            const cls = await client.classifyCommand(cmdStr)
+            const tier = cls?.classification?.tier || 'L2_HIGH_RISK'
+            if (tier === 'L3_FORBIDDEN') {
+              blockedCmd = { command: cmdStr, reason: cls?.classification?.reason || '高危破坏指令禁止纳入执行方案' }
+              break
+            }
+            validatedCmds.push({
+              command: cmdStr,
+              reason: String(item?.reason || '执行工单处置步骤').slice(0, 200),
+              riskTier: tier,
+              rollbackCommand: String(item?.rollbackCommand || '').slice(0, 240),
+            })
+          }
+          if (blockedCmd) {
+            isError = true
+            resultText = `方案被护栏拦截：命令 "${blockedCmd.command}" 属于 L3_FORBIDDEN（${blockedCmd.reason}），请改用安全可逆的运维命令重新提交方案。`
+          } else {
+            submittedPlan = {
+              summary: String(args.summary || '已完成排查并生成解决方案').slice(0, 240),
+              commands: validatedCmds,
+              replyDraft: String(args.requesterReply || '').slice(0, 2000),
+            }
+            resultText = compactJson({
+              ok: true,
+              planRecorded: true,
+              commandCount: validatedCmds.length,
+              note: '解决方案已登记至工单确认台，请向人类运维工程师简要输出你的诊断分析与方案要点。',
+            })
+          }
         } else {
           isError = true
           resultText = `Unknown tool: ${call.name}`
@@ -1198,6 +1288,33 @@ export class ModelOpsEmployee {
       } catch { /* best effort */ }
     }
 
+    let solutionPlan = null
+    if (planOnly) {
+      const cmdMap = new Map()
+      for (const c of [...(submittedPlan?.commands || []), ...plannedCommands]) {
+        if (c?.command && !cmdMap.has(c.command)) {
+          cmdMap.set(c.command, c)
+        }
+      }
+      if (proposedAction?.command && !cmdMap.has(proposedAction.command)) {
+        cmdMap.set(proposedAction.command, {
+          command: proposedAction.command,
+          reason: proposedAction.reason,
+          riskTier: proposedAction.riskTier,
+          rollbackCommand: '',
+        })
+      }
+      const mergedCommands = [...cmdMap.values()]
+      const cleanRoot = String(finalReport.rootCause || finalReport.summary || '已完成现场只读核查').slice(0, 2400)
+      solutionPlan = {
+        kind: mergedCommands.length > 0 ? 'execute_commands' : 'advisory_only',
+        summary: String(submittedPlan?.summary || finalReport.summary || '已完成排查并生成解决方案').slice(0, 240),
+        commands: mergedCommands,
+        replyDraft: String(submittedPlan?.replyDraft || cleanRoot).slice(0, 2000),
+        generatedAt: new Date().toISOString(),
+      }
+    }
+
     return {
       engineMode: 'ops-employee-model',
       model: `${selection.provider}/${selection.model}`,
@@ -1205,7 +1322,8 @@ export class ModelOpsEmployee {
       summary: String(finalReport.summary || '').slice(0, 600),
       rootCause: String(finalReport.rootCause || finalReport.summary || '已完成检查').slice(0, 2400),
       reasoningText: accumulatedReasoning.join('\n\n').slice(0, 3000),
-      proposedAction,
+      proposedAction: planOnly ? null : proposedAction,
+      solutionPlan,
       matchedRunbookIds,
       cockpitEvolution: finalReport.cockpitEvolution || evolvedFromTool || null,
       evolvedAlreadyApplied: Boolean(evolvedFromTool && !finalReport.cockpitEvolution),

@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({
         refresh: '刷新',
         runPatrol: '巡检',
         simAlert: '演练',
-        tabScreen: '态势大屏',
+        tabScreen: '态势与工单',
         tabGuardrails: '护栏审计',
         tabSettings: '配置记忆',
       },
@@ -25,7 +25,7 @@ window.__ModuleLoader__.load({
         refresh: 'Refresh',
         runPatrol: 'Patrol',
         simAlert: 'Drill',
-        tabScreen: 'Live Screen',
+        tabScreen: 'Cockpit & Tickets',
         tabGuardrails: 'Guardrails',
         tabSettings: 'Settings',
       },
@@ -51,7 +51,7 @@ window.__ModuleLoader__.load({
         outline-offset: 1px;
       }
 
-      /* Unified Single-Row Top Command Bar (46px, zero extra vertical bloat) */
+      /* Unified Single-Row Top Command Bar (46px) */
       .sre-topbar {
         flex-shrink: 0;
         display: flex;
@@ -89,7 +89,7 @@ window.__ModuleLoader__.load({
         flex-shrink: 0;
       }
 
-      /* Compact Segmented Nav Tabs inside Topbar */
+      /* Compact Segmented Nav Tabs */
       .sre-seg-tabs {
         display: inline-flex;
         align-items: center;
@@ -183,9 +183,13 @@ window.__ModuleLoader__.load({
         background: color-mix(in srgb, var(--dsw-alias-link) 20%, var(--dsw-alias-bg-base));
       }
       .sre-btn-success {
-        border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 45%, transparent);
-        background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 12%, var(--dsw-alias-bg-base));
+        border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 48%, transparent);
+        background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 14%, var(--dsw-alias-bg-base));
         color: var(--dsw-alias-state-success-primary);
+        font-weight: 600;
+      }
+      .sre-btn-success:hover:not(:disabled) {
+        background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 22%, var(--dsw-alias-bg-base));
       }
       .sre-btn-danger {
         border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 40%, transparent);
@@ -203,7 +207,7 @@ window.__ModuleLoader__.load({
       }
       .sre-select-compact {
         width: auto;
-        max-width: 195px;
+        max-width: 185px;
         padding: 3px 7px;
         font-size: 11.5px;
       }
@@ -214,7 +218,7 @@ window.__ModuleLoader__.load({
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        padding: 1.5px 6px;
+        padding: 1.5px 6.5px;
         border-radius: 5px;
         font-size: 10.5px;
         font-weight: 500;
@@ -246,13 +250,13 @@ window.__ModuleLoader__.load({
         font-variant-numeric: tabular-nums;
       }
 
-      /* Floating Non-Layout-Shifting Toast */
+      /* Floating Toast */
       .sre-toast {
         position: absolute;
         top: 52px;
         right: 16px;
-        z-index: 40;
-        max-width: 420px;
+        z-index: 45;
+        max-width: 440px;
         padding: 7px 12px;
         border-radius: 8px;
         border: 0.5px solid color-mix(in srgb, var(--dsw-alias-link) 42%, var(--dsw-alias-border-l1));
@@ -265,7 +269,7 @@ window.__ModuleLoader__.load({
         gap: 10px;
       }
 
-      /* Single-Screen Telemetry Frame (态势大屏) */
+      /* Single-Screen Telemetry Frame */
       .sre-screen-viewport {
         flex: 1;
         min-height: 0;
@@ -276,7 +280,7 @@ window.__ModuleLoader__.load({
         overflow: hidden;
       }
 
-      /* Compact Four Golden Signals Ribbon (~72px height) */
+      /* Compact Four Golden Signals Ribbon */
       .sre-golden-grid {
         flex-shrink: 0;
         display: grid;
@@ -345,7 +349,7 @@ window.__ModuleLoader__.load({
       }
       .sre-meter > span { display: block; height: 100%; border-radius: inherit; }
 
-      /* 1-Line Horizontal Watchboard Pill Bar (replaces tall 2-row widget grid!) */
+      /* 1-Line Horizontal Watchboard Pill Bar */
       .sre-watch-strip {
         flex-shrink: 0;
         position: relative;
@@ -404,17 +408,17 @@ window.__ModuleLoader__.load({
         gap: 6px;
       }
 
-      /* Main Split Workspace: Left DSH Chat Dialog + Right 2-Item Feishu Stream */
+      /* Main Split Workspace: Left Interactive Dialog Workbench + Right Ops Ticket Center */
       .sre-workspace-split {
         flex: 1;
         min-height: 0;
         display: grid;
-        grid-template-columns: minmax(0, 1.44fr) minmax(0, 1fr);
+        grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr);
         gap: 12px;
         overflow: hidden;
       }
 
-      /* LEFT PANE: DSH-Style Native Chat Dialog */
+      /* LEFT PANE: Interactive Dialog & Solution Execution Workbench */
       .sre-dialog-pane {
         height: 100%;
         min-height: 0;
@@ -449,7 +453,7 @@ window.__ModuleLoader__.load({
         display: inline-flex;
         align-items: center;
         gap: 5px;
-        max-width: 190px;
+        max-width: 195px;
         padding: 3px 9px;
         border-radius: 999px;
         border: 0.5px solid var(--dsw-alias-border-l1);
@@ -474,7 +478,7 @@ window.__ModuleLoader__.load({
         white-space: nowrap;
       }
 
-      /* Scrollable DSH Conversation Canvas (matching 图2) */
+      /* Scrollable DSH Conversation Canvas */
       .sre-dialog-messages {
         flex: 1;
         min-height: 0;
@@ -482,7 +486,7 @@ window.__ModuleLoader__.load({
         padding: 16px 20px;
         display: flex;
         flex-direction: column;
-        gap: 18px;
+        gap: 16px;
       }
       .sre-user-turn {
         align-self: flex-end;
@@ -511,7 +515,7 @@ window.__ModuleLoader__.load({
         min-width: 0;
       }
 
-      /* 1-Line Collapsible Thought & Tool Rows (matching 图2) */
+      /* 1-Line Collapsible Thought & Tool Rows */
       .sre-fold-row {
         display: flex;
         align-items: center;
@@ -547,7 +551,7 @@ window.__ModuleLoader__.load({
         word-break: break-word;
       }
 
-      /* Native Rich Markdown Typography inside Dialog & Cards */
+      /* Native Rich Markdown Typography */
       .sre-md {
         display: flex;
         flex-direction: column;
@@ -563,17 +567,8 @@ window.__ModuleLoader__.load({
         gap: 5px;
       }
       .sre-md p { margin: 0; }
-      .sre-md-h {
-        font-weight: 650;
-        line-height: 1.35;
-        margin-top: 2px;
-      }
-      .sre-md-list {
-        margin: 0;
-        padding-inline-start: 20px;
-        display: grid;
-        gap: 4px;
-      }
+      .sre-md-h { font-weight: 650; line-height: 1.35; margin-top: 2px; }
+      .sre-md-list { margin: 0; padding-inline-start: 20px; display: grid; gap: 4px; }
       .sre-md-quote {
         margin: 0;
         padding: 6px 11px;
@@ -594,7 +589,7 @@ window.__ModuleLoader__.load({
       }
       .sre-md-pre {
         margin: 0;
-        padding: 9px 11px;
+        padding: 8px 10px;
         border-radius: 8px;
         background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1));
         border: 0.5px solid var(--dsw-alias-border-l1);
@@ -628,7 +623,23 @@ window.__ModuleLoader__.load({
       }
       .sre-md-table tr:last-child td { border-bottom: 0; }
 
-      /* Inline Approval Card inside Dialog */
+      /* Ticket Review Gate Box & Solution Confirmation Card inside Dialog */
+      .sre-review-box {
+        padding: 13px 15px;
+        border-radius: 11px;
+        border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 42%, var(--dsw-alias-border-l1));
+        background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 6%, var(--dsw-alias-bg-base));
+        display: grid;
+        gap: 10px;
+      }
+      .sre-solution-box {
+        padding: 13px 15px;
+        border-radius: 11px;
+        border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-success-primary) 42%, var(--dsw-alias-border-l1));
+        background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 5%, var(--dsw-alias-bg-base));
+        display: grid;
+        gap: 10px;
+      }
       .sre-approval-inline {
         padding: 10px 12px;
         border-radius: 10px;
@@ -638,7 +649,7 @@ window.__ModuleLoader__.load({
         gap: 7px;
       }
 
-      /* Pinned Bottom DSH-Style Rounded Composer (matching 图2) */
+      /* Pinned Bottom DSH-Style Rounded Composer */
       .sre-composer-wrap {
         flex-shrink: 0;
         padding: 6px 14px 12px;
@@ -659,8 +670,8 @@ window.__ModuleLoader__.load({
       }
       .sre-composer-input {
         width: 100%;
-        min-height: 38px;
-        max-height: 96px;
+        min-height: 36px;
+        max-height: 92px;
         padding: 0;
         border: 0;
         outline: none !important;
@@ -691,15 +702,11 @@ window.__ModuleLoader__.load({
         font-weight: 700;
         cursor: pointer;
         flex-shrink: 0;
-        transition: opacity 120ms ease;
       }
-      .sre-send-circle:disabled {
-        opacity: 0.32;
-        cursor: default;
-      }
+      .sre-send-circle:disabled { opacity: 0.32; cursor: default; }
 
-      /* RIGHT PANE: Clean 2-Item-Per-Demand Feishu Stream */
-      .sre-stream-pane {
+      /* RIGHT PANE: Ops Ticket Center (运维工单面板) */
+      .sre-tickets-pane {
         height: 100%;
         min-height: 0;
         display: flex;
@@ -709,95 +716,73 @@ window.__ModuleLoader__.load({
         background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1));
         overflow: hidden;
       }
-      .sre-stream-list {
+      .sre-ticket-filter-bar {
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 6px 11px;
+        border-bottom: 0.5px solid var(--dsw-alias-border-l1);
+        background: var(--dsw-alias-bg-base);
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .sre-ticket-filter-bar::-webkit-scrollbar { display: none; }
+      .sre-filter-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 3px 9px;
+        border-radius: 999px;
+        border: 0.5px solid transparent;
+        background: transparent;
+        color: var(--dsw-alias-label-secondary);
+        font: inherit;
+        font-size: 11.5px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .sre-filter-chip[data-active="true"] {
+        border-color: var(--dsw-alias-border-l1);
+        background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1));
+        color: var(--dsw-alias-label-primary);
+        font-weight: 600;
+      }
+      .sre-ticket-list {
         flex: 1;
         min-height: 0;
         overflow-y: auto;
-        padding: 12px 13px;
+        padding: 10px 12px;
         display: flex;
         flex-direction: column;
-        gap: 14px;
+        gap: 9px;
       }
-      .sre-demand-pair {
-        display: flex;
-        flex-direction: column;
-        gap: 7px;
-        padding-bottom: 13px;
-        border-bottom: 0.5px dashed var(--dsw-alias-border-l1);
-      }
-      .sre-demand-pair:last-child {
-        border-bottom: 0;
-        padding-bottom: 0;
-      }
-      .sre-feishu-user-item {
-        padding: 8px 11px;
-        border-radius: 9px;
-        border: 0.5px solid var(--dsw-alias-border-l1);
-        background: var(--dsw-alias-bg-base);
-        display: grid;
-        gap: 4px;
-        cursor: pointer;
-      }
-      .sre-feishu-card-item {
-        margin-inline-start: 14px;
+      .sre-ticket-card {
         border-radius: 10px;
         border: 0.5px solid var(--dsw-alias-border-l1);
+        border-inline-start: 3px solid var(--sre-tk-accent, var(--dsw-alias-border-l2));
         background: var(--dsw-alias-bg-base);
-        overflow: hidden;
-        cursor: pointer;
-        transition: border-color 120ms ease;
-      }
-      .sre-feishu-card-item:hover, .sre-feishu-user-item:hover {
-        border-color: color-mix(in srgb, var(--dsw-alias-link) 45%, var(--dsw-alias-border-l1));
-      }
-      .sre-feishu-card-item[data-selected="true"] {
-        border-color: var(--dsw-alias-link);
-      }
-      .sre-feishu-card-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        padding: 6px 11px;
-        font-size: 11.5px;
-        font-weight: 600;
-        border-bottom: 0.5px solid var(--dsw-alias-border-l1);
-      }
-      .sre-feishu-card-head[data-tone="ok"] {
-        color: var(--dsw-alias-state-success-primary);
-        background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 10%, var(--dsw-alias-bg-base));
-      }
-      .sre-feishu-card-head[data-tone="warn"] {
-        color: var(--dsw-alias-state-warn-primary);
-        background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, var(--dsw-alias-bg-base));
-      }
-      .sre-feishu-card-head[data-tone="err"] {
-        color: var(--dsw-alias-state-error-primary);
-        background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 12%, var(--dsw-alias-bg-base));
-      }
-      .sre-feishu-card-head[data-tone="info"] {
-        color: var(--dsw-alias-link);
-        background: color-mix(in srgb, var(--dsw-alias-link) 10%, var(--dsw-alias-bg-base));
-      }
-      .sre-feishu-card-body {
-        padding: 8px 11px;
+        padding: 10px 12px;
         display: grid;
-        gap: 6px;
+        gap: 7px;
+        cursor: pointer;
+        transition: border-color 120ms ease, background-color 120ms ease;
       }
-      .sre-avatar {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 18px;
-        height: 18px;
-        border-radius: 50%;
-        font-size: 10px;
-        font-weight: 600;
-        background: var(--dsw-alias-bg-layer-1);
-        color: var(--dsw-alias-label-primary);
+      .sre-ticket-card:hover {
+        border-color: color-mix(in srgb, var(--dsw-alias-link) 40%, var(--dsw-alias-border-l1));
       }
+      .sre-ticket-card[data-selected="true"] {
+        border-color: var(--dsw-alias-link);
+        background: color-mix(in srgb, var(--dsw-alias-link) 4%, var(--dsw-alias-bg-base));
+      }
+      .sre-ticket-card[data-stage="pending_review"] { --sre-tk-accent: var(--dsw-alias-state-warn-primary); }
+      .sre-ticket-card[data-stage="planning"], .sre-ticket-card[data-stage="plan_ready"], .sre-ticket-card[data-stage="executing"] {
+        --sre-tk-accent: var(--dsw-alias-link);
+      }
+      .sre-ticket-card[data-stage="archived"] { --sre-tk-accent: var(--dsw-alias-state-success-primary); opacity: 0.9; }
+      .sre-ticket-card[data-stage="dismissed"] { --sre-tk-accent: var(--dsw-alias-border-l2); opacity: 0.72; }
 
-      /* Scrollable Secondary Views (护栏审计 & 配置记忆) inside the 100vh Frame */
+      /* Scrollable Secondary Views */
       .sre-scroll-page {
         flex: 1;
         min-height: 0;
@@ -837,27 +822,43 @@ window.__ModuleLoader__.load({
       .sre-field { display: grid; gap: 4px; }
       .sre-field label { font-size: 11.5px; color: var(--dsw-alias-label-secondary); font-weight: 500; }
 
-      /* Modal Overlay for Postmortem Preview */
+      /* Modals (Feishu QR Binding + Chat Checkbox Scope & Postmortem) */
       .sre-modal-backdrop {
         position: fixed;
         inset: 0;
         z-index: 60;
-        background: rgba(0, 0, 0, 0.48);
+        background: rgba(0, 0, 0, 0.52);
         display: flex;
         align-items: center;
         justify-content: center;
-        padding: 24px;
+        padding: 20px;
       }
       .sre-modal-card {
-        width: min(760px, 94vw);
-        max-height: 82vh;
-        border-radius: 12px;
+        width: min(720px, 95vw);
+        max-height: 86vh;
+        border-radius: 13px;
         border: 0.5px solid var(--dsw-alias-border-l2, var(--dsw-alias-border-l1));
         background: var(--dsw-alias-bg-base);
         display: flex;
         flex-direction: column;
         overflow: hidden;
-        box-shadow: 0 16px 42px rgba(0, 0, 0, 0.36);
+        box-shadow: 0 18px 46px rgba(0, 0, 0, 0.38);
+      }
+      .sre-scope-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 8px 11px;
+        border-radius: 8px;
+        border: 0.5px solid var(--dsw-alias-border-l1);
+        background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1));
+        cursor: pointer;
+        user-select: none;
+      }
+      .sre-scope-row[data-checked="true"] {
+        border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 45%, var(--dsw-alias-border-l1));
+        background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 7%, var(--dsw-alias-bg-base));
       }
 
       @media (max-width: 1020px) {
@@ -935,15 +936,36 @@ window.__ModuleLoader__.load({
 
     function humanizeRisk(tier) {
       if (tier === 'L3_CRITICAL') return '高风险（双人确认）'
-      if (tier === 'L2_HIGH_RISK') return '需人工确认'
+      if (tier === 'L2_HIGH_RISK') return '受控变更'
       if (tier === 'L1_CONTROLLED') return '低风险受控'
       return '只读检查'
     }
 
-    /**
-     * Separate any `<think>...</think>` or leaked English tool-planning monologue
-     * (including historical tickets already stored in SQLite!) out of visible prose.
-     */
+    function getTicketStatusMeta(status) {
+      switch (status) {
+        case 'pending_review':
+        case 'observed_would_accept':
+          return { label: '待核实接单', dot: '🟠', tone: 'warn', stage: 'pending_review', isPendingReview: true, isArchived: false }
+        case 'planning':
+        case 'running':
+        case 'queued':
+          return { label: '已接单 · 生成方案中', dot: '🔵', tone: 'info', stage: 'planning', isPendingReview: false, isArchived: false }
+        case 'plan_ready':
+          return { label: '待确认执行', dot: '🟣', tone: 'info', stage: 'plan_ready', isPendingReview: false, isArchived: false }
+        case 'awaiting_approval':
+          return { label: '待人工审批', dot: '🟠', tone: 'warn', stage: 'plan_ready', isPendingReview: false, isArchived: false }
+        case 'executing':
+          return { label: '执行与回执中', dot: '⚡', tone: 'info', stage: 'executing', isPendingReview: false, isArchived: false }
+        case 'archived':
+        case 'resolved':
+          return { label: '已完结归档', dot: '🟢', tone: 'ok', stage: 'archived', isPendingReview: false, isArchived: true }
+        case 'dismissed':
+          return { label: '已忽略归档', dot: '⚪', tone: undefined, stage: 'dismissed', isPendingReview: false, isArchived: true }
+        default:
+          return { label: status || '未知状态', dot: '⚪', tone: undefined, stage: 'planning', isPendingReview: false, isArchived: false }
+      }
+    }
+
     function splitProseAndLeakedReasoning(rawText, explicitReasoning = '') {
       let text = String(rawText ?? '')
       const reasonParts = []
@@ -956,7 +978,6 @@ window.__ModuleLoader__.load({
         return ''
       }).trim()
 
-      // Clean leading English scratchpad before `Summary of findings:` / Chinese summary
       const summaryLeadMatch = text.match(/^([\s\S]{15,600}?\bHmm,\b[\s\S]*?)\n+(Summary of findings:|排查结论[:：]|结论[:：])/i)
       if (summaryLeadMatch) {
         reasonParts.push(summaryLeadMatch[1].trim())
@@ -964,7 +985,6 @@ window.__ModuleLoader__.load({
         text = text.replace(/^Summary of findings:\s*/i, '**排查结论**\n')
       }
 
-      // Clean trailing English tool-planning monologue (`I should:\n - distill_ops_knowledge...`)
       const tailLeakIdx = text.search(/\n+(?:I should:\s*\n|Let's think:\s*\n|Better:\s*a probe\b)/i)
       if (tailLeakIdx > 15) {
         reasonParts.push(text.slice(tailLeakIdx).trim())
@@ -977,9 +997,6 @@ window.__ModuleLoader__.load({
       }
     }
 
-    /**
-     * Safe inline Markdown parser -> React elements (`**bold**`, `` `code` ``, `[text](https://...)`).
-     */
     function renderInlineMarkdown(line, keyPrefix = 'in') {
       const str = String(line ?? '')
       if (!str) return null
@@ -1008,10 +1025,6 @@ window.__ModuleLoader__.load({
       })
     }
 
-    /**
-     * Pure-React Native Markdown Renderer (supports fenced code blocks, GFM pipe tables,
-     * headings, ordered/unordered lists, blockquotes, bold, and inline code pills).
-     */
     function RichMarkdown({ text, compact = false, maxBlocks = 0 }) {
       const raw = String(text ?? '').trim()
       if (!raw) return null
@@ -1023,13 +1036,8 @@ window.__ModuleLoader__.load({
       while (i < lines.length) {
         const line = lines[i]
         const trimmed = line.trim()
+        if (!trimmed) { i++; continue }
 
-        if (!trimmed) {
-          i++
-          continue
-        }
-
-        // 1. Fenced code block ```lang ... ```
         if (trimmed.startsWith('```')) {
           const codeLines = []
           i++
@@ -1044,7 +1052,6 @@ window.__ModuleLoader__.load({
           continue
         }
 
-        // 2. GFM Pipe Table `| a | b |\n|---|---|\n| 1 | 2 |`
         const nextTrimmed = (lines[i + 1] || '').trim()
         if (trimmed.startsWith('|') && trimmed.endsWith('|') && /^\|[\s:|-]+\|$/.test(nextTrimmed)) {
           const headers = trimmed.split('|').slice(1, -1).map(c => c.trim())
@@ -1067,7 +1074,6 @@ window.__ModuleLoader__.load({
           continue
         }
 
-        // 3. Heading `#`, `##`, `###`, `####`
         const hMatch = trimmed.match(/^(#{1,4})\s+(.+)$/)
         if (hMatch) {
           const lvl = hMatch[1].length
@@ -1078,7 +1084,6 @@ window.__ModuleLoader__.load({
           continue
         }
 
-        // 4. Blockquote `> ...`
         if (trimmed.startsWith('>')) {
           const qLines = []
           while (i < lines.length && lines[i].trim().startsWith('>')) {
@@ -1090,7 +1095,6 @@ window.__ModuleLoader__.load({
           continue
         }
 
-        // 5. Unordered list `- `, `* `, `• `
         if (/^[-*•]\s+/.test(trimmed)) {
           const items = []
           while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) {
@@ -1102,7 +1106,6 @@ window.__ModuleLoader__.load({
           continue
         }
 
-        // 6. Ordered list `1. `
         if (/^\d+\.\s+/.test(trimmed)) {
           const items = []
           while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
@@ -1114,7 +1117,6 @@ window.__ModuleLoader__.load({
           continue
         }
 
-        // 7. Regular paragraph (collect consecutive plain lines)
         const pLines = []
         while (
           i < lines.length
@@ -1139,9 +1141,6 @@ window.__ModuleLoader__.load({
       return h('div', { className: `sre-md ${compact ? 'sre-md-compact' : ''}` }, visible)
     }
 
-    /**
-     * Hydrate clean DSH-style conversation turns for any ticket (new multi-turn or legacy single-turn).
-     */
     function buildDialogTurnsForTicket(ticket) {
       if (!ticket) return []
       if (Array.isArray(ticket.chatTurns) && ticket.chatTurns.length > 0) {
@@ -1157,17 +1156,9 @@ window.__ModuleLoader__.load({
       }
 
       const userText = ticket.observedPayload?.observed_text || ticket.title || ''
-      const turns = [
-        {
-          id: `u-${ticket.id}`,
-          role: 'user',
-          text: userText,
-          createdAt: ticket.createdAt,
-        },
-      ]
-
+      const turns = [{ id: `u-${ticket.id}`, role: 'user', text: userText, createdAt: ticket.createdAt }]
       const rawAssistant = ticket.diagnosis?.rootCause || ticket.diagnosis?.summary || ticket.diagnosis?.note || ''
-      if (rawAssistant || (ticket.diagnosis?.executedSteps || []).length > 0 || ticket.diagnosis?.approvalId) {
+      if (rawAssistant && ticket.status !== 'pending_review') {
         const cleaned = splitProseAndLeakedReasoning(rawAssistant, ticket.diagnosis?.reasoningText || '')
         turns.push({
           id: `a-${ticket.id}`,
@@ -1183,123 +1174,6 @@ window.__ModuleLoader__.load({
       return turns
     }
 
-    /**
-     * Clean legacy stream card text so even pre-upgrade DB records render crisp conclusions
-     * without raw `** 📌 现场态势摘要**`, `[飞书主动运维排障报告...]`, or leaked CoT.
-     */
-    function cleanStreamConclusionText(rawCardText, linkedTicket) {
-      if (linkedTicket) {
-        if (linkedTicket.status === 'queued' || linkedTicket.status === 'running') {
-          return `正在排查：${linkedTicket.title}`
-        }
-        if (linkedTicket.status === 'awaiting_approval') {
-          const reason = linkedTicket.diagnosis?.proposedAction?.reason || linkedTicket.diagnosis?.summary || '需要人工确认一项受控操作后继续'
-          const cleaned = splitProseAndLeakedReasoning(reason).visibleText
-          return cleaned.slice(0, 220)
-        }
-        const diagProse = linkedTicket.diagnosis?.rootCause || linkedTicket.diagnosis?.summary || ''
-        if (diagProse) {
-          return splitProseAndLeakedReasoning(diagProse).visibleText.slice(0, 320)
-        }
-      }
-
-      let txt = String(rawCardText ?? '')
-      txt = txt.replace(/^\[[^\]]+\]\s*/gm, '')
-      txt = txt.replace(/```[\s\S]*?```/g, '')
-      txt = txt.replace(/\*\*\s*[📌🎯🔎🛡️✅❌]+\s*[^*\n]+\*\*/g, '')
-      txt = splitProseAndLeakedReasoning(txt).visibleText
-      return txt.trim().slice(0, 280) || '处理完成'
-    }
-
-    /**
-     * Build the strict 2-Item-Per-Demand Feishu Stream:
-     * Each Feishu demand produces strictly:
-     *   [1] 用户提需求 (`inbound`)
-     *   [2] 唯一回复卡片 (`outbound`, evolving in-place from 排查中 -> 待确认 -> 最终结论)
-     */
-    function buildFeishuDemandPairs(feishuMessages = [], ticketsById = {}) {
-      const latestOutboundByTicket = {}
-      for (const msg of feishuMessages) {
-        if (msg.direction === 'outbound' && msg.ticketId) {
-          latestOutboundByTicket[msg.ticketId] = msg
-        }
-      }
-
-      const pairs = []
-      const seenTickets = new Set()
-
-      for (const msg of feishuMessages) {
-        if (msg.direction !== 'inbound') continue
-        if (msg.agentAction === 'silent' || msg.agentAction === 'command') continue
-
-        const tk = msg.ticketId ? ticketsById[msg.ticketId] : null
-        if (msg.ticketId) seenTickets.add(msg.ticketId)
-        const outMsg = msg.ticketId ? latestOutboundByTicket[msg.ticketId] : null
-
-        let cardStage = { label: '🔍 排查中', tone: 'info' }
-        if (tk) {
-          if (tk.status === 'awaiting_approval') {
-            cardStage = { label: '🛡️ 待人工确认', tone: 'warn' }
-          } else if (tk.status === 'resolved') {
-            const sev = tk.diagnosis?.severity || 'normal'
-            cardStage = sev === 'critical'
-              ? { label: '🔴 故障结论', tone: 'err' }
-              : (sev === 'warning' ? { label: '🟠 异常结论', tone: 'warn' } : { label: '✅ 最终结论', tone: 'ok' })
-          } else if (tk.status === 'failed') {
-            cardStage = { label: '❌ 排查异常', tone: 'err' }
-          }
-        } else if (outMsg?.agentAction === 'awaiting_approval' || msg.agentAction === 'awaiting_approval') {
-          cardStage = { label: '🛡️ 待人工确认', tone: 'warn' }
-        } else if (outMsg) {
-          cardStage = { label: '✅ 最终结论', tone: 'ok' }
-        }
-
-        const conclusionText = cleanStreamConclusionText(outMsg?.contentText || '', tk)
-
-        pairs.push({
-          id: msg.id,
-          ticketId: msg.ticketId || '',
-          dshSessionId: tk?.dshSessionId || msg.dshSessionId || '',
-          userMessage: msg,
-          replyCard: (tk || outMsg) ? {
-            stage: cardStage,
-            summaryText: conclusionText,
-            updatedAt: tk?.updatedAt || outMsg?.createdAt || msg.createdAt,
-          } : null,
-        })
-      }
-
-      // Also include any Feishu-sourced tickets whose inbound message aged out of the 60-msg window
-      for (const tk of Object.values(ticketsById)) {
-        if (tk.source !== 'feishu' || tk.status === 'silent_ignored' || seenTickets.has(tk.id)) continue
-        const sev = tk.diagnosis?.severity || 'normal'
-        const stage = tk.status === 'awaiting_approval'
-          ? { label: '🛡️ 待人工确认', tone: 'warn' }
-          : (tk.status === 'resolved'
-              ? (sev === 'critical' ? { label: '🔴 故障结论', tone: 'err' } : (sev === 'warning' ? { label: '🟠 异常结论', tone: 'warn' } : { label: '✅ 最终结论', tone: 'ok' }))
-              : { label: '🔍 排查中', tone: 'info' })
-        pairs.push({
-          id: `pair-${tk.id}`,
-          ticketId: tk.id,
-          dshSessionId: tk.dshSessionId || '',
-          userMessage: {
-            id: `in-${tk.id}`,
-            senderName: tk.senderId || '飞书用户',
-            contentText: tk.observedPayload?.observed_text || tk.title,
-            imageKeys: tk.observedPayload?.imageKeys || [],
-            createdAt: tk.createdAt,
-          },
-          replyCard: {
-            stage,
-            summaryText: cleanStreamConclusionText('', tk),
-            updatedAt: tk.updatedAt,
-          },
-        })
-      }
-
-      return pairs
-    }
-
     function createClientComponent(ctx) {
       const t = ctx.locale.bind(LOCALE_NS)
 
@@ -1312,7 +1186,10 @@ window.__ModuleLoader__.load({
         const [optimisticUserMsg, setOptimisticUserMsg] = useState('')
         const [notice, setNotice] = useState('')
         const [selectedSandboxId, setSelectedSandboxId] = useState('')
-        const [selectedTicketId, setSelectedTicketId] = useState(null) // null = auto-pick latest, '' = New Chat
+        const [selectedTicketId, setSelectedTicketId] = useState(null) // null = auto-pick active, '' = New Chat
+        const [ticketFilter, setTicketFilter] = useState('active') // 'pending' | 'in_progress' | 'active' | 'archived'
+        const [acceptNoteDrafts, setAcceptNoteDrafts] = useState({})
+        const [replyDraftEdits, setReplyDraftEdits] = useState({})
         const [chatInput, setChatInput] = useState('')
         const [expandedThoughts, setExpandedThoughts] = useState({})
         const [expandedTools, setExpandedTools] = useState({})
@@ -1323,12 +1200,15 @@ window.__ModuleLoader__.load({
         const [draftSettings, setDraftSettings] = useState(null)
         const [showMemoryDrawer, setShowMemoryDrawer] = useState(false)
         const [learnKind, setLearnKind] = useState('env_fact')
-        const [learnForm, setLearnForm] = useState({
-          ruleText: '',
-          symptom: '',
-          rootCause: '',
-          humanCorrection: '',
-        })
+        const [learnForm, setLearnForm] = useState({ ruleText: '', symptom: '', humanCorrection: '' })
+
+        // Feishu QR Binding & Monitored Chat Checkbox Modal State
+        const [showFeishuModal, setShowFeishuModal] = useState(false)
+        const [qrState, setQrState] = useState(null)
+        const [scopeTypeFilter, setScopeTypeFilter] = useState('all') // 'all' | 'p2p' | 'group'
+        const [scopeSearch, setScopeSearch] = useState('')
+        const [manualTargetForm, setManualTargetForm] = useState({ chatType: 'p2p', id: '', name: '' })
+
         const dialogScrollRef = useRef(null)
 
         const callRpc = useCallback(async (method, payload = {}) => {
@@ -1344,6 +1224,7 @@ window.__ModuleLoader__.load({
           try {
             const view = await callRpc('overview', { refreshProbes })
             setData(view)
+            if (view.feishuBinding) setQrState(view.feishuBinding)
             setDraftSettings(prev => prev ?? view.settings)
             if (!selectedSandboxId && view.sandboxStates?.[0]?.id) {
               setSelectedSandboxId(view.sandboxStates[0].id)
@@ -1359,13 +1240,34 @@ window.__ModuleLoader__.load({
           void loadOverview(true)
           const timer = setInterval(() => {
             void loadOverview(true)
-          }, 12000)
+          }, 10000)
           return () => clearInterval(timer)
         }, [loadOverview])
 
+        // Live QR Scan Polling while Feishu Onboarding Modal has an active QR code
+        useEffect(() => {
+          if (!showFeishuModal) return undefined
+          const st = qrState?.qrSession?.status
+          if (st !== 'starting' && st !== 'qr_ready' && st !== 'polling') return undefined
+
+          const timer = setInterval(async () => {
+            try {
+              const latest = await callRpc('feishu-qr-status', {})
+              setQrState(latest)
+              if (latest?.qrSession?.status === 'bound') {
+                setNotice('🎉 飞书机器人扫码绑定成功！长连接已启动，请勾选需侦听的私聊或群聊')
+                await loadOverview(false)
+              }
+            } catch {
+              // ignore transient poll error
+            }
+          }, 1800)
+          return () => clearInterval(timer)
+        }, [showFeishuModal, qrState?.qrSession?.status, callRpc, loadOverview])
+
         useEffect(() => {
           if (!notice) return undefined
-          const timer = setTimeout(() => setNotice(''), 4500)
+          const timer = setTimeout(() => setNotice(''), 4800)
           return () => clearTimeout(timer)
         }, [notice])
 
@@ -1394,7 +1296,7 @@ window.__ModuleLoader__.load({
             }
             if (uiWs && typeof uiWs.startSession === 'function') {
               uiWs.startSession(res.workspaceId || undefined, {
-                prompt: `协同处理运维单 ${res.ticketId || ticketId}（独立工作目录：${res.workspacePath}），请先读取 incidents/${res.ticketId || ticketId}.md 与 ops_cockpit_read。`,
+                prompt: `协同处理运维工单 ${res.ticketId || ticketId}（独立工作目录：${res.workspacePath}），请先读取 incidents/${res.ticketId || ticketId}.md 与 ops_cockpit_read。`,
                 whenDraftExists: 'replace',
               })
               ctx.layout.selectPanel(null)
@@ -1406,8 +1308,9 @@ window.__ModuleLoader__.load({
 
         const allTickets = (data?.tickets || []).filter(tk => tk.status !== 'silent_ignored')
         const ticketsById = Object.fromEntries(allTickets.map(tk => [tk.id, tk]))
+        const activeCandidates = allTickets.filter(tk => !getTicketStatusMeta(tk.status).isArchived)
         const effectiveTicketId = selectedTicketId === null
-          ? (allTickets[0]?.id || '')
+          ? (activeCandidates[0]?.id || allTickets[0]?.id || '')
           : selectedTicketId
         const activeTicket = effectiveTicketId ? (ticketsById[effectiveTicketId] || null) : null
         const activeTurns = buildDialogTurnsForTicket(activeTicket)
@@ -1417,7 +1320,7 @@ window.__ModuleLoader__.load({
           if (el) {
             el.scrollTop = el.scrollHeight
           }
-        }, [effectiveTicketId, activeTurns.length, chatSending])
+        }, [effectiveTicketId, activeTurns.length, activeTicket?.status, chatSending])
 
         const cockpit = data?.cockpit
         const sandboxes = data?.sandboxStates || []
@@ -1427,18 +1330,24 @@ window.__ModuleLoader__.load({
         const pendingApprovals = data?.pendingApprovalsCount || 0
         const approvalsById = Object.fromEntries((data?.approvals || []).map(a => [a.id, a]))
         const modelCatalog = data?.modelCatalog || { providers: [], cockpitModel: { mode: 'default' } }
+        const feishuBinding = qrState || data?.feishuBinding || { bound: false, wsState: 'idle' }
+        const feishuTargets = data?.feishuChatTargets || []
+        const monitoredTargetsCount = feishuTargets.filter(it => it.monitored).length
+        const counts = data?.ticketCounts || { pendingReview: 0, inProgress: 0, archived: 0, total: 0 }
 
         const rttMs = Number(metrics['golden.rtt_ms'] ?? metrics['golden.latency_ms'] ?? 0)
         const errorSignals = Number(metrics['golden.error_signals'] ?? 0)
         const satMax = Number(metrics['golden.saturation_pct'] ?? 0)
         let globalStatus = 'nominal'
         let globalStatusLabel = '核心平稳'
-        if (!currentNode?.online || errorSignals > 0 || satMax >= 90 || allTickets.some(tk => tk.status !== 'resolved' && tk.diagnosis?.severity === 'critical')) {
+        if (!currentNode?.online || errorSignals > 0 || satMax >= 90) {
           globalStatus = 'critical'
           globalStatusLabel = !currentNode?.online ? '节点离线' : '异常活跃'
-        } else if (pendingApprovals > 0 || satMax >= 75 || rttMs >= 300) {
+        } else if (counts.pendingReview > 0 || counts.inProgress > 0 || pendingApprovals > 0 || satMax >= 75) {
           globalStatus = 'warning'
-          globalStatusLabel = pendingApprovals > 0 ? `${pendingApprovals} 项待确认` : '负载偏高'
+          globalStatusLabel = counts.pendingReview > 0
+            ? `${counts.pendingReview} 单待核实接单`
+            : (counts.inProgress > 0 ? `${counts.inProgress} 单处理中` : '负载偏高')
         }
 
         const currentModelValue = modelCatalog.cockpitModel?.mode === 'custom' && modelCatalog.cockpitModel?.provider && modelCatalog.cockpitModel?.model
@@ -1478,6 +1387,39 @@ window.__ModuleLoader__.load({
           })
         }
 
+        const onAcceptTicket = async (tk, note = '') => {
+          setSelectedTicketId(tk.id)
+          await handleAction(`核实接单 ${tk.id} 并自动生成解决方案`, async () => {
+            const res = await callRpc('accept-ticket', {
+              ticketId: tk.id,
+              operatorNote: note,
+            })
+            return res.message
+          })
+        }
+
+        const onConfirmExecuteTicket = async (tk) => {
+          const draftKey = `${tk.id}:${tk.solutionPlan?.generatedAt || ''}`
+          const customReply = replyDraftEdits[draftKey] !== undefined
+            ? replyDraftEdits[draftKey]
+            : (tk.solutionPlan?.replyDraft || '')
+          await handleAction(`确认执行方案并回复需求方 (${tk.id})`, async () => {
+            const res = await callRpc('confirm-execute-ticket', {
+              ticketId: tk.id,
+              customReplyText: customReply,
+            })
+            return res.message
+          })
+        }
+
+        const onDismissTicket = async (tk) => {
+          await handleAction(`忽略并归档工单 ${tk.id}`, async () => {
+            const res = await callRpc('dismiss-ticket', { ticketId: tk.id })
+            if (selectedTicketId === tk.id) setSelectedTicketId(null)
+            return res.message
+          })
+        }
+
         const sendDialogMessage = async (presetText = '') => {
           const text = String(presetText || chatInput).trim()
           if (!text || chatSending || busy) return
@@ -1502,7 +1444,291 @@ window.__ModuleLoader__.load({
           }
         }
 
-        // ── VIEW 1: Single-Screen SRE Cockpit + Left DSH Chat Dialog + Right 2-Item Feishu Stream ──
+        // ── MODAL: Feishu QR-Code Binding + Checkbox Monitored Scope Picker ──
+        const renderFeishuScopeModal = () => {
+          if (!showFeishuModal) return null
+          const qr = feishuBinding?.qrSession
+          const qrActive = qr && (qr.status === 'starting' || qr.status === 'qr_ready' || qr.status === 'polling')
+          const p2pTargets = feishuTargets.filter(it => it.chatType === 'p2p')
+          const groupTargets = feishuTargets.filter(it => it.chatType !== 'p2p')
+
+          const filteredTargets = feishuTargets.filter((it) => {
+            if (scopeTypeFilter === 'p2p' && it.chatType !== 'p2p') return false
+            if (scopeTypeFilter === 'group' && it.chatType === 'p2p') return false
+            if (scopeSearch.trim()) {
+              const q = scopeSearch.trim().toLowerCase()
+              return String(it.name || '').toLowerCase().includes(q)
+                || String(it.chatId || '').toLowerCase().includes(q)
+                || String(it.userOpenId || '').toLowerCase().includes(q)
+            }
+            return true
+          })
+
+          return h('div', { className: 'sre-modal-backdrop', onClick: () => setShowFeishuModal(false) },
+            h('div', { className: 'sre-modal-card', onClick: e => e.stopPropagation() },
+              // Modal Header
+              h('div', { className: 'sre-dialog-header', style: { padding: '10px 16px' } },
+                h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } },
+                  h('strong', { style: { fontSize: '13.5px' } }, '📱 飞书扫码绑定与工单侦听范围管理'),
+                  feishuBinding.bound
+                    ? h('span', { className: 'sre-badge', 'data-tone': 'ok' },
+                        `已绑定 · ${feishuBinding.wsState === 'connected' ? '长连接实时在线' : (feishuBinding.wsEnabled ? '长连接就绪' : 'Webhook 模式')}`)
+                    : h('span', { className: 'sre-badge', 'data-tone': 'warn' }, '未绑定飞书机器人'),
+                ),
+                h('button', { type: 'button', className: 'sre-btn', onClick: () => setShowFeishuModal(false) }, '完成关闭'),
+              ),
+
+              // Modal Body
+              h('div', { style: { padding: '14px 18px 18px', overflowY: 'auto', display: 'grid', gap: '14px' } },
+                // Step 1: Feishu QR Binding Card
+                h('div', { className: 'sre-panel', style: { padding: '12px 14px' } },
+                  h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' } },
+                    h('div', null,
+                      h('div', { style: { fontSize: '13px', fontWeight: 600 } },
+                        feishuBinding.bound
+                          ? `1. 已连接飞书机器人：${feishuBinding.botName || feishuBinding.appId}`
+                          : '1. 手机飞书扫码一键创建 / 绑定运维机器人（免公网 IP 长连接）'),
+                      h('div', { className: 'sre-muted', style: { marginTop: '2px' } },
+                        feishuBinding.bound
+                          ? `App ID: ${feishuBinding.appId} · 支持免公网 WebSocket 双向长连接自动接收消息与推送结单卡片`
+                          : '无需手工去开放平台复制凭证或配置公网回调，手机飞书扫码确认后即自动开通机器人与长连接'),
+                    ),
+                    h('div', { style: { display: 'flex', gap: '6px' } },
+                      qrActive
+                        ? h('button', {
+                            type: 'button',
+                            className: 'sre-btn sre-btn-danger',
+                            onClick: async () => {
+                              const st = await callRpc('feishu-qr-cancel', {})
+                              setQrState(st)
+                            },
+                          }, '取消扫码')
+                        : h('button', {
+                            type: 'button',
+                            className: 'sre-btn sre-btn-primary',
+                            disabled: busy,
+                            onClick: async () => {
+                              const st = await callRpc('feishu-qr-start', { botName: 'DSH 运维工单智能体' })
+                              setQrState(st)
+                            },
+                          }, feishuBinding.bound ? '📱 重新扫码更换机器人' : '📱 生成二维码扫码绑定'),
+                      h('button', {
+                        type: 'button',
+                        className: 'sre-btn',
+                        onClick: () => {
+                          setShowFeishuModal(false)
+                          setActiveTab('settings')
+                        },
+                      }, '手动凭证配置'),
+                    ),
+                  ),
+
+                  // QR Code Display Panel when active
+                  qrActive ? h('div', {
+                    style: {
+                      marginTop: '12px',
+                      padding: '14px',
+                      borderRadius: '10px',
+                      background: 'var(--dsw-alias-bg-base)',
+                      border: '0.5px solid var(--dsw-alias-border-l1)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '18px',
+                      flexWrap: 'wrap',
+                    },
+                  },
+                  qr.qrSvgDataUrl
+                    ? h('div', {
+                        style: {
+                          padding: '8px',
+                          borderRadius: '10px',
+                          background: '#ffffff',
+                          border: '1px solid #e5e7eb',
+                          lineHeight: 0,
+                        },
+                      }, h('img', {
+                        src: qr.qrSvgDataUrl,
+                        alt: '飞书扫码绑定二维码',
+                        width: 176,
+                        height: 176,
+                      }))
+                    : h('div', { className: 'sre-muted' }, '正在向飞书申请绑定二维码…'),
+                  h('div', { style: { maxWidth: '320px', display: 'grid', gap: '8px' } },
+                    h('div', { style: { fontSize: '13px', fontWeight: 600 } }, '请使用手机「飞书」扫一扫'),
+                    h('div', { className: 'sre-muted', style: { lineHeight: 1.55 } },
+                      '扫码后在手机端点击「确认创建/授权」，系统将自动完成凭证下发、启动长连接并拉取群聊与私聊列表。'),
+                    h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+                      h('span', { className: 'sre-badge', 'data-tone': 'info' },
+                        qr.status === 'polling' ? '⏳ 等待手机飞书确认中…' : '📱 二维码已就绪'),
+                      qr.qrUrl
+                        ? h('a', {
+                            href: qr.qrUrl,
+                            target: '_blank',
+                            rel: 'noopener noreferrer',
+                            style: { fontSize: '11.5px', color: 'var(--dsw-alias-link)' },
+                          }, '↗ 或在桌面浏览器打开飞书授权链接')
+                        : null,
+                    ),
+                  )) : null,
+
+                  qr?.status === 'error' || qr?.status === 'expired'
+                    ? h('div', { className: 'sre-muted', style: { marginTop: '8px', color: 'var(--dsw-alias-state-error-primary)' } },
+                        `扫码未完成：${qr.error || '二维码已过期，请重新点击生成二维码'}`)
+                    : null,
+                ),
+
+                // Step 2: Checkbox Scope Selector for Private DMs & Group Chats
+                h('div', { className: 'sre-panel', style: { padding: '12px 14px', display: 'grid', gap: '10px' } },
+                  h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' } },
+                    h('div', null,
+                      h('div', { style: { fontSize: '13px', fontWeight: 600 } },
+                        `2. 勾选指定侦听的私聊与群聊（已勾选 ${monitoredTargetsCount} 个）`),
+                      h('div', { className: 'sre-muted' },
+                        '仅对已勾选会话中的消息自动识别运维需求并生成「待核实接单」工单卡片；未勾选会话不会建单或打扰。'),
+                    ),
+                    h('div', { style: { display: 'flex', gap: '6px' } },
+                      h('button', {
+                        type: 'button',
+                        className: 'sre-btn sre-btn-primary',
+                        disabled: busy,
+                        onClick: () => handleAction('同步飞书机器人所在群与私聊列表', async () => {
+                          const r = await callRpc('feishu-sync-chats', {})
+                          return `已同步 ${r.syncedGroups} 个飞书群（当前共 ${r.targets.length} 个可选会话）`
+                        }),
+                      }, '🔄 同步飞书群与会话'),
+                    ),
+                  ),
+
+                  // Filter & Batch Toggle Toolbar
+                  h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+                    h('div', { className: 'sre-seg-tabs' },
+                      [
+                        { id: 'all', label: `全部 (${feishuTargets.length})` },
+                        { id: 'p2p', label: `👤 私聊 (${p2pTargets.length})` },
+                        { id: 'group', label: `👥 群聊 (${groupTargets.length})` },
+                      ].map(tab => h('button', {
+                        key: tab.id,
+                        type: 'button',
+                        className: 'sre-seg-tab',
+                        'aria-selected': String(scopeTypeFilter === tab.id),
+                        onClick: () => setScopeTypeFilter(tab.id),
+                      }, tab.label)),
+                    ),
+                    h('input', {
+                      className: 'sre-input',
+                      style: { width: '190px' },
+                      placeholder: '搜索群名 / 用户名 / ID…',
+                      value: scopeSearch,
+                      onChange: e => setScopeSearch(e.target.value),
+                    }),
+                    filteredTargets.length > 0 ? h('div', { style: { display: 'flex', gap: '5px' } },
+                      h('button', {
+                        type: 'button',
+                        className: 'sre-btn',
+                        onClick: () => handleAction('全选当前列表会话', async () => {
+                          await callRpc('feishu-toggle-monitor', {
+                            items: filteredTargets.map(it => ({ targetKey: it.targetKey, monitored: true })),
+                          })
+                          return '已批量开启侦听'
+                        }),
+                      }, '全选'),
+                      h('button', {
+                        type: 'button',
+                        className: 'sre-btn',
+                        onClick: () => handleAction('取消当前列表侦听', async () => {
+                          await callRpc('feishu-toggle-monitor', {
+                            items: filteredTargets.map(it => ({ targetKey: it.targetKey, monitored: false })),
+                          })
+                          return '已批量取消侦听'
+                        }),
+                      }, '清空'),
+                    ) : null,
+                  ),
+
+                  // Checkbox List of Chats & DMs
+                  h('div', { style: { maxHeight: '230px', overflowY: 'auto', display: 'grid', gap: '6px' } },
+                    filteredTargets.length === 0
+                      ? h('div', { className: 'sre-muted', style: { padding: '18px 10px', textAlign: 'center' } },
+                        '暂无会话记录。把机器人拉入飞书群后点击「🔄 同步飞书群与会话」，或给机器人发一条私聊消息即可自动出现在此处供勾选；也可在下方手动填入 ID。')
+                      : filteredTargets.map(target => h('label', {
+                        key: target.targetKey,
+                        className: 'sre-scope-row',
+                        'data-checked': String(Boolean(target.monitored)),
+                      },
+                      h('div', { style: { display: 'flex', alignItems: 'center', gap: '9px', minWidth: 0 } },
+                        h('input', {
+                          type: 'checkbox',
+                          checked: Boolean(target.monitored),
+                          onChange: async (e) => {
+                            const checked = e.target.checked
+                            await callRpc('feishu-toggle-monitor', { targetKey: target.targetKey, monitored: checked })
+                            await loadOverview(false)
+                          },
+                        }),
+                        h('span', { className: 'sre-badge', 'data-tone': target.chatType === 'p2p' ? 'info' : undefined },
+                          target.chatType === 'p2p' ? '👤 私聊' : '👥 群聊'),
+                        h('div', { style: { minWidth: 0 } },
+                          h('div', { style: { fontSize: '12.5px', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
+                            target.name || target.chatId || target.userOpenId),
+                          target.lastMessagePreview
+                            ? h('div', { className: 'sre-muted', style: { fontSize: '11px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
+                                `最近消息：${target.lastMessagePreview}`)
+                            : h('div', { className: 'sre-muted sre-mono', style: { fontSize: '10.5px' } },
+                                target.chatId || target.userOpenId),
+                        ),
+                      ),
+                      h('span', { className: 'sre-badge', 'data-tone': target.monitored ? 'ok' : undefined },
+                        target.monitored ? '🟢 侦听建单中' : '未侦听'))),
+                  ),
+
+                  // Quick Manual Add Row (P2P User OpenID or Group Chat ID)
+                  h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', paddingTop: '6px', borderTop: '0.5px solid var(--dsw-alias-border-l1)' } },
+                    h('select', {
+                      className: 'sre-select',
+                      style: { width: '110px' },
+                      value: manualTargetForm.chatType,
+                      onChange: e => setManualTargetForm({ ...manualTargetForm, chatType: e.target.value }),
+                    },
+                    h('option', { value: 'p2p' }, '👤 私聊用户'),
+                    h('option', { value: 'group' }, '👥 飞书群聊')),
+                    h('input', {
+                      className: 'sre-input',
+                      style: { flex: '1 1 160px' },
+                      placeholder: manualTargetForm.chatType === 'p2p' ? '输入用户 OpenID (ou_xxx)' : '输入群 Chat ID (oc_xxx)',
+                      value: manualTargetForm.id,
+                      onChange: e => setManualTargetForm({ ...manualTargetForm, id: e.target.value }),
+                    }),
+                    h('input', {
+                      className: 'sre-input',
+                      style: { width: '145px' },
+                      placeholder: '备注名称（可选）',
+                      value: manualTargetForm.name,
+                      onChange: e => setManualTargetForm({ ...manualTargetForm, name: e.target.value }),
+                    }),
+                    h('button', {
+                      type: 'button',
+                      className: 'sre-btn',
+                      disabled: busy || !manualTargetForm.id.trim(),
+                      onClick: () => handleAction('添加并勾选侦听目标', async () => {
+                        await callRpc('feishu-add-target', {
+                          chatType: manualTargetForm.chatType,
+                          id: manualTargetForm.id.trim(),
+                          name: manualTargetForm.name.trim(),
+                          monitored: true,
+                        })
+                        setManualTargetForm({ ...manualTargetForm, id: '', name: '' })
+                        return '已添加并开启侦听'
+                      }),
+                    }, '+ 添加并侦听'),
+                  ),
+                ),
+              ),
+            ),
+          )
+        }
+
+        // ── VIEW 1: Single-Screen SRE Cockpit + Left Interactive Solution Workbench + Right Ops Ticket Center ──
         const renderScreenTab = () => {
           const latencyTone = !currentNode?.online ? 'err' : (rttMs >= 600 ? 'err' : (rttMs >= 250 ? 'warn' : 'ok'))
           const trafficConns = Number(metrics['golden.traffic_conns'] ?? 0)
@@ -1527,7 +1753,21 @@ window.__ModuleLoader__.load({
           }
           const displayedWidgets = showUnreadyProbes ? [...readyWidgets, ...unreadyWidgets] : readyWidgets
 
-          const demandPairs = buildFeishuDemandPairs(data?.feishuMessages || [], ticketsById)
+          const filteredTickets = allTickets.filter((tk) => {
+            const meta = getTicketStatusMeta(tk.status)
+            if (ticketFilter === 'pending') return meta.isPendingReview
+            if (ticketFilter === 'in_progress') return !meta.isPendingReview && !meta.isArchived
+            if (ticketFilter === 'archived') return meta.isArchived
+            return !meta.isArchived // 'active'
+          })
+
+          const activeMeta = activeTicket ? getTicketStatusMeta(activeTicket.status) : null
+          const activePlan = activeTicket?.solutionPlan || null
+          const activePlanCommands = Array.isArray(activePlan?.commands) ? activePlan.commands : []
+          const draftKey = activeTicket ? `${activeTicket.id}:${activePlan?.generatedAt || ''}` : ''
+          const currentReplyDraft = activeTicket
+            ? (replyDraftEdits[draftKey] !== undefined ? replyDraftEdits[draftKey] : (activePlan?.replyDraft || activeTicket.diagnosis?.rootCause || ''))
+            : ''
           const pendingTicketApproval = activeTicket?.diagnosis?.approvalId
             ? approvalsById[activeTicket.diagnosis.approvalId]
             : null
@@ -1581,7 +1821,7 @@ window.__ModuleLoader__.load({
                       currentNode?.online ? errorSignals : '—',
                       h('span', { className: 'sre-golden-unit' }, '信号')),
                     h('div', { className: 'sre-muted', style: { fontSize: '10.5px' } },
-                      `僵尸 ${metrics['errors.zombie_procs'] ?? 0} · 失败探针 ${metrics['errors.failed_probes'] ?? 0} · 待批 ${pendingApprovals}`),
+                      `僵尸 ${metrics['errors.zombie_procs'] ?? 0} · 失败探针 ${metrics['errors.failed_probes'] ?? 0} · 待接单 ${counts.pendingReview}`),
                   ),
                   h(Sparkline, { points: history.map(p => p.errors), tone: errTone }),
                 ),
@@ -1687,11 +1927,10 @@ window.__ModuleLoader__.load({
               ) : null,
             ),
 
-            // 3. Split Main Workspace: Left DSH Chat Dialog + Right 2-Item Feishu Stream
+            // 3. Split Main Workspace: Left Interactive Solution Dialog + Right Ops Ticket Center
             h('div', { className: 'sre-workspace-split' },
-              // ── LEFT PANE: DSH-Style Native Chat Dialog Workbench (像图2的对话框) ──
-              h('section', { className: 'sre-dialog-pane', 'aria-label': '运维智能体对话工作台' },
-                // Thread Selector Bar
+              // ── LEFT PANE: Interactive Dialog & Solution Execution Workbench ──
+              h('section', { className: 'sre-dialog-pane', 'aria-label': '工单交互对话与方案执行工作台' },
                 h('div', { className: 'sre-dialog-header' },
                   h('div', { className: 'sre-thread-pills' },
                     h('button', {
@@ -1701,28 +1940,27 @@ window.__ModuleLoader__.load({
                       onClick: () => setSelectedTicketId(''),
                     }, '+ 新对话'),
                     allTickets.slice(0, 12).map((tk) => {
-                      const dot = tk.status === 'awaiting_approval'
-                        ? '🟠'
-                        : (tk.diagnosis?.severity === 'critical' && tk.status !== 'resolved' ? '🔴' : '🟢')
+                      const st = getTicketStatusMeta(tk.status)
                       return h('button', {
                         key: tk.id,
                         type: 'button',
                         className: 'sre-thread-pill',
                         'data-active': String(activeTicket?.id === tk.id),
-                        title: `${tk.title} (${tk.id})`,
+                        title: `[${st.label}] ${tk.title} (${tk.id})`,
                         onClick: () => setSelectedTicketId(tk.id),
                       },
-                      h('span', { style: { fontSize: '9px' } }, dot),
+                      h('span', { style: { fontSize: '9px' } }, st.dot),
                       h('span', { className: 'sre-thread-pill-label' }, tk.title))
                     }),
                   ),
                   activeTicket ? h('div', { style: { display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 } },
+                    h('span', { className: 'sre-badge', 'data-tone': activeMeta?.tone }, activeMeta?.label),
                     h('button', {
                       type: 'button',
                       className: 'sre-btn',
                       title: '生成脱敏事后复盘报告',
                       disabled: busy,
-                      onClick: () => handleAction(`生成复盘报告`, async () => {
+                      onClick: () => handleAction('生成复盘报告', async () => {
                         const pm = await callRpc('export-postmortem', { ticketId: activeTicket.id })
                         setPostmortemPreview(pm)
                         return `已生成 ${activeTicket.id} 复盘报告`
@@ -1737,18 +1975,18 @@ window.__ModuleLoader__.load({
                   ) : null,
                 ),
 
-                // Scrollable Chat Conversation Area
+                // Scrollable Dialog Body
                 h('div', { className: 'sre-dialog-messages', ref: dialogScrollRef },
                   !activeTicket && !chatSending
-                    ? h('div', { style: { margin: 'auto', maxWidth: '480px', textAlign: 'center', display: 'grid', gap: '12px', padding: '16px' } },
-                      h('div', { style: { fontSize: '15px', fontWeight: 600 } }, '运维智能体工作台'),
-                      h('div', { className: 'sre-muted', style: { lineHeight: 1.6 } },
-                        '像日常 DSH 对话一样直接描述运维需求或继续追问。只读检查一步直通，受控变更会在对话内请求您的批准。'),
+                    ? h('div', { style: { margin: 'auto', maxWidth: '490px', textAlign: 'center', display: 'grid', gap: '12px', padding: '16px' } },
+                      h('div', { style: { fontSize: '15px', fontWeight: 600 } }, '运维工单协同与交互工作台'),
+                      h('div', { className: 'sre-muted', style: { lineHeight: 1.65 } },
+                        '右侧侦听飞书私聊或群聊自动生成「待核实接单」工单；点击核实接单后，在此自动只读取证并生成解决方案，人工确认执行后将自动回复需求方飞书工单卡片并归档。'),
                       h('div', { style: { display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '7px' } },
                         [
-                          '检查当前节点黄金四大指标与高负载进程',
+                          '巡检当前节点黄金四大指标与高负载进程',
                           '查证 tier0.dev 当前解析与 HTTPS 访问是否可用',
-                          '排查根分区与日志目录空间占用明细',
+                          '检查根分区与 /var/log 目录空间占用明细',
                         ].map(q => h('button', {
                           key: q,
                           type: 'button',
@@ -1757,133 +1995,218 @@ window.__ModuleLoader__.load({
                         }, q)),
                       ),
                     )
-                    : activeTurns.map((turn, idx) => {
-                      if (turn.role === 'user') {
-                        const srcTag = activeTicket?.source === 'feishu' && idx === 0 ? '飞书群' : '工作台'
-                        return h('div', { key: turn.id || idx, className: 'sre-user-turn' },
-                          h('div', { className: 'sre-user-bubble' }, turn.text),
-                          h('span', { className: 'sre-muted sre-mono', style: { fontSize: '10.5px' } },
-                            `${String(turn.createdAt || '').slice(11, 16) || '刚刚'} · ${srcTag}`),
+                    : h(React.Fragment, null,
+                      // Conversation Turns
+                      activeTurns.map((turn, idx) => {
+                        if (turn.role === 'user') {
+                          const srcLabel = activeTicket?.source === 'feishu' && idx === 0
+                            ? `${activeTicket.chatName || '飞书'} · ${activeTicket.requesterName || '需求方'}`
+                            : '运维工作台'
+                          return h('div', { key: turn.id || idx, className: 'sre-user-turn' },
+                            h('div', { className: 'sre-user-bubble' }, turn.text),
+                            h('span', { className: 'sre-muted sre-mono', style: { fontSize: '10.5px' } },
+                              `${String(turn.createdAt || '').slice(11, 16) || '刚刚'} · ${srcLabel}`),
+                          )
+                        }
+
+                        const turnKey = turn.id || `turn-${idx}`
+                        const thoughtOpen = Boolean(expandedThoughts[turnKey])
+                        const toolsOpen = Boolean(expandedTools[turnKey])
+                        const steps = Array.isArray(turn.toolSteps) ? turn.toolSteps : []
+                        const okSteps = steps.filter(s => s.ok !== false)
+                        const firstToolDesc = steps[0]?.reason || steps[0]?.command || '沙箱现场取证'
+                        const isLastTurn = idx === activeTurns.length - 1
+                        const turnApproval = (turn.approvalId && approvalsById[turn.approvalId])
+                          || (isLastTurn ? pendingTicketApproval : null)
+                        const showPendingApproval = turnApproval
+                          && (turnApproval.status === 'pending' || turnApproval.status === 'awaiting_second_approver')
+
+                        return h('div', { key: turnKey, className: 'sre-assistant-turn' },
+                          turn.reasoningText ? h('div', null,
+                            h('button', {
+                              type: 'button',
+                              className: 'sre-fold-row',
+                              onClick: () => setExpandedThoughts({ ...expandedThoughts, [turnKey]: !thoughtOpen }),
+                            },
+                            h('span', null, '⚛ 思考 ·'),
+                            h('span', { className: 'sre-fold-preview' }, turn.reasoningText.replace(/\s+/g, ' ').slice(0, 88)),
+                            h('span', { style: { fontSize: '10px' } }, thoughtOpen ? '▾' : '▸')),
+                            thoughtOpen ? h('div', { className: 'sre-fold-body' }, turn.reasoningText) : null,
+                          ) : null,
+
+                          h(RichMarkdown, { text: turn.text }),
+
+                          steps.length > 0 ? h('div', null,
+                            h('button', {
+                              type: 'button',
+                              className: 'sre-fold-row',
+                              onClick: () => setExpandedTools({ ...expandedTools, [turnKey]: !toolsOpen }),
+                            },
+                            h('span', null, '✦ 只读取证与执行 ·'),
+                            h('span', { className: 'sre-fold-preview' },
+                              `共 ${okSteps.length || steps.length} 项（${firstToolDesc}）`),
+                            h('span', { style: { fontSize: '10px' } }, toolsOpen ? '▾' : '▸')),
+                            toolsOpen ? h('div', { className: 'sre-fold-body', style: { display: 'grid', gap: '5px' } },
+                              steps.map((s, si) => h('div', { key: si, className: 'sre-mono' },
+                                `${s.ok === false ? '✕' : '✓'} ${s.reason ? `${s.reason} — ` : ''}${s.command}`,
+                                s.stdout ? h('div', { className: 'sre-muted', style: { paddingInlineStart: '14px' } },
+                                  String(s.stdout).trim().slice(0, 220)) : null))) : null,
+                          ) : null,
+
+                          // Legacy Alertmanager / Patrol direct approval bar
+                          showPendingApproval ? h('div', { className: 'sre-approval-inline' },
+                            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' } },
+                              h('strong', { style: { fontSize: '12.5px' } },
+                                `🛡️ 待确认操作 · ${humanizeRisk(turnApproval.riskTier)}`),
+                              h('span', { className: 'sre-badge', 'data-tone': 'warn' }, turnApproval.id),
+                            ),
+                            turnApproval.reason ? h('div', { style: { fontSize: '12.5px' } }, `操作目的：${turnApproval.reason}`) : null,
+                            h('pre', { className: 'sre-md-pre' }, turnApproval.command),
+                            h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' } },
+                              h('input', {
+                                className: 'sre-input',
+                                style: { flex: '1 1 180px' },
+                                placeholder: '可选：补充指点或驳回原因',
+                                value: approvalNotes[turnApproval.id] || '',
+                                onChange: e => setApprovalNotes({ ...approvalNotes, [turnApproval.id]: e.target.value }),
+                              }),
+                              h('button', {
+                                type: 'button',
+                                className: 'sre-btn sre-btn-success',
+                                disabled: busy,
+                                onClick: () => handleAction('批准执行', async () => {
+                                  const r = await callRpc('decide-approval', {
+                                    approvalId: turnApproval.id,
+                                    decision: 'approve',
+                                    comment: approvalNotes[turnApproval.id] || '',
+                                  })
+                                  return r.message
+                                }),
+                              }, '✅ 批准执行'),
+                              h('button', {
+                                type: 'button',
+                                className: 'sre-btn sre-btn-danger',
+                                disabled: busy,
+                                onClick: () => handleAction('驳回操作', async () => {
+                                  const r = await callRpc('decide-approval', {
+                                    approvalId: turnApproval.id,
+                                    decision: 'reject',
+                                    comment: approvalNotes[turnApproval.id] || '',
+                                  })
+                                  return r.message
+                                }),
+                              }, '✖ 驳回'),
+                            ),
+                          ) : null,
                         )
-                      }
+                      }),
 
-                      const turnKey = turn.id || `turn-${idx}`
-                      const thoughtOpen = Boolean(expandedThoughts[turnKey])
-                      const toolsOpen = Boolean(expandedTools[turnKey])
-                      const steps = Array.isArray(turn.toolSteps) ? turn.toolSteps : []
-                      const okSteps = steps.filter(s => s.ok !== false)
-                      const firstToolDesc = steps[0]?.reason || steps[0]?.command || '沙箱现场取证'
-                      const isLastTurn = idx === activeTurns.length - 1
-                      const turnApproval = (turn.approvalId && approvalsById[turn.approvalId])
-                        || (isLastTurn ? pendingTicketApproval : null)
-                      const showPendingApproval = turnApproval
-                        && (turnApproval.status === 'pending' || turnApproval.status === 'awaiting_second_approver')
-
-                      return h('div', { key: turnKey, className: 'sre-assistant-turn' },
-                        // 1. Collapsed 1-Line Thought Process (`⚛ 思考 · ...`)
-                        turn.reasoningText ? h('div', null,
+                      // STAGE 1 GATE: Human Demand Verification & Accept Box (`pending_review`)
+                      activeTicket && activeMeta?.isPendingReview ? h('div', { className: 'sre-review-box' },
+                        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+                          h('strong', { style: { fontSize: '13px' } }, '🟠 第一步：人工核实工单需求并接单'),
+                          h('span', { className: 'sre-badge', 'data-tone': 'warn' },
+                            `${activeTicket.chatType === 'p2p' ? '👤 私聊来源' : '👥 群聊来源'} · ${activeTicket.chatName || activeTicket.chatId}`),
+                        ),
+                        h('div', { className: 'sre-muted', style: { lineHeight: 1.55 } },
+                          '核实该飞书消息确属需要处理的运维需求后点击「核实并接单」：智能体将立即在隔离沙箱执行只读取证、开启交互对话并生成待确认解决方案（接单前不会执行任何沙箱操作或骚扰提单人）。'),
+                        h('input', {
+                          className: 'sre-input',
+                          placeholder: '可选：补充接单核实备注或排查约束（例如“仅核查连通性，不要重启服务”）…',
+                          value: acceptNoteDrafts[activeTicket.id] || '',
+                          onChange: e => setAcceptNoteDrafts({ ...acceptNoteDrafts, [activeTicket.id]: e.target.value }),
+                        }),
+                        h('div', { style: { display: 'flex', justifyContent: 'flex-end', gap: '8px', flexWrap: 'wrap' } },
                           h('button', {
                             type: 'button',
-                            className: 'sre-fold-row',
-                            onClick: () => setExpandedThoughts({ ...expandedThoughts, [turnKey]: !thoughtOpen }),
-                          },
-                          h('span', null, '⚛ 思考 ·'),
-                          h('span', { className: 'sre-fold-preview' }, turn.reasoningText.replace(/\s+/g, ' ').slice(0, 88)),
-                          h('span', { style: { fontSize: '10px' } }, thoughtOpen ? '▾' : '▸')),
-                          thoughtOpen ? h('div', { className: 'sre-fold-body' }, turn.reasoningText) : null,
-                        ) : null,
-
-                        // 2. Clean Rendered Rich Markdown Body
-                        h(RichMarkdown, { text: turn.text }),
-
-                        // 3. Collapsed 1-Line Tool Trace (`✦ 工具调用 · ...`)
-                        steps.length > 0 ? h('div', null,
+                            className: 'sre-btn',
+                            disabled: busy,
+                            onClick: () => void onDismissTicket(activeTicket),
+                          }, '✖ 忽略并归档'),
                           h('button', {
                             type: 'button',
-                            className: 'sre-fold-row',
-                            onClick: () => setExpandedTools({ ...expandedTools, [turnKey]: !toolsOpen }),
-                          },
-                          h('span', null, '✦ 工具调用 ·'),
-                          h('span', { className: 'sre-fold-preview' },
-                            `已执行 ${okSteps.length || steps.length} 项检查（${firstToolDesc}）`),
-                          h('span', { style: { fontSize: '10px' } }, toolsOpen ? '▾' : '▸')),
-                          toolsOpen ? h('div', { className: 'sre-fold-body', style: { display: 'grid', gap: '5px' } },
-                            steps.map((s, si) => h('div', { key: si, className: 'sre-mono' },
-                              `${s.ok === false ? '✕' : '✓'} ${s.reason ? `${s.reason} — ` : ''}${s.command}`,
-                              s.stdout ? h('div', { className: 'sre-muted', style: { paddingInlineStart: '14px' } },
-                                String(s.stdout).trim().slice(0, 220)) : null))) : null,
-                        ) : null,
+                            className: 'sre-btn sre-btn-primary',
+                            style: { padding: '5px 14px', fontWeight: 600 },
+                            disabled: busy,
+                            onClick: () => void onAcceptTicket(activeTicket, acceptNoteDrafts[activeTicket.id] || ''),
+                          }, '✅ 核实需求并接单（自动生成解决方案）'),
+                        ),
+                      ) : null,
 
-                        // 4. Clean Inline Confirmation Card (when waiting for human approval)
-                        showPendingApproval ? h('div', { className: 'sre-approval-inline' },
-                          h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' } },
-                            h('strong', { style: { fontSize: '12.5px' } },
-                              turnApproval.requireFourEyes
-                                ? `🔒 双人四眼确认 (${(turnApproval.confirmations || []).length}/2)`
-                                : `🛡️ 待确认操作 · ${humanizeRisk(turnApproval.riskTier)}`),
-                            h('span', { className: 'sre-badge', 'data-tone': 'warn' }, turnApproval.id),
-                          ),
-                          turnApproval.reason
-                            ? h('div', { style: { fontSize: '12.5px' } }, `操作目的：${turnApproval.reason}`)
-                            : null,
-                          h('pre', { className: 'sre-md-pre' }, turnApproval.command),
-                          h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' } },
-                            h('input', {
-                              className: 'sre-input',
-                              style: { flex: '1 1 180px' },
-                              placeholder: '可选：补充指点或驳回原因（智能体将即时读取续跑）',
-                              value: approvalNotes[turnApproval.id] || '',
-                              onChange: e => setApprovalNotes({ ...approvalNotes, [turnApproval.id]: e.target.value }),
-                            }),
-                            h('button', {
-                              type: 'button',
-                              className: 'sre-btn sre-btn-success',
-                              disabled: busy,
-                              onClick: () => handleAction('批准执行并继续排查', async () => {
-                                const r = await callRpc('decide-approval', {
-                                  approvalId: turnApproval.id,
-                                  decision: 'approve',
-                                  comment: approvalNotes[turnApproval.id] || '',
-                                })
-                                return r.message
-                              }),
-                            }, '✅ 批准执行'),
-                            h('button', {
-                              type: 'button',
-                              className: 'sre-btn sre-btn-danger',
-                              disabled: busy,
-                              onClick: () => handleAction('驳回操作并指点智能体', async () => {
-                                const r = await callRpc('decide-approval', {
-                                  approvalId: turnApproval.id,
-                                  decision: 'reject',
-                                  comment: approvalNotes[turnApproval.id] || '',
-                                })
-                                return r.message
-                              }),
-                            }, '✖ 驳回'),
-                          ),
-                        ) : null,
-                      )
-                    }),
+                      // STAGE 2: Planning Indicator (`planning`)
+                      activeTicket && activeTicket.status === 'planning' ? h('div', { className: 'sre-muted', style: { padding: '8px 2px' } },
+                        '✦ 已接单！运维智能体正在连接隔离沙箱执行只读取证并生成解决方案…') : null,
 
-                  // Optimistic in-flight message while sending
-                  chatSending ? h(React.Fragment, null,
-                    optimisticUserMsg ? h('div', { className: 'sre-user-turn' },
-                      h('div', { className: 'sre-user-bubble' }, optimisticUserMsg)) : null,
-                    h('div', { className: 'sre-muted', style: { display: 'flex', alignItems: 'center', gap: '6px' } },
-                      '✦ 运维智能体正在连接沙箱思考与取证…'),
-                  ) : null,
+                      // STAGE 3 GATE: Structured Solution Plan & Human Confirm Execute Button (`plan_ready`)
+                      activeTicket && activeTicket.status === 'plan_ready' && activePlan ? h('div', { className: 'sre-solution-box' },
+                        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+                          h('strong', { style: { fontSize: '13px' } }, '📋 待确认解决方案'),
+                          h('span', { className: 'sre-badge', 'data-tone': activePlanCommands.length > 0 ? 'warn' : 'ok' },
+                            activePlanCommands.length > 0
+                              ? `含 ${activePlanCommands.length} 项待执行命令`
+                              : '纯只读核查结论（无状态变更命令）'),
+                        ),
+                        h('div', { style: { fontSize: '12.5px', fontWeight: 500 } }, `方案摘要：${activePlan.summary}`),
+
+                        activePlanCommands.length > 0
+                          ? h('div', { style: { display: 'grid', gap: '6px' } },
+                            activePlanCommands.map((cmd, ci) => h('div', { key: ci, style: { display: 'grid', gap: '3px' } },
+                              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11.5px' } },
+                                h('span', null, `步骤 ${ci + 1}：${cmd.reason || '执行工单操作'}`),
+                                h('span', { className: 'sre-badge', 'data-tone': cmd.riskTier === 'L0_READONLY' ? 'ok' : 'warn' },
+                                  humanizeRisk(cmd.riskTier)),
+                              ),
+                              h('pre', { className: 'sre-md-pre' }, cmd.command))))
+                          : null,
+
+                        h('div', { className: 'sre-field' },
+                          h('label', null,
+                            activeTicket.source === 'feishu'
+                              ? '📨 执行完成后自动回应给飞书需求方工单卡片的结单内容（可编辑微调）：'
+                              : '📝 工单归档结论摘要（可编辑微调）：'),
+                          h('textarea', {
+                            className: 'sre-textarea',
+                            style: { minHeight: '58px' },
+                            value: currentReplyDraft,
+                            onChange: e => setReplyDraftEdits({ ...replyDraftEdits, [draftKey]: e.target.value }),
+                          }),
+                        ),
+
+                        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+                          h('span', { className: 'sre-muted' }, '💡 如需修改排查思路或命令，可在下方输入框继续对话让智能体调整方案'),
+                          h('button', {
+                            type: 'button',
+                            className: 'sre-btn sre-btn-success',
+                            style: { padding: '6px 14px', fontSize: '12.5px' },
+                            disabled: busy || chatSending,
+                            onClick: () => void onConfirmExecuteTicket(activeTicket),
+                          }, activeTicket.source === 'feishu'
+                            ? (activePlanCommands.length > 0 ? '🚀 确认执行并自动回复需求方（归档工单）' : '📨 确认结论并自动回复需求方（归档工单）')
+                            : (activePlanCommands.length > 0 ? '🚀 确认执行并归档工单' : '📦 确认结论并归档工单')),
+                        ),
+                      ) : null,
+
+                      // Optimistic in-flight dialog message
+                      chatSending ? h(React.Fragment, null,
+                        optimisticUserMsg ? h('div', { className: 'sre-user-turn' },
+                          h('div', { className: 'sre-user-bubble' }, optimisticUserMsg)) : null,
+                        h('div', { className: 'sre-muted' }, '✦ 运维智能体正在思考并更新解决方案…'),
+                      ) : null,
+                    ),
                 ),
 
-                // Pinned Bottom DSH-Style Rounded Chat Input Composer (matching 图2)
+                // Pinned Bottom DSH-Style Rounded Composer
                 h('div', { className: 'sre-composer-wrap' },
                   h('div', { className: 'sre-composer-box' },
                     h('textarea', {
                       className: 'sre-composer-input',
                       rows: 2,
-                      placeholder: activeTicket
-                        ? '继续追问或下达下一步运维指令（Enter 发送，Shift+Enter 换行）…'
-                        : '向运维智能体描述排查需求或运维指令（Enter 发送，Shift+Enter 换行）…',
+                      disabled: Boolean(activeTicket && activeMeta?.isPendingReview),
+                      placeholder: activeTicket && activeMeta?.isPendingReview
+                        ? '请先点击上方「✅ 核实需求并接单」，接单后即可在此与智能体交互调整方案…'
+                        : (activeTicket
+                            ? '继续在对话中补充要求、追问细节或让智能体调整执行方案（Enter 发送，Shift+Enter 换行）…'
+                            : '直接输入运维需求新建交互工单（Enter 发送，Shift+Enter 换行）…'),
                       value: chatInput,
                       onChange: e => setChatInput(e.target.value),
                       onKeyDown: (e) => {
@@ -1899,10 +2222,10 @@ window.__ModuleLoader__.load({
                           type: 'button',
                           className: 'sre-btn',
                           style: { padding: '2px 7px', borderRadius: '999px' },
-                          title: '开启新对话',
+                          title: '新建工作台对话工单',
                           onClick: () => setSelectedTicketId(''),
                         }, '+'),
-                        h('span', { className: 'sre-badge' }, '🛡️ 写操作需确认'),
+                        h('span', { className: 'sre-badge' }, '🛡️ 接单规划 → 确认执行 → 自动回执归档'),
                         currentNode ? h('span', { className: 'sre-badge' }, `🖥 ${currentNode.name}`) : null,
                       ),
                       h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 } },
@@ -1911,7 +2234,7 @@ window.__ModuleLoader__.load({
                           type: 'button',
                           className: 'sre-send-circle',
                           title: '发送 (Enter)',
-                          disabled: chatSending || busy || !chatInput.trim(),
+                          disabled: chatSending || busy || !chatInput.trim() || Boolean(activeTicket && activeMeta?.isPendingReview),
                           onClick: () => void sendDialogMessage(),
                         }, '↑'),
                       ),
@@ -1920,73 +2243,155 @@ window.__ModuleLoader__.load({
                 ),
               ),
 
-              // ── RIGHT PANE: Clean 2-Item-Per-Demand Feishu Stream (1.用户提需求 -> 2.唯一演进卡片结论) ──
-              h('section', { className: 'sre-stream-pane', 'aria-label': '飞书群需求对话流' },
+              // ── RIGHT PANE: Feishu Ops Ticket Center (`🎫 运维工单中心`) ──
+              h('section', { className: 'sre-tickets-pane', 'aria-label': '飞书运维工单中心' },
+                // Ticket Center Header
                 h('div', { className: 'sre-dialog-header' },
                   h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px' } },
-                    h('strong', { style: { fontSize: '12.5px' } }, '💬 飞书群需求流'),
-                    h('span', { className: 'sre-badge', 'data-tone': 'info' }, `${demandPairs.length} 组`),
+                    h('strong', { style: { fontSize: '12.5px' } }, '🎫 运维工单'),
+                    h('span', { className: 'sre-badge', 'data-tone': feishuBinding.bound ? 'ok' : 'warn' },
+                      feishuBinding.bound ? `侦听 ${monitoredTargetsCount} 会话` : '待绑定飞书'),
                   ),
-                  h('span', { className: 'sre-muted', style: { fontSize: '11px' } },
-                    '用户提需求 → 卡片演进结论'),
+                  h('button', {
+                    type: 'button',
+                    className: `sre-btn ${feishuBinding.bound ? '' : 'sre-btn-primary'}`,
+                    style: { padding: '2px 8px', fontSize: '11px' },
+                    onClick: () => setShowFeishuModal(true),
+                  }, feishuBinding.bound ? '📱 侦听范围勾选' : '📱 扫码绑定飞书'),
                 ),
 
-                h('div', { className: 'sre-stream-list' },
-                  demandPairs.length === 0
-                    ? h('div', { className: 'sre-muted', style: { margin: 'auto', padding: '24px 12px', textAlign: 'center', lineHeight: 1.6 } },
-                      '等待飞书群运维需求流入… 群内每条运维需求仅呈现「用户原话 + 唯一演进回复卡片（最终结论）」两条清爽记录，闲聊与刷屏日志已自动过滤。')
-                    : [...demandPairs].reverse().map((pair) => {
-                      const uMsg = pair.userMessage
-                      const card = pair.replyCard
-                      const isSelected = Boolean(pair.ticketId && activeTicket?.id === pair.ticketId)
+                // Status Filter Tabs
+                h('div', { className: 'sre-ticket-filter-bar' },
+                  [
+                    { id: 'active', label: '待办工单', count: counts.pendingReview + counts.inProgress, tone: counts.pendingReview > 0 ? 'warn' : 'info' },
+                    { id: 'pending', label: '待核实接单', count: counts.pendingReview, tone: 'warn' },
+                    { id: 'in_progress', label: '方案/执行中', count: counts.inProgress, tone: 'info' },
+                    { id: 'archived', label: '已归档', count: counts.archived, tone: 'ok' },
+                  ].map(f => h('button', {
+                    key: f.id,
+                    type: 'button',
+                    className: 'sre-filter-chip',
+                    'data-active': String(ticketFilter === f.id),
+                    onClick: () => setTicketFilter(f.id),
+                  },
+                  h('span', null, f.label),
+                  f.count > 0 ? h('span', { className: 'sre-badge', 'data-tone': f.tone }, String(f.count)) : null)),
+                ),
 
-                      return h('div', { key: pair.id, className: 'sre-demand-pair' },
-                        // Item 1: 用户提需求
-                        h('div', {
-                          className: 'sre-feishu-user-item',
-                          onClick: () => { if (pair.ticketId) setSelectedTicketId(pair.ticketId) },
-                        },
-                        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' } },
-                          h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px' } },
-                            h('span', { className: 'sre-avatar' }, String(uMsg.senderName || 'U').slice(0, 2).toUpperCase()),
-                            h('strong', { style: { fontSize: '12px' } }, uMsg.senderName || '飞书用户'),
-                            uMsg.imageKeys?.length > 0
-                              ? h('span', { className: 'sre-badge', 'data-tone': 'info' }, `🖼️ ${uMsg.imageKeys.length} 图`)
-                              : null,
-                          ),
-                          h('span', { className: 'sre-muted sre-mono' }, String(uMsg.createdAt || '').slice(11, 19)),
-                        ),
-                        h('div', { style: { fontSize: '12.5px', lineHeight: 1.5, wordBreak: 'break-word' } }, uMsg.contentText)),
+                // Scrollable Ticket Cards
+                h('div', { className: 'sre-ticket-list' },
+                  filteredTickets.length === 0
+                    ? h('div', { className: 'sre-muted', style: { margin: 'auto', padding: '22px 14px', textAlign: 'center', lineHeight: 1.65, display: 'grid', gap: '10px' } },
+                      h('div', null,
+                        ticketFilter === 'archived'
+                          ? '暂无已归档工单。工单确认执行并自动回执飞书需求方后将自动归档至此。'
+                          : (feishuBinding.bound
+                              ? `当前无待办运维工单。正在实时侦听已勾选的 ${monitoredTargetsCount} 个飞书私聊/群聊，识别到运维需求后将自动在此生成工单卡片。`
+                              : '尚未绑定飞书或勾选侦听会话。点击下方按钮即可用手机飞书扫码一键绑定并勾选侦听的私聊或群聊。')),
+                      !feishuBinding.bound || monitoredTargetsCount === 0
+                        ? h('div', null,
+                          h('button', {
+                            type: 'button',
+                            className: 'sre-btn sre-btn-primary',
+                            onClick: () => setShowFeishuModal(true),
+                          }, feishuBinding.bound ? '☑️ 勾选侦听的私聊与群聊' : '📱 扫码绑定飞书并勾选侦听范围'))
+                        : null)
+                    : filteredTickets.map((tk) => {
+                      const st = getTicketStatusMeta(tk.status)
+                      const isSelected = activeTicket?.id === tk.id
+                      const rawReq = tk.observedPayload?.observed_text || tk.title
+                      const imgCount = tk.observedPayload?.imageKeys?.length || 0
+                      const cmdCount = tk.solutionPlan?.commands?.length || 0
 
-                        // Item 2: 唯一演进回复卡片（原位更新至最终结论）
-                        card ? h('div', {
-                          className: 'sre-feishu-card-item',
-                          'data-selected': String(isSelected),
-                          onClick: () => { if (pair.ticketId) setSelectedTicketId(pair.ticketId) },
-                        },
-                        h('div', { className: 'sre-feishu-card-head', 'data-tone': card.stage.tone },
-                          h('span', null, `运维智能体卡片 · ${card.stage.label}`),
-                          h('span', { className: 'sre-mono', style: { fontWeight: 400, opacity: 0.85 } },
-                            String(card.updatedAt || '').slice(11, 19)),
+                      return h('div', {
+                        key: tk.id,
+                        className: 'sre-ticket-card',
+                        'data-stage': st.stage,
+                        'data-selected': String(isSelected),
+                        onClick: () => setSelectedTicketId(tk.id),
+                      },
+                      // Card Row 1: Ticket ID + Source Badge + Status Badge
+                      h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', flexWrap: 'wrap' } },
+                        h('div', { style: { display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0 } },
+                          h('span', { className: 'sre-mono sre-muted' }, tk.id),
+                          h('span', { className: 'sre-badge' },
+                            tk.source === 'feishu'
+                              ? `${tk.chatType === 'p2p' ? '👤' : '👥'} ${String(tk.chatName || tk.requesterName || '飞书').slice(0, 14)}`
+                              : (tk.source === 'cockpit-chat' ? '💬 工作台' : '🔔 监控告警')),
+                          imgCount > 0 ? h('span', { className: 'sre-badge', 'data-tone': 'info' }, `🖼️ ${imgCount}图`) : null,
                         ),
-                        h('div', { className: 'sre-feishu-card-body' },
-                          h(RichMarkdown, { text: card.summaryText, compact: true, maxBlocks: 4 }),
-                          h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '3px', borderTop: '0.5px solid var(--dsw-alias-border-l1)' } },
-                            h('span', { className: 'sre-muted', style: { fontSize: '10.5px' } },
-                              isSelected ? '已在左侧对话框展开' : '点击在左侧对话框继续跟进'),
+                        h('span', { className: 'sre-badge', 'data-tone': st.tone }, `${st.dot} ${st.label}`),
+                      ),
+
+                      // Card Row 2: Demand Title & Raw Snippet
+                      h('div', { style: { fontSize: '12.5px', fontWeight: 600, lineHeight: 1.4 } }, tk.title),
+                      rawReq && rawReq !== tk.title
+                        ? h('div', {
+                            className: 'sre-muted',
+                            style: {
+                              fontSize: '11.5px',
+                              display: '-webkit-box',
+                              WebkitLineClamp: 2,
+                              WebkitBoxOrient: 'vertical',
+                              overflow: 'hidden',
+                            },
+                          }, rawReq)
+                        : null,
+
+                      // Card Row 3: Stage-Specific Preview & Actions
+                      st.isPendingReview
+                        ? h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', paddingTop: '3px', borderTop: '0.5px solid var(--dsw-alias-border-l1)' } },
+                          h('span', { className: 'sre-muted sre-mono', style: { fontSize: '10.5px' } },
+                            `提单: ${tk.requesterName || '用户'} · ${String(tk.createdAt || '').slice(11, 19)}`),
+                          h('div', { style: { display: 'flex', gap: '5px' } },
                             h('button', {
                               type: 'button',
                               className: 'sre-btn',
-                              style: { padding: '1px 7px', fontSize: '10.5px' },
+                              style: { padding: '2px 7px', fontSize: '11px' },
                               disabled: busy,
-                              onClick: (e) => {
-                                e.stopPropagation()
-                                void jumpToDshOpsSession({ ticketId: pair.ticketId, feishuRecordId: uMsg.id })
-                              },
-                            }, pair.dshSessionId ? '↗ 打开 DSH 会话' : '↗ 转 DSH 会话'),
-                          ),
-                        )) : null,
-                      )
+                              onClick: (e) => { e.stopPropagation(); void onDismissTicket(tk) },
+                            }, '忽略'),
+                            h('button', {
+                              type: 'button',
+                              className: 'sre-btn sre-btn-primary',
+                              style: { padding: '2px 9px', fontSize: '11px', fontWeight: 600 },
+                              disabled: busy,
+                              onClick: (e) => { e.stopPropagation(); void onAcceptTicket(tk) },
+                            }, '✅ 核实接单'),
+                          ))
+                        : null,
+
+                      tk.status === 'planning'
+                        ? h('div', { className: 'sre-muted', style: { fontSize: '11px' } }, '✦ 正在只读取证并生成解决方案…')
+                        : null,
+
+                      tk.status === 'plan_ready'
+                        ? h('div', { style: { display: 'grid', gap: '6px', paddingTop: '4px', borderTop: '0.5px solid var(--dsw-alias-border-l1)' } },
+                          h('div', { className: 'sre-muted', style: { fontSize: '11px' } },
+                            `📋 方案：${tk.solutionPlan?.summary || '已生成待确认方案'}${cmdCount > 0 ? `（${cmdCount} 条命令）` : ''}`),
+                          h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' } },
+                            h('span', { className: 'sre-muted', style: { fontSize: '10.5px' } },
+                              isSelected ? '已在左侧展开交互方案' : '点击在左侧对话调整'),
+                            h('button', {
+                              type: 'button',
+                              className: 'sre-btn sre-btn-success',
+                              style: { padding: '2px 9px', fontSize: '11px' },
+                              disabled: busy,
+                              onClick: (e) => { e.stopPropagation(); void onConfirmExecuteTicket(tk) },
+                            }, cmdCount > 0 ? '🚀 确认执行并回执' : '📨 确认结论并回执'),
+                          ))
+                        : null,
+
+                      st.isArchived
+                        ? h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '3px', borderTop: '0.5px solid var(--dsw-alias-border-l1)', fontSize: '10.5px' } },
+                          h('span', { className: 'sre-muted' },
+                            tk.executionSummary?.feishuDelivery?.delivered
+                              ? '📨 已自动回应需求方飞书卡片'
+                              : (tk.status === 'dismissed' ? '已人工忽略关闭' : '已办结归档')),
+                          h('span', { className: 'sre-muted sre-mono' },
+                            String(tk.archivedAt || tk.updatedAt || '').slice(11, 19)),
+                        )
+                        : null)
                     }),
                 ),
               ),
@@ -2005,14 +2410,14 @@ window.__ModuleLoader__.load({
               h('div', { className: 'sre-two-col' },
                 h('div', { className: 'sre-panel' },
                   h('div', { className: 'sre-panel-head' },
-                    h('h2', { className: 'sre-panel-title' }, '🛡️ 受控操作审批门禁（支持审批后原会话唤醒续跑）'),
+                    h('h2', { className: 'sre-panel-title' }, '🛡️ 受控操作授权记录与门禁'),
                     h('span', { className: 'sre-badge', 'data-tone': pendingApprovals > 0 ? 'warn' : 'ok' },
                       `${pendingApprovals} 待确认`),
                   ),
                   h('div', { style: { display: 'grid', gap: '9px' } },
                     approvals.length === 0
-                      ? h('div', { className: 'sre-muted' }, '当前无挂起的受控写操作。只读检查一步直通，写操作在此拦截并等待确认。')
-                      : approvals.map(apr => h('div', { key: apr.id, className: 'sre-feishu-user-item', style: { cursor: 'default' } },
+                      ? h('div', { className: 'sre-muted' }, '当前无挂起审批项。工单确认执行签发的一次性 V2 HMAC 授权令牌均自动留痕于此。')
+                      : approvals.map(apr => h('div', { key: apr.id, className: 'sre-ticket-card', style: { cursor: 'default' } },
                         h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' } },
                           h('strong', { style: { fontSize: '12px' } }, `${apr.id} · ${apr.targetRef}`),
                           h('span', {
@@ -2022,7 +2427,6 @@ window.__ModuleLoader__.load({
                         ),
                         h('div', { style: { fontSize: '12px' } }, `操作目的：${apr.reason}`),
                         h('pre', { className: 'sre-md-pre' }, apr.command),
-                        apr.snapshotDiff ? h('div', { style: { fontSize: '11.5px', color: 'var(--dsw-alias-link)' } }, `前后快照对比：${apr.snapshotDiff.summary}`) : null,
                         (apr.status === 'pending' || apr.status === 'awaiting_second_approver')
                           ? h('div', { style: { display: 'flex', gap: '6px', marginTop: '4px', flexWrap: 'wrap' } },
                             h('input', {
@@ -2040,7 +2444,7 @@ window.__ModuleLoader__.load({
                                 const r = await callRpc('decide-approval', { approvalId: apr.id, decision: 'approve', comment: approvalNotes[apr.id] || '' })
                                 return r.message
                               }),
-                            }, '✅ 批准并唤醒智能体'),
+                            }, '✅ 批准执行'),
                             h('button', {
                               type: 'button',
                               className: 'sre-btn sre-btn-danger',
@@ -2058,7 +2462,7 @@ window.__ModuleLoader__.load({
 
                 h('div', { className: 'sre-panel' },
                   h('div', { className: 'sre-panel-head' },
-                    h('h2', { className: 'sre-panel-title' }, '⛓️ SHA-256 哈希链审计账本'),
+                    h('h2', { className: 'sre-panel-title' }, '⛓️ SHA-256 哈希链不可抵赖审计账本'),
                     h('div', { style: { display: 'flex', gap: '6px', alignItems: 'center' } },
                       h('span', { className: 'sre-badge', 'data-tone': chainStatus.valid ? 'ok' : 'err' },
                         chainStatus.valid ? `哈希链完整 (${chainStatus.totalEvents})` : '⚠️ 校验异常'),
@@ -2074,7 +2478,7 @@ window.__ModuleLoader__.load({
                     ),
                   ),
                   h('div', { style: { display: 'grid', gap: '7px', maxHeight: '520px', overflowY: 'auto' } },
-                    lifecycleEvents.map(ev => h('div', { key: ev.seq, className: 'sre-feishu-user-item', style: { cursor: 'default' } },
+                    lifecycleEvents.map(ev => h('div', { key: ev.seq, className: 'sre-ticket-card', style: { cursor: 'default' } },
                       h('div', { style: { display: 'flex', justifyContent: 'space-between', fontSize: '12px' } },
                         h('strong', null, `#${ev.seq} ${ev.action}`),
                         h('span', { className: 'sre-muted sre-mono' }, `${ev.actor.id} · ${String(ev.createdAt || '').slice(11, 19)}`),
@@ -2121,7 +2525,7 @@ window.__ModuleLoader__.load({
                     }, modelOptions.map(opt => h('option', { key: opt.value, value: opt.value }, opt.label))),
                   ),
                   h('div', { className: 'sre-field' },
-                    h('label', null, '飞书需求转 DSH 会话的独立工作目录'),
+                    h('label', null, '工单转 DSH 会话的独立工作目录'),
                     h('input', {
                       className: 'sre-input',
                       placeholder: data?.opsWorkspaceDir || '默认 ~/.dsh/ops-workspaces/feishu-ops',
@@ -2130,35 +2534,35 @@ window.__ModuleLoader__.load({
                     }),
                   ),
                   h('div', { className: 'sre-field' },
-                    h('label', null, '飞书需求自动准备独立目录 DSH 会话'),
+                    h('label', null, '接单时自动准备独立目录 DSH 会话'),
                     h('select', {
                       className: 'sre-select',
                       value: draftSettings.autoCreateDshSession === false ? 'off' : 'on',
                       onChange: e => setDraftSettings({ ...draftSettings, autoCreateDshSession: e.target.value !== 'off' }),
                     },
-                    h('option', { value: 'on' }, '开启 — 收到需求即准备独立目录会话（推荐）'),
+                    h('option', { value: 'on' }, '开启 — 接单即准备独立目录会话（推荐）'),
                     h('option', { value: 'off' }, '按需 — 点击打开 DSH 会话时再创建')),
                   ),
                   h('div', { className: 'sre-field' },
-                    h('label', null, '监控告警与巡检准入模式'),
+                    h('label', null, '外部监控告警与静默巡检准入模式'),
                     h('select', {
                       className: 'sre-select',
                       value: draftSettings.admissionMode,
                       onChange: e => setDraftSettings({ ...draftSettings, admissionMode: e.target.value }),
                     },
-                    h('option', { value: 'off' }, 'off — 仅响应飞书与对话需求'),
-                    h('option', { value: 'observe' }, 'observe — 观察模式（记录大屏不推群）'),
-                    h('option', { value: 'auto' }, 'auto — 自动排障并推送飞书卡片')),
+                    h('option', { value: 'off' }, 'off — 仅处理飞书侦听工单'),
+                    h('option', { value: 'observe' }, 'observe — 观察模式（生成待核实工单）'),
+                    h('option', { value: 'auto' }, 'auto — 自动初筛诊断模式')),
                   ),
                   h('div', { className: 'sre-field' },
-                    h('label', null, '群内未 @ 消息智能识别运维需求'),
+                    h('label', null, '已勾选侦听群内未 @ 消息自动识别需求建单'),
                     h('select', {
                       className: 'sre-select',
                       value: feishu.demandAutoAdmit === false ? 'off' : 'on',
                       onChange: e => setDraftSettings({ ...draftSettings, feishu: { ...feishu, demandAutoAdmit: e.target.value !== 'off' } }),
                     },
-                    h('option', { value: 'on' }, '开启 — 闲聊自动静音过滤，运维需求主动接单'),
-                    h('option', { value: 'off' }, '关闭 — 仅 @机器人 或私聊才接单')),
+                    h('option', { value: 'on' }, '开启 — 闲聊自动过滤，运维需求自动生成待核实工单'),
+                    h('option', { value: 'off' }, '关闭 — 群内仅 @机器人 时生成工单（私聊不受影响）')),
                   ),
                   h('div', { className: 'sre-field' },
                     h('label', null, '静默巡检周期（秒） / 告警 Token'),
@@ -2200,7 +2604,7 @@ window.__ModuleLoader__.load({
                     }, '+ 新增节点'),
                   ),
                   h('div', { style: { display: 'grid', gap: '9px' } },
-                    sbs.map((sb, idx) => h('div', { key: sb.id, className: 'sre-feishu-user-item', style: { cursor: 'default' } },
+                    sbs.map((sb, idx) => h('div', { key: sb.id, className: 'sre-ticket-card', style: { cursor: 'default' } },
                       h('div', { className: 'sre-form-grid' },
                         h('div', { className: 'sre-field' },
                           h('label', null, '节点名称'),
@@ -2227,49 +2631,46 @@ window.__ModuleLoader__.load({
 
                 h('div', { className: 'sre-panel' },
                   h('div', { className: 'sre-panel-head' },
-                    h('h2', { className: 'sre-panel-title' }, '3. 飞书机器人入驻凭证'),
-                    h('button', {
-                      type: 'button',
-                      className: 'sre-btn',
-                      disabled: busy,
-                      onClick: () => handleAction('发送飞书连通性测试卡片', async () => {
-                        const r = await callRpc('test-feishu', {})
-                        return r.delivered ? `已通过 ${r.channel} 送达飞书` : `演练完成 (${r.channel})`
-                      }),
-                    }, '发送测试卡片'),
+                    h('h2', { className: 'sre-panel-title' }, '3. 飞书绑定与高级凭证配置'),
+                    h('div', { style: { display: 'flex', gap: '6px' } },
+                      h('button', {
+                        type: 'button',
+                        className: 'sre-btn sre-btn-primary',
+                        onClick: () => setShowFeishuModal(true),
+                      }, '📱 扫码绑定与勾选侦听'),
+                      h('button', {
+                        type: 'button',
+                        className: 'sre-btn',
+                        disabled: busy,
+                        onClick: () => handleAction('发送飞书连通性测试卡片', async () => {
+                          const r = await callRpc('test-feishu', {})
+                          return r.delivered ? `已通过 ${r.channel} 送达飞书` : `演练完成 (${r.channel})`
+                        }),
+                      }, '测试卡片'),
+                    ),
                   ),
                   h('div', { className: 'sre-form-grid' },
                     h('div', { className: 'sre-field' },
-                      h('label', null, 'App ID'),
+                      h('label', null, 'App ID（扫码后自动填入）'),
                       h('input', { className: 'sre-input', placeholder: 'cli_xxx', value: feishu.appId || '', onChange: e => setDraftSettings({ ...draftSettings, feishu: { ...feishu, appId: e.target.value } }) }),
                     ),
                     h('div', { className: 'sre-field' },
-                      h('label', null, 'App Secret'),
+                      h('label', null, 'App Secret（扫码后自动填入）'),
                       h('input', { type: 'password', className: 'sre-input', value: feishu.appSecret || '', onChange: e => setDraftSettings({ ...draftSettings, feishu: { ...feishu, appSecret: e.target.value } }) }),
                     ),
                     h('div', { className: 'sre-field' },
-                      h('label', null, 'Verification Token'),
+                      h('label', null, '事件接收通道'),
+                      h('select', {
+                        className: 'sre-select',
+                        value: feishu.wsEnabled ? 'ws' : 'webhook',
+                        onChange: e => setDraftSettings({ ...draftSettings, feishu: { ...feishu, wsEnabled: e.target.value === 'ws' } }),
+                      },
+                      h('option', { value: 'ws' }, 'WebSocket 长连接（推荐 · 免公网 IP）'),
+                      h('option', { value: 'webhook' }, 'HTTP Webhook 回调模式')),
+                    ),
+                    h('div', { className: 'sre-field' },
+                      h('label', null, 'Webhook Verification Token（仅 Webhook 模式需填）'),
                       h('input', { className: 'sre-input', value: feishu.verificationToken || '', onChange: e => setDraftSettings({ ...draftSettings, feishu: { ...feishu, verificationToken: e.target.value } }) }),
-                    ),
-                    h('div', { className: 'sre-field' },
-                      h('label', null, '默认汇报群 Chat ID'),
-                      h('input', { className: 'sre-input', placeholder: 'oc_xxx', value: feishu.defaultChatId || '', onChange: e => setDraftSettings({ ...draftSettings, feishu: { ...feishu, defaultChatId: e.target.value } }) }),
-                    ),
-                    h('div', { className: 'sre-field' },
-                      h('label', null, '白名单发送人 OpenID（逗号分隔）'),
-                      h('input', {
-                        className: 'sre-input',
-                        value: Array.isArray(feishu.allowedOpenIds) ? feishu.allowedOpenIds.join(', ') : '',
-                        onChange: e => setDraftSettings({ ...draftSettings, feishu: { ...feishu, allowedOpenIds: e.target.value.split(',').map(s => s.trim()).filter(Boolean) } }),
-                      }),
-                    ),
-                    h('div', { className: 'sre-field' },
-                      h('label', null, '白名单群 Chat ID（逗号分隔）'),
-                      h('input', {
-                        className: 'sre-input',
-                        value: Array.isArray(feishu.allowedChatIds) ? feishu.allowedChatIds.join(', ') : '',
-                        onChange: e => setDraftSettings({ ...draftSettings, feishu: { ...feishu, allowedChatIds: e.target.value.split(',').map(s => s.trim()).filter(Boolean) } }),
-                      }),
                     ),
                   ),
                   h('div', { style: { marginTop: '12px' } },
@@ -2305,7 +2706,7 @@ window.__ModuleLoader__.load({
                 ),
                 showMemoryDrawer ? h('div', { className: 'sre-two-col' },
                   h('div', { style: { display: 'grid', gap: '7px' } },
-                    pendingFacts.map(fc => h('div', { key: fc.id, className: 'sre-feishu-user-item', style: { cursor: 'default' } },
+                    pendingFacts.map(fc => h('div', { key: fc.id, className: 'sre-ticket-card', style: { cursor: 'default' } },
                       h('div', { style: { display: 'flex', justifyContent: 'space-between' } },
                         h('strong', { style: { fontSize: '12px' } }, `${fc.subjectName} · ${fc.factKey} = ${JSON.stringify(fc.factValue)}`),
                         h('span', { className: 'sre-badge', 'data-tone': 'warn' }, fc.status),
@@ -2323,8 +2724,8 @@ window.__ModuleLoader__.load({
                         }, '忽略'),
                       ),
                     )),
-                    learning.envFacts.map(f => h('div', { key: f.id, className: 'sre-feishu-user-item', style: { cursor: 'default', fontSize: '12px' } }, `📌 ${f.ruleText}`)),
-                    targets.map(tg => h('div', { key: tg.id, className: 'sre-feishu-user-item', style: { cursor: 'default', fontSize: '12px' } },
+                    learning.envFacts.map(f => h('div', { key: f.id, className: 'sre-ticket-card', style: { cursor: 'default', fontSize: '12px' } }, `📌 ${f.ruleText}`)),
+                    targets.map(tg => h('div', { key: tg.id, className: 'sre-ticket-card', style: { cursor: 'default', fontSize: '12px' } },
                       `🗺️ [${tg.kind}] ${tg.name} (${tg.env}) — 别名: ${(tg.aliases || []).join(', ') || '无'}`)),
                   ),
                   h('div', { style: { display: 'grid', gap: '7px', alignContent: 'start' } },
@@ -2376,7 +2777,7 @@ window.__ModuleLoader__.load({
                 globalStatusLabel),
               h('div', { className: 'sre-seg-tabs', role: 'tablist' },
                 [
-                  { id: 'screen', label: t('tabScreen') },
+                  { id: 'screen', label: t('tabScreen'), badge: counts.pendingReview > 0 ? String(counts.pendingReview) : '', tone: 'warn' },
                   { id: 'guardrails', label: t('tabGuardrails'), badge: pendingApprovals > 0 ? String(pendingApprovals) : '', tone: 'warn' },
                   { id: 'settings', label: t('tabSettings') },
                 ].map(tab => h('button', {
@@ -2393,6 +2794,14 @@ window.__ModuleLoader__.load({
             ),
 
             h('div', { className: 'sre-controls' },
+              h('button', {
+                type: 'button',
+                className: `sre-btn ${feishuBinding.bound ? '' : 'sre-btn-primary'}`,
+                onClick: () => setShowFeishuModal(true),
+              }, feishuBinding.bound
+                ? `🟢 飞书已绑定 (${monitoredTargetsCount})`
+                : '📱 扫码绑定飞书'),
+
               sandboxes.length > 0
                 ? h('select', {
                     className: 'sre-select sre-select-compact',
@@ -2427,7 +2836,7 @@ window.__ModuleLoader__.load({
               }, t('runPatrol')),
               h('button', {
                 type: 'button',
-                className: 'sre-btn sre-btn-primary',
+                className: 'sre-btn',
                 disabled: busy,
                 onClick: () => handleAction('演练告警', async () => {
                   const r = await callRpc('simulate-alert', {
@@ -2436,7 +2845,7 @@ window.__ModuleLoader__.load({
                   })
                   if (r.ticketId) setSelectedTicketId(r.ticketId)
                   return r.observeRecorded
-                    ? `已记录候选单 ${r.ticketId}`
+                    ? `已生成待核实工单 ${r.ticketId}`
                     : `已接单处置 (${r.ticketId})`
                 }),
               }, t('simAlert')),
@@ -2448,6 +2857,9 @@ window.__ModuleLoader__.load({
             h('span', null, notice),
             h('button', { type: 'button', className: 'sre-btn', style: { padding: '1px 6px', fontSize: '10.5px' }, onClick: () => setNotice('') }, '×'),
           ) : null,
+
+          // Feishu QR Binding & Monitored Chat Checkbox Scope Modal
+          renderFeishuScopeModal(),
 
           // Postmortem Modal Overlay
           postmortemPreview ? h('div', { className: 'sre-modal-backdrop', onClick: () => setPostmortemPreview(null) },
@@ -2462,7 +2874,7 @@ window.__ModuleLoader__.load({
 
           // Active Viewport Body
           loading && !data
-            ? h('div', { className: 'sre-muted', style: { margin: 'auto' } }, '正在连接沙箱同步黄金四大指标与实时对话…')
+            ? h('div', { className: 'sre-muted', style: { margin: 'auto' } }, '正在连接沙箱同步黄金四大指标与运维工单…')
             : (activeTab === 'screen'
                 ? renderScreenTab()
                 : (activeTab === 'guardrails' ? renderGuardrailsTab() : renderSettingsTab())),

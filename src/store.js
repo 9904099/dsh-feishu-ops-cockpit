@@ -30,6 +30,12 @@ const DEFAULT_SETTINGS = {
     mode: 'long_connection', // 'long_connection' | 'webhook_callback' | 'custom_bot_only'
     appId: '',
     appSecret: '',
+    botName: '',
+    botOpenId: '',
+    tenantBrand: 'feishu',
+    boundOwnerOpenId: '',
+    wsEnabled: false,
+    scopeConfigured: false,
     verificationToken: '',
     customWebhookUrl: '',
     customWebhookSecret: '',
@@ -369,6 +375,22 @@ export class OpsCockpitStore {
       CREATE INDEX IF NOT EXISTS idx_feishu_msgs_created ON feishu_messages (created_at DESC);
       CREATE INDEX IF NOT EXISTS idx_feishu_msgs_chat ON feishu_messages (chat_id, created_at DESC);
 
+      CREATE TABLE IF NOT EXISTS feishu_chat_targets (
+        target_key TEXT PRIMARY KEY,
+        chat_id TEXT NOT NULL DEFAULT '',
+        chat_type TEXT NOT NULL DEFAULT 'group',
+        name TEXT NOT NULL DEFAULT '',
+        user_open_id TEXT NOT NULL DEFAULT '',
+        avatar_url TEXT NOT NULL DEFAULT '',
+        monitored INTEGER NOT NULL DEFAULT 0,
+        source TEXT NOT NULL DEFAULT 'sync',
+        last_message_preview TEXT NOT NULL DEFAULT '',
+        last_active_at TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_feishu_targets_monitored ON feishu_chat_targets (monitored DESC, updated_at DESC);
+
       CREATE TABLE IF NOT EXISTS suspended_agent_runs (
         approval_id TEXT PRIMARY KEY,
         ticket_id TEXT NOT NULL,
@@ -391,7 +413,17 @@ export class OpsCockpitStore {
     this._ensureColumn('tickets', 'dsh_session_id', 'TEXT')
     this._ensureColumn('tickets', 'dsh_workspace_path', 'TEXT')
     this._ensureColumn('tickets', 'feishu_reply_message_id', "TEXT NOT NULL DEFAULT ''")
+    this._ensureColumn('tickets', 'feishu_source_message_id', "TEXT NOT NULL DEFAULT ''")
+    this._ensureColumn('tickets', 'chat_name', "TEXT NOT NULL DEFAULT ''")
+    this._ensureColumn('tickets', 'chat_type', "TEXT NOT NULL DEFAULT 'group'")
+    this._ensureColumn('tickets', 'requester_name', "TEXT NOT NULL DEFAULT ''")
     this._ensureColumn('tickets', 'chat_turns_json', 'TEXT')
+    this._ensureColumn('tickets', 'solution_plan_json', 'TEXT')
+    this._ensureColumn('tickets', 'execution_summary_json', 'TEXT')
+    this._ensureColumn('tickets', 'accepted_by', "TEXT NOT NULL DEFAULT ''")
+    this._ensureColumn('tickets', 'accepted_at', 'TEXT')
+    this._ensureColumn('tickets', 'executed_by', "TEXT NOT NULL DEFAULT ''")
+    this._ensureColumn('tickets', 'archived_at', 'TEXT')
     this._ensureColumn('approvals', 'task_id', 'TEXT')
     this._ensureColumn('approvals', 'step_id', 'TEXT')
     this._ensureColumn('approvals', 'env', "TEXT NOT NULL DEFAULT 'sandbox-local'")
@@ -1262,6 +1294,315 @@ export class OpsCockpitStore {
     )
   }
 
+  // ── Feishu Monitored Chat Scope (Checkbox Selection for P2P & Groups) ─────
+
+  upsertFeishuChatTarget({
+    targetKey = '',
+    chatId = '',
+    chatType = 'group',
+    name = '',
+    userOpenId = '',
+    avatarUrl = '',
+    monitored = undefined,
+    source = 'sync',
+    lastMessagePreview = '',
+    lastActiveAt = '',
+  }) {
+    const cleanChatId = String(chatId || '').trim()
+    const cleanOpenId = String(userOpenId || '').trim()
+    const cleanType = chatType === 'p2p' ? 'p2p' : 'group'
+    let key = String(targetKey || '').trim()
+    if (!key) {
+      key = cleanType === 'p2p' && cleanOpenId
+        ? `p2p_user:${cleanOpenId}`
+        : `chat:${cleanChatId}`
+    }
+    if (!key || key === 'chat:' || key === 'p2p_user:') return null
+
+    const now = new Date().toISOString()
+    // For P2P chats: check if either `p2p_user:${openId}` OR `chat:${chatId}` already exists so we merge cleanly
+    let existing = this.db.prepare('SELECT * FROM feishu_chat_targets WHERE target_key = ?').get(key)
+    if (!existing && cleanType === 'p2p' && cleanOpenId) {
+      existing = this.db.prepare('SELECT * FROM feishu_chat_targets WHERE target_key = ? OR (chat_type = \'p2p\' AND user_open_id = ?) LIMIT 1')
+        .get(`p2p_user:${cleanOpenId}`, cleanOpenId)
+    }
+    if (!existing && cleanChatId) {
+      existing = this.db.prepare('SELECT * FROM feishu_chat_targets WHERE chat_id = ? LIMIT 1').get(cleanChatId)
+    }
+
+    if (existing) {
+      const nextMonitored = monitored !== undefined ? (monitored ? 1 : 0) : existing.monitored
+      const nextName = (name && (!existing.name || existing.name.startsWith('飞书') || source === 'api_sync' || source === 'manual'))
+        ? String(name).slice(0, 120)
+        : (existing.name || String(name).slice(0, 120))
+      this.db.prepare(`
+        UPDATE feishu_chat_targets
+        SET chat_id = ?, chat_type = ?, name = ?, user_open_id = ?, avatar_url = ?,
+            monitored = ?, last_message_preview = ?, last_active_at = ?, updated_at = ?
+        WHERE target_key = ?
+      `).run(
+        cleanChatId || existing.chat_id,
+        cleanType || existing.chat_type,
+        nextName,
+        cleanOpenId || existing.user_open_id,
+        avatarUrl || existing.avatar_url,
+        nextMonitored,
+        lastMessagePreview ? redactSensitiveData(String(lastMessagePreview), this.collectKnownSecrets()).slice(0, 160) : existing.last_message_preview,
+        lastActiveAt || existing.last_active_at,
+        now,
+        existing.target_key,
+      )
+      return this.getFeishuChatTarget(existing.target_key)
+    }
+
+    const initMonitored = monitored !== undefined ? (monitored ? 1 : 0) : 0
+    this.db.prepare(`
+      INSERT INTO feishu_chat_targets (
+        target_key, chat_id, chat_type, name, user_open_id, avatar_url,
+        monitored, source, last_message_preview, last_active_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      key,
+      cleanChatId,
+      cleanType,
+      String(name || cleanChatId || cleanOpenId).slice(0, 120),
+      cleanOpenId,
+      String(avatarUrl || ''),
+      initMonitored,
+      String(source || 'sync'),
+      lastMessagePreview ? redactSensitiveData(String(lastMessagePreview), this.collectKnownSecrets()).slice(0, 160) : '',
+      lastActiveAt || '',
+      now,
+      now,
+    )
+    return this.getFeishuChatTarget(key)
+  }
+
+  getFeishuChatTarget(targetKey) {
+    const r = this.db.prepare('SELECT * FROM feishu_chat_targets WHERE target_key = ?').get(String(targetKey))
+    if (!r) return null
+    return {
+      targetKey: r.target_key,
+      chatId: r.chat_id,
+      chatType: r.chat_type,
+      name: r.name,
+      userOpenId: r.user_open_id,
+      avatarUrl: r.avatar_url,
+      monitored: Boolean(r.monitored),
+      source: r.source,
+      lastMessagePreview: r.last_message_preview,
+      lastActiveAt: r.last_active_at,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    }
+  }
+
+  listFeishuChatTargets() {
+    const rows = this.db.prepare(`
+      SELECT target_key FROM feishu_chat_targets
+      ORDER BY monitored DESC, chat_type ASC, last_active_at DESC, updated_at DESC
+    `).all()
+    return rows.map(r => this.getFeishuChatTarget(r.target_key)).filter(Boolean)
+  }
+
+  setFeishuChatMonitored(targetKey, monitored) {
+    const now = new Date().toISOString()
+    this.db.prepare('UPDATE feishu_chat_targets SET monitored = ?, updated_at = ? WHERE target_key = ?')
+      .run(monitored ? 1 : 0, now, String(targetKey))
+    const curFeishu = this.getSettings({ maskSecrets: false }).feishu || {}
+    if (!curFeishu.scopeConfigured) {
+      this.updateSettings({ feishu: { ...curFeishu, scopeConfigured: true } }, 'human')
+    }
+    return this.getFeishuChatTarget(targetKey)
+  }
+
+  batchSetFeishuChatsMonitored(items = []) {
+    return this._inTransaction(() => {
+      const now = new Date().toISOString()
+      for (const it of items) {
+        if (!it?.targetKey) continue
+        this.db.prepare('UPDATE feishu_chat_targets SET monitored = ?, updated_at = ? WHERE target_key = ?')
+          .run(it.monitored ? 1 : 0, now, String(it.targetKey))
+      }
+      const curFeishu = this.getSettings({ maskSecrets: false }).feishu || {}
+      if (!curFeishu.scopeConfigured) {
+        this.updateSettings({ feishu: { ...curFeishu, scopeConfigured: true } }, 'human')
+      }
+      return this.listFeishuChatTargets()
+    })
+  }
+
+  removeFeishuChatTarget(targetKey) {
+    this.db.prepare('DELETE FROM feishu_chat_targets WHERE target_key = ?').run(String(targetKey))
+  }
+
+  isFeishuChatMonitored({ chatId = '', chatType = 'group', senderOpenId = '' }) {
+    const settings = this.getSettings({ maskSecrets: false })
+    const feishu = settings.feishu || {}
+
+    if (chatId) {
+      const byChat = this.db.prepare('SELECT monitored FROM feishu_chat_targets WHERE chat_id = ? AND monitored = 1 LIMIT 1').get(String(chatId))
+      if (byChat) return true
+    }
+    if (chatType === 'p2p' && senderOpenId) {
+      const byUser = this.db.prepare(`SELECT monitored FROM feishu_chat_targets WHERE (target_key = ? OR (chat_type = 'p2p' AND user_open_id = ?)) AND monitored = 1 LIMIT 1`)
+        .get(`p2p_user:${senderOpenId}`, String(senderOpenId))
+      if (byUser) return true
+    }
+
+    // If checkbox scope has been explicitly configured (or any target is checked), enforce strict checkbox whitelist!
+    const checkedCount = this.db.prepare('SELECT COUNT(*) AS c FROM feishu_chat_targets WHERE monitored = 1').get()?.c || 0
+    if (feishu.scopeConfigured || checkedCount > 0) {
+      return false
+    }
+
+    // Legacy fallback when checkbox scope hasn't been used yet: check allowedChatIds / allowedOpenIds
+    const allowedChats = Array.isArray(feishu.allowedChatIds) ? feishu.allowedChatIds : []
+    const allowedUsers = Array.isArray(feishu.allowedOpenIds) ? feishu.allowedOpenIds : []
+    if (chatType === 'group' && allowedChats.length > 0 && chatId && allowedChats.includes(chatId)) {
+      return true
+    }
+    if (chatType === 'p2p' && allowedUsers.length > 0 && senderOpenId && allowedUsers.includes(senderOpenId)) {
+      return true
+    }
+    if (allowedChats.length === 0 && allowedUsers.length > 0 && senderOpenId && allowedUsers.includes(senderOpenId)) {
+      return true
+    }
+    return false
+  }
+
+  // ── Ops Ticket Full Lifecycle: Pending Review -> Accept -> Plan -> Execute & Archive ──
+
+  createPendingOpsTicket({
+    source = 'feishu',
+    senderId = '',
+    requesterName = '',
+    chatId = '',
+    chatType = 'group',
+    chatName = '',
+    feishuSourceMessageId = '',
+    sandboxId = '',
+    title,
+    observedPayload = {},
+  }) {
+    return this._inTransaction(() => {
+      const settings = this.getSettings({ maskSecrets: false })
+      const targetSandbox = settings.sandboxes.find(s => s.enabled && (!sandboxId || s.id === sandboxId))
+        || settings.sandboxes[0]
+      if (!targetSandbox) {
+        return { created: false, reason: 'No enabled sandbox node configured.' }
+      }
+
+      const ticketId = `tkt-${randomUUID().slice(0, 8)}`
+      const now = new Date().toISOString()
+      const mandate = {
+        mandateId: `mnd-${randomUUID().slice(0, 8)}`,
+        policyVersion: settings.policyVersion || 1,
+        requestStrength: 'explicit',
+        admissionMode: 'human_gated_ticket',
+        allowedAutoTier: 'L0_READONLY_AFTER_ACCEPT',
+        issuedAt: now,
+        expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+      }
+      const cleanPayload = redactSensitiveData(observedPayload ?? {}, this.collectKnownSecrets())
+      const initialUserText = String(cleanPayload?.observed_text || title || '').trim()
+      const initialTurns = [{
+        id: `turn-init-${ticketId}`,
+        role: 'user',
+        text: initialUserText,
+        createdAt: now,
+      }]
+
+      this.db.prepare(`
+        INSERT INTO tickets (
+          id, source, request_strength, admission_mode, status, sandbox_id, title,
+          sender_id, requester_name, chat_id, chat_type, chat_name, feishu_source_message_id,
+          mandate_json, observed_payload_json, diagnosis_json, chat_turns_json, created_at, updated_at
+        ) VALUES (?, ?, 'explicit', 'human_gated_ticket', 'pending_review', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        ticketId,
+        String(source),
+        targetSandbox.id,
+        String(title || initialUserText).slice(0, 200),
+        String(senderId || ''),
+        String(requesterName || senderId || '飞书用户').slice(0, 80),
+        String(chatId || ''),
+        chatType === 'p2p' ? 'p2p' : 'group',
+        String(chatName || (chatType === 'p2p' ? `私聊 · ${requesterName || senderId}` : chatId)).slice(0, 120),
+        String(feishuSourceMessageId || ''),
+        JSON.stringify(mandate),
+        JSON.stringify(cleanPayload),
+        JSON.stringify({ stage: 'pending_review', summary: '待人工核实需求并接单' }),
+        JSON.stringify(initialTurns),
+        now,
+        now,
+      )
+
+      this.auditLedger?.append({
+        actor: { type: 'system', id: source, name: requesterName || senderId || source },
+        action: 'ticket.pending_review_created',
+        target: { env: 'sandbox-local', kind: 'ops_ticket', ref: ticketId },
+        ticketId,
+        params: { chatId, chatType, chatName, requesterName },
+        result: { ok: true, summary: String(title || initialUserText).slice(0, 140) },
+        createdAt: now,
+      })
+
+      this.appendAudit('ticket', senderId || source, 'pending_ticket_created', {
+        ticketId,
+        chatId,
+        chatType,
+        chatName,
+        title: String(title || initialUserText).slice(0, 140),
+      })
+
+      return { created: true, ticketId, sandboxId: targetSandbox.id, ticket: this.getTicket(ticketId) }
+    })
+  }
+
+  updateTicketLifecycle(ticketId, patch = {}) {
+    const cur = this.db.prepare('SELECT * FROM tickets WHERE id = ?').get(String(ticketId))
+    if (!cur) return null
+    const now = new Date().toISOString()
+    const knownSecrets = this.collectKnownSecrets()
+
+    const nextStatus = patch.status ?? cur.status
+    const nextTitle = patch.title !== undefined ? String(patch.title).slice(0, 200) : cur.title
+    const nextDiagnosis = patch.diagnosis !== undefined
+      ? JSON.stringify(redactSensitiveData(patch.diagnosis ?? {}, knownSecrets))
+      : cur.diagnosis_json
+    const nextPlan = patch.solutionPlan !== undefined
+      ? (patch.solutionPlan ? JSON.stringify(redactSensitiveData(patch.solutionPlan, knownSecrets)) : null)
+      : cur.solution_plan_json
+    const nextExec = patch.executionSummary !== undefined
+      ? (patch.executionSummary ? JSON.stringify(redactSensitiveData(patch.executionSummary, knownSecrets)) : null)
+      : cur.execution_summary_json
+    const nextAcceptedBy = patch.acceptedBy !== undefined ? String(patch.acceptedBy || '') : (cur.accepted_by || '')
+    const nextAcceptedAt = patch.acceptedAt !== undefined ? patch.acceptedAt : cur.accepted_at
+    const nextExecutedBy = patch.executedBy !== undefined ? String(patch.executedBy || '') : (cur.executed_by || '')
+    const nextArchivedAt = patch.archivedAt !== undefined ? patch.archivedAt : cur.archived_at
+
+    this.db.prepare(`
+      UPDATE tickets
+      SET status = ?, title = ?, diagnosis_json = ?, solution_plan_json = ?, execution_summary_json = ?,
+          accepted_by = ?, accepted_at = ?, executed_by = ?, archived_at = ?, updated_at = ?
+      WHERE id = ?
+    `).run(
+      nextStatus,
+      nextTitle,
+      nextDiagnosis,
+      nextPlan,
+      nextExec,
+      nextAcceptedBy,
+      nextAcceptedAt,
+      nextExecutedBy,
+      nextArchivedAt,
+      now,
+      String(ticketId),
+    )
+    return this.getTicket(ticketId)
+  }
+
   consumeSuspendedAgentRun(approvalId) {
     const r = this.db.prepare('SELECT * FROM suspended_agent_runs WHERE approval_id = ?').get(String(approvalId))
     if (!r) return null
@@ -1287,6 +1628,8 @@ export class OpsCockpitStore {
     const observedPayload = r.observed_payload_json ? JSON.parse(r.observed_payload_json) : null
     const diagnosis = r.diagnosis_json ? JSON.parse(r.diagnosis_json) : null
     const chatTurns = r.chat_turns_json ? JSON.parse(r.chat_turns_json) : null
+    const solutionPlan = r.solution_plan_json ? JSON.parse(r.solution_plan_json) : null
+    const executionSummary = r.execution_summary_json ? JSON.parse(r.execution_summary_json) : null
     return {
       id: r.id,
       source: r.source,
@@ -1296,7 +1639,11 @@ export class OpsCockpitStore {
       sandboxId: r.sandbox_id,
       title: r.title,
       senderId: r.sender_id,
+      requesterName: r.requester_name || r.sender_id || '',
       chatId: r.chat_id,
+      chatType: r.chat_type || 'group',
+      chatName: r.chat_name || r.chat_id || '',
+      feishuSourceMessageId: r.feishu_source_message_id || '',
       feishuReplyMessageId: r.feishu_reply_message_id || '',
       dshSessionId: r.dsh_session_id || null,
       dshWorkspacePath: r.dsh_workspace_path || null,
@@ -1304,13 +1651,19 @@ export class OpsCockpitStore {
       observedPayload,
       diagnosis,
       chatTurns,
+      solutionPlan,
+      executionSummary,
+      acceptedBy: r.accepted_by || '',
+      acceptedAt: r.accepted_at || null,
+      executedBy: r.executed_by || '',
+      archivedAt: r.archived_at || null,
       tokenUsage: this.getTicketTokenUsage(r.id),
       createdAt: r.created_at,
       updatedAt: r.updated_at,
     }
   }
 
-  listTickets(limit = 25) {
+  listTickets(limit = 40) {
     return this.db.prepare('SELECT * FROM tickets ORDER BY updated_at DESC, created_at DESC LIMIT ?').all(limit).map(r => ({
       id: r.id,
       source: r.source,
@@ -1320,13 +1673,23 @@ export class OpsCockpitStore {
       sandboxId: r.sandbox_id,
       title: r.title,
       senderId: r.sender_id,
+      requesterName: r.requester_name || r.sender_id || '',
       chatId: r.chat_id,
+      chatType: r.chat_type || 'group',
+      chatName: r.chat_name || r.chat_id || '',
+      feishuSourceMessageId: r.feishu_source_message_id || '',
       feishuReplyMessageId: r.feishu_reply_message_id || '',
       dshSessionId: r.dsh_session_id || null,
       dshWorkspacePath: r.dsh_workspace_path || null,
       observedPayload: r.observed_payload_json ? JSON.parse(r.observed_payload_json) : null,
       diagnosis: r.diagnosis_json ? JSON.parse(r.diagnosis_json) : null,
       chatTurns: r.chat_turns_json ? JSON.parse(r.chat_turns_json) : null,
+      solutionPlan: r.solution_plan_json ? JSON.parse(r.solution_plan_json) : null,
+      executionSummary: r.execution_summary_json ? JSON.parse(r.execution_summary_json) : null,
+      acceptedBy: r.accepted_by || '',
+      acceptedAt: r.accepted_at || null,
+      executedBy: r.executed_by || '',
+      archivedAt: r.archived_at || null,
       tokenUsage: this.getTicketTokenUsage(r.id),
       createdAt: r.created_at,
       updatedAt: r.updated_at,

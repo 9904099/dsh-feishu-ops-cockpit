@@ -101,7 +101,73 @@ export async function apply(ctx) {
         if (endpoint === 'save-settings') {
           const saved = store.updateSettings(args.patch || {}, 'human')
           service.rearmPatrolTimer()
+          void service.feishuConnector.reconcileWsConnection().catch(() => {})
           return { ok: true, value: saved }
+        }
+        if (endpoint === 'feishu-qr-start') {
+          const res = await service.feishuConnector.startQrBinding({
+            botName: args.botName || 'DSH 运维工单智能体',
+            existingAppId: args.existingAppId || '',
+          })
+          return { ok: true, value: res }
+        }
+        if (endpoint === 'feishu-qr-status') {
+          return { ok: true, value: service.feishuConnector.getQrBindingStatus() }
+        }
+        if (endpoint === 'feishu-qr-cancel') {
+          return { ok: true, value: service.feishuConnector.cancelQrBinding() }
+        }
+        if (endpoint === 'feishu-sync-chats') {
+          return { ok: true, value: await service.feishuConnector.syncDiscoverableChats() }
+        }
+        if (endpoint === 'feishu-toggle-monitor') {
+          if (Array.isArray(args.items)) {
+            return { ok: true, value: store.batchSetFeishuChatsMonitored(args.items) }
+          }
+          const updated = store.setFeishuChatMonitored(args.targetKey, Boolean(args.monitored))
+          return { ok: true, value: updated }
+        }
+        if (endpoint === 'feishu-add-target') {
+          const rawId = String(args.id || '').trim()
+          if (!rawId) throw new Error('请输入飞书群 Chat ID (oc_...) 或用户 OpenID (ou_...)')
+          const chatType = args.chatType === 'p2p' || rawId.startsWith('ou_') ? 'p2p' : 'group'
+          const target = store.upsertFeishuChatTarget({
+            targetKey: chatType === 'p2p' && rawId.startsWith('ou_') ? `p2p_user:${rawId}` : `chat:${rawId}`,
+            chatId: rawId.startsWith('oc_') ? rawId : '',
+            chatType,
+            userOpenId: rawId.startsWith('ou_') ? rawId : '',
+            name: String(args.name || '').trim() || (chatType === 'p2p' ? `私聊 · ${rawId}` : `飞书群 · ${rawId}`),
+            monitored: args.monitored !== false,
+            source: 'manual',
+          })
+          store.setFeishuChatMonitored(target.targetKey, args.monitored !== false)
+          return { ok: true, value: store.listFeishuChatTargets() }
+        }
+        if (endpoint === 'accept-ticket') {
+          const res = await service.acceptTicket({
+            ticketId: args.ticketId,
+            operatorNote: args.operatorNote || '',
+            title: args.title || '',
+            reviewer: 'human-cockpit-ui',
+          })
+          return { ok: true, value: res }
+        }
+        if (endpoint === 'confirm-execute-ticket') {
+          const res = await service.confirmExecuteTicket({
+            ticketId: args.ticketId,
+            customReplyText: args.customReplyText || '',
+            customCommands: Array.isArray(args.customCommands) ? args.customCommands : null,
+            operator: 'human-cockpit-ui',
+          })
+          return { ok: true, value: res }
+        }
+        if (endpoint === 'dismiss-ticket') {
+          const res = service.dismissTicket({
+            ticketId: args.ticketId,
+            reason: args.reason || '',
+            operator: 'human-cockpit-ui',
+          })
+          return { ok: true, value: res }
         }
         if (endpoint === 'run-patrol') {
           const res = await service.runSilentPatrol()
